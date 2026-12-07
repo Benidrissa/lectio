@@ -32,13 +32,16 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropPortrait
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FormatAlignJustify
+import androidx.compose.material.icons.filled.ImportContacts
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextFields
@@ -81,6 +84,7 @@ import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.ReaderFont
 import io.github.benidrissa.lectio.model.ReaderSettings
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.TwoPages
 import io.github.benidrissa.lectio.model.Evidence
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.VisualDropdown
@@ -240,6 +244,28 @@ internal fun DisplaySheet(
                 onSelect = { paged -> onReader(true) { it.copy(paged = paged) } },
                 modifier = Modifier.testTag("reader_layout"),
             )
+            // The choice also holds for the original pages of a PDF, so it can be made in any layout; the line under it says that
+            // the text itself needs the "Pages" layout.
+            VisualDropdown(
+                label = stringResource(R.string.reader_display_two_pages),
+                options =
+                    listOf(
+                        VisualOption(TwoPages.AUTO, Icons.Filled.ImportContacts, stringResource(R.string.reader_two_pages_auto_title), stringResource(R.string.reader_two_pages_auto_description)),
+                        VisualOption(TwoPages.LANDSCAPE, Icons.Filled.StayCurrentLandscape, stringResource(R.string.reader_two_pages_landscape_title), stringResource(R.string.reader_two_pages_landscape_description)),
+                        VisualOption(TwoPages.NEVER, Icons.Filled.CropPortrait, stringResource(R.string.reader_two_pages_never_title), stringResource(R.string.reader_two_pages_never_description)),
+                    ),
+                selected = reader.twoPages,
+                onSelect = { choice -> onReader(true) { it.copy(twoPages = choice) } },
+                modifier = Modifier.testTag("reader_two_pages"),
+            )
+            if (!reader.paged) {
+                Text(
+                    text = stringResource(R.string.reader_two_pages_needs_pages),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("reader_two_pages_hint"),
+                )
+            }
             SwitchRow(
                 label = stringResource(R.string.reader_display_keep_on),
                 checked = reader.keepScreenOn,

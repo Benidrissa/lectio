@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Display: two pages side by side in the reader -->
+    <string name="settings_display_two_pages">Deux pages côte à côte</string>
+    <string name="settings_two_pages_auto">Sur grand écran</string>
+    <string name="settings_two_pages_auto_description">Sur une tablette ou un écran déplié.</string>
+    <string name="settings_two_pages_landscape">Aussi en paysage</string>
+    <string name="settings_two_pages_landscape_description">Même sur un grand téléphone tenu en largeur.</string>
+    <string name="settings_two_pages_never">Jamais</string>
+    <string name="settings_two_pages_never_description">Toujours une seule page.</string>
+    <string name="settings_two_pages_needs_pages">Le texte s\'affiche sur deux pages avec l\'option «&#160;Pages&#160;» ci-dessus.</string>
+</resources>

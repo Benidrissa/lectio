@@ -1,5 +1,6 @@
 package io.github.benidrissa.lectio.feature.reader
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -40,6 +41,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -66,6 +69,7 @@ import io.github.benidrissa.lectio.ui.LocalGraph
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The reader: the text of a document with the skim mode, the marks of the pre-questions, the voice's highlight, search, a table of
@@ -206,9 +210,27 @@ private fun ReaderLoaded(
     val density = LocalDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = viewModel.currentPosition().coerceIn(0, lastIndex))
+    // Two pages side by side: in the "Pages" layout, on a screen wide enough for the text size (see showsTwoPages).
+    val configuration = LocalConfiguration.current
+    var readerWidth by remember { mutableIntStateOf(0) }
+    val twoPages =
+        showsTwoPages(
+            mode = reader.twoPages,
+            paged = reader.paged,
+            widthDp = if (readerWidth > 0) readerWidth / density.density else configuration.screenWidthDp.toFloat(),
+            screenHeightDp = configuration.screenHeightDp.toFloat(),
+            landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            textSizeDp = BASE_TEXT_SP * reader.fontScale * density.fontScale,
+            lineHeightDp = BASE_TEXT_SP * reader.fontScale * reader.lineSpacing * density.fontScale,
+        )
+    val place = rememberReadingPlace(viewModel.currentPosition().coerceIn(0, lastIndex))
+    val spread = remember(twoPages) { if (twoPages) SpreadState(place.anchor) else null }
+    // The list starts again from the current position each time it takes over from the pages.
+    val listState = key(twoPages) { rememberLazyListState(initialFirstVisibleItemIndex = viewModel.currentPosition().coerceIn(0, lastIndex)) }
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
+    var stripHeight by remember { mutableIntStateOf(0) }
+    var persistentHeight by remember { mutableIntStateOf(0) }
     val statusTop = WindowInsets.statusBars.getTop(density)
 
     val barsVisible = state.barsVisible || state.search != null
@@ -223,14 +245,15 @@ private fun ReaderLoaded(
 
     // The list tells the view model what is on screen: it saves the position and follows the voice from there.
     LaunchedEffect(listState, lastIndex) {
+        if (twoPages) return@LaunchedEffect
         snapshotFlow { listState.firstVisibleItemIndex to (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: listState.firstVisibleItemIndex) }
             .collect { (first, last) -> viewModel.onViewport(first.coerceAtMost(lastIndex), last.coerceAtMost(lastIndex)) }
     }
 
     // A jump asked for by the table of contents or by search.
     val request = state.scrollRequest
-    LaunchedEffect(request?.token) {
-        if (request == null) return@LaunchedEffect
+    LaunchedEffect(request?.token, twoPages) {
+        if (request == null || twoPages) return@LaunchedEffect
         val index = request.block.coerceIn(0, lastIndex)
         val onScreen = listState.layoutInfo.visibleItemsInfo.any { it.index == index }
         if (request.exact || !onScreen) listState.scrollToItem(index)
@@ -240,10 +263,11 @@ private fun ReaderLoaded(
     // The list follows the voice: it moves only when the spoken block is off screen; the block itself then brings the sentence into view.
     val spokenBlock = state.spoken?.block
     LaunchedEffect(spokenBlock, state.followVoice, state.followToken) {
-        if (!state.followVoice || spokenBlock == null) return@LaunchedEffect
+        if (!state.followVoice || spokenBlock == null || twoPages) return@LaunchedEffect
         val index = spokenBlock.coerceIn(0, lastIndex)
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.animateScrollToItem(index)
     }
+    if (!twoPages) ListPlaceEffects(listState, blocks, place, slackPx = with(density) { style.body.lineHeight.toPx() }.roundToInt())
 
     // The warning of the skim mode stays long enough to be read, then gives the room back; the info button brings it back.
     LaunchedEffect(state.skimWarning) {
@@ -280,8 +304,18 @@ private fun ReaderLoaded(
     }
 
     val part = state.part
-    val firstVisible by remember { derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, lastIndex) } }
-    val lastVisible by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0).coerceIn(0, lastIndex) } }
+    // What is on screen, from whichever shows the text. Before the pages are first laid out: the place they open at.
+    val firstVisible by remember(listState, spread) {
+        derivedStateOf {
+            (if (spread != null) spread.result?.firstBlock ?: place.anchor.block else listState.firstVisibleItemIndex).coerceIn(0, lastIndex)
+        }
+    }
+    val lastVisible by remember(listState, spread) {
+        derivedStateOf {
+            val last = if (spread != null) spread.result?.lastBlock ?: place.anchor.block else listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last.coerceIn(0, lastIndex)
+        }
+    }
 
     val env =
         BlockEnv(
@@ -300,7 +334,7 @@ private fun ReaderLoaded(
             bottomMarginPx = (bottomHeight + with(density) { 24.dp.toPx() }),
             linkListener = linkListener,
             imagePath = viewModel::imagePath,
-            isOnScreen = { index -> listState.layoutInfo.visibleItemsInfo.any { it.index == index } },
+            isOnScreen = { index -> spread?.isOnScreen(index) ?: listState.layoutInfo.visibleItemsInfo.any { it.index == index } },
             onToggleReveal = viewModel::toggleReveal,
             onSeek = viewModel::onSentenceTap,
             onShowMarks = viewModel::showMarks,
@@ -318,12 +352,13 @@ private fun ReaderLoaded(
     val finishDocument = { viewModel.finishDocument { onExit(ReaderExit.DONE) } }
 
     // imePadding: with the keyboard up for the search, the toolbar and the text stay above it (a no-op when the window already resizes).
-    Box(Modifier.fillMaxSize().imePadding()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { readerWidth = it.width }.imePadding()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(viewModel, barsThresholdPx) { watchUserScroll(viewModel, barsThresholdPx) }
-                .pointerInput(reader.paged) {
+                .pointerInput(viewModel, barsThresholdPx, twoPages) { if (!twoPages) watchUserScroll(viewModel, barsThresholdPx) }
+                .pointerInput(reader.paged, twoPages) {
+                    if (twoPages) return@pointerInput
                     detectTapGestures { offset ->
                         val fraction = offset.x / size.width
                         when {
@@ -334,7 +369,25 @@ private fun ReaderLoaded(
                     }
                 },
         ) {
-            LazyColumn(
+            if (spread != null) {
+                SpreadReader(
+                    spread = spread,
+                    viewModel = viewModel,
+                    state = state,
+                    content = content,
+                    language = document.language,
+                    env = env,
+                    place = place,
+                    barsVisible = barsVisible,
+                    barsTop = topHeight,
+                    barsBottom = bottomHeight,
+                    bareTop = statusTop + stripHeight,
+                    bareBottom = persistentHeight,
+                    hasEnd = part?.last != lastIndex,
+                    onFinishDocument = finishDocument,
+                )
+            }
+            if (spread == null) LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = with(density) { topHeight.toDp() } + 8.dp, bottom = with(density) { bottomHeight.toDp() } + 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -359,6 +412,7 @@ private fun ReaderLoaded(
             hide = { hide },
             statusTopPx = statusTop,
             onHeight = { topHeight = it },
+            onStripHeight = { stripHeight = it },
             modifier = Modifier.align(Alignment.TopCenter),
             bar = {
                 Surface(color = MaterialTheme.colorScheme.surface) {
@@ -417,6 +471,7 @@ private fun ReaderLoaded(
             toolbarVisible = barsVisible,
             hide = { hide },
             onHeight = { bottomHeight = it },
+            onPersistentHeight = { persistentHeight = it },
             modifier = Modifier.align(Alignment.BottomCenter),
             persistent = {
                 Column {
@@ -425,6 +480,7 @@ private fun ReaderLoaded(
                         page = blocks[firstVisible].page,
                         percent = progressPercent(lastVisible, blocks.size, part),
                         paged = reader.paged,
+                        lastPage = if (spread != null) blocks[lastVisible].page else null,
                     )
                 }
             },
@@ -521,6 +577,7 @@ private fun ReaderLoaded(
                 path = originalPath,
                 initialPage = pageOfBlock(content, firstVisible),
                 onClose = { viewModel.showOriginal(false) },
+                twoPages = reader.twoPages,
             )
         }
 

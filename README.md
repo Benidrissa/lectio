@@ -52,6 +52,11 @@ vocal téléchargé qui fonctionne hors ligne. Sans voix de qualité, l'audio re
 surlignée, vitesse de 0,8× à 2×, lecture en arrière-plan, minuterie de mise en veille, retour de 10 ou 30 secondes, dictionnaire
 de prononciation, survol audio.
 
+**Lire sur grand écran** — avec la mise en page « Pages », une tablette tenue en largeur ou un grand écran déplié affiche deux
+pages côte à côte, comme un livre ouvert ; on tourne les pages d'un toucher sur le bord ou d'un glissement. Les pages d'origine
+d'un PDF s'affichent elles aussi par deux. Un réglage (« Deux pages côte à côte ») permet de les obtenir aussi en paysage sur un
+grand téléphone, ou de ne jamais les afficher.
+
 **Progrès** — résultats aux quiz, rappels, révisions, documents terminés, régularité. La vitesse en mots par minute n'est jamais
 affichée comme un score.
 

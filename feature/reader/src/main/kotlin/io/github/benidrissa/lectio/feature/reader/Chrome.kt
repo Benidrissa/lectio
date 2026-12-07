@@ -115,6 +115,7 @@ internal fun TopChrome(
     bar: @Composable () -> Unit,
     strip: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onStripHeight: (Int) -> Unit = {},
 ) {
     Layout(
         content = {
@@ -123,7 +124,7 @@ internal fun TopChrome(
                     .graphicsLayer { alpha = 1f - hide() }
                     .then(if (barVisible) Modifier else Modifier.clearAndSetSemantics { }),
             ) { bar() }
-            Box { strip() }
+            Box(Modifier.onSizeChanged { onStripHeight(it.height) }) { strip() }
         },
         modifier = modifier.onSizeChanged { onHeight(it.height) },
     ) { measurables, constraints ->
@@ -149,10 +150,11 @@ internal fun BottomChrome(
     persistent: @Composable () -> Unit,
     toolbar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onPersistentHeight: (Int) -> Unit = {},
 ) {
     Layout(
         content = {
-            Box { persistent() }
+            Box(Modifier.onSizeChanged { onPersistentHeight(it.height) }) { persistent() }
             Box(if (toolbarVisible) Modifier else Modifier.clearAndSetSemantics { }) { toolbar() }
         },
         modifier = modifier.onSizeChanged { onHeight(it.height) },
@@ -505,12 +507,24 @@ private fun RowScope.ToolbarButton(
     }
 }
 
-/** The quiet progress indication: the source page when the blocks carry pages, and the percentage. */
+/**
+ * The quiet progress indication: the source page when the blocks carry pages, and the percentage. With [lastPage] (two pages of
+ * text can hold several source pages), the range from [page] to it.
+ */
 @Composable
-internal fun ProgressLine(page: Int?, percent: Int, paged: Boolean, modifier: Modifier = Modifier) {
+internal fun ProgressLine(page: Int?, percent: Int, paged: Boolean, modifier: Modifier = Modifier, lastPage: Int? = null) {
     val percentText = stringResource(R.string.reader_progress_percent, percent)
-    val text = if (page != null) stringResource(R.string.reader_progress_page, page) + " · " + percentText else percentText
-    val description = stringResource(R.string.reader_progress_description, text)
+    val pages = pageRange(page, lastPage)
+    val pageText =
+        when {
+            pages == null -> null
+            pages.second != null -> stringResource(R.string.reader_progress_pages, pages.first, pages.second ?: pages.first)
+            else -> stringResource(R.string.reader_progress_page, pages.first)
+        }
+    val text = if (pageText != null) "$pageText · $percentText" else percentText
+    // A screen reader stumbles on the dash of "p. 3–4": it is given the range in words.
+    val spoken = pages?.second?.let { stringResource(R.string.reader_progress_pages_spoken, pages.first, it) + " · " + percentText } ?: text
+    val description = stringResource(R.string.reader_progress_description, spoken)
     Box(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = if (paged) Alignment.Center else Alignment.CenterEnd) {
         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Text(
