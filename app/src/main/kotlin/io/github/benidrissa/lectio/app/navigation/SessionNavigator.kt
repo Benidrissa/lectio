@@ -11,6 +11,7 @@ import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SessionStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Opens a tab: the stack goes back to the library, so that a tab is always one touch from the others, and each keeps its own state. */
@@ -67,11 +68,18 @@ internal class SessionNavigator(
         }
     }
 
+    /*
+     * The coroutines below look a session up in the database and then navigate. They run on the main dispatcher explicitly: the
+     * navigation component must be called on the main thread, and a scope whose dispatcher is not confined to it (as in on-device
+     * tests) would otherwise resume on the database's thread — which left a half-added entry in the back stack and crashed the app
+     * when the activity was destroyed.
+     */
+
     /** « Commencer » on the document sheet: go to the first step of the session that was just started or resumed. */
     fun start(documentId: String, sessionId: Long) {
         if (moving) return
         moving = true
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             try {
                 val step = SessionFlow.firstStep(planOf(sessionId))
                 open(Routes.step(step, documentId, sessionId))
@@ -106,7 +114,7 @@ internal class SessionNavigator(
                     go { popBackStack() }
                 } else if (!moving) {
                     moving = true
-                    scope.launch {
+                    scope.launch(Dispatchers.Main.immediate) {
                         try {
                             // The recall if the plan has one, else the wrap-up. A plan that cannot be found still ends properly.
                             val next = SessionFlow.next(planOf(sessionId), SessionStep.READING) ?: SessionStep.WRAP_UP
