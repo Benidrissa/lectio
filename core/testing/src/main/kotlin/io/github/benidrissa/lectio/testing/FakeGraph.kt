@@ -1,0 +1,697 @@
+package io.github.benidrissa.lectio.testing
+
+import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.AiManager
+import io.github.benidrissa.lectio.model.AiModelInfo
+import io.github.benidrissa.lectio.model.AiPreference
+import io.github.benidrissa.lectio.model.AiStatus
+import io.github.benidrissa.lectio.model.AnswerMode
+import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.AudioAvailability
+import io.github.benidrissa.lectio.model.AudioController
+import io.github.benidrissa.lectio.model.AudioRequest
+import io.github.benidrissa.lectio.model.AudioState
+import io.github.benidrissa.lectio.model.AudioStatus
+import io.github.benidrissa.lectio.model.BackupReport
+import io.github.benidrissa.lectio.model.BackupService
+import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.Coach
+import io.github.benidrissa.lectio.model.Dictation
+import io.github.benidrissa.lectio.model.DictationEvent
+import io.github.benidrissa.lectio.model.DocFormat
+import io.github.benidrissa.lectio.model.DocStats
+import io.github.benidrissa.lectio.model.DocType
+import io.github.benidrissa.lectio.model.DocumentContent
+import io.github.benidrissa.lectio.model.DocumentInfo
+import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.Evidence
+import io.github.benidrissa.lectio.model.EvidenceLevel
+import io.github.benidrissa.lectio.model.GenerationProgress
+import io.github.benidrissa.lectio.model.Goal
+import io.github.benidrissa.lectio.model.ImportProgress
+import io.github.benidrissa.lectio.model.ImportService
+import io.github.benidrissa.lectio.model.ImportStage
+import io.github.benidrissa.lectio.model.LectioGraph
+import io.github.benidrissa.lectio.model.LlmException
+import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmReply
+import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.NewDocument
+import io.github.benidrissa.lectio.model.Passage
+import io.github.benidrissa.lectio.model.PlanFocus
+import io.github.benidrissa.lectio.model.ProgressRepository
+import io.github.benidrissa.lectio.model.ProgressSummary
+import io.github.benidrissa.lectio.model.PronunciationEntry
+import io.github.benidrissa.lectio.model.PronunciationRepository
+import io.github.benidrissa.lectio.model.Question
+import io.github.benidrissa.lectio.model.QuestionService
+import io.github.benidrissa.lectio.model.ReadingMode
+import io.github.benidrissa.lectio.model.ReadingPlan
+import io.github.benidrissa.lectio.model.RecallIdea
+import io.github.benidrissa.lectio.model.RecallResult
+import io.github.benidrissa.lectio.model.RecallService
+import io.github.benidrissa.lectio.model.Reference
+import io.github.benidrissa.lectio.model.ReviewCard
+import io.github.benidrissa.lectio.model.ReviewGrade
+import io.github.benidrissa.lectio.model.ReviewRepository
+import io.github.benidrissa.lectio.model.ReviewScheduler
+import io.github.benidrissa.lectio.model.SectionRole
+import io.github.benidrissa.lectio.model.SessionRating
+import io.github.benidrissa.lectio.model.SessionRecord
+import io.github.benidrissa.lectio.model.SessionRepository
+import io.github.benidrissa.lectio.model.SettingsRepository
+import io.github.benidrissa.lectio.model.Skeleton
+import io.github.benidrissa.lectio.model.SkimLevel
+import io.github.benidrissa.lectio.model.SourceKind
+import io.github.benidrissa.lectio.model.SpeechItem
+import io.github.benidrissa.lectio.model.SpeechKind
+import io.github.benidrissa.lectio.model.Suggestion
+import io.github.benidrissa.lectio.model.Technique
+import io.github.benidrissa.lectio.model.TimeBudget
+import io.github.benidrissa.lectio.model.VoiceEngine
+import io.github.benidrissa.lectio.model.VoiceGender
+import io.github.benidrissa.lectio.model.VoiceInfo
+import io.github.benidrissa.lectio.model.VoiceRepository
+import io.github.benidrissa.lectio.model.VoiceStatus
+import io.github.benidrissa.lectio.model.readingMinutes
+import io.github.benidrissa.lectio.model.sentence
+import io.github.benidrissa.lectio.model.sentenceCount
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+/**
+ * The whole app in memory, for tests, previews and screenshots. Every part is a simple, working stand-in whose state can be read and
+ * changed from a test. Nothing here touches Android.
+ */
+class FakeGraph(
+    initialDocuments: List<DocumentInfo> = listOf(Samples.article(), Samples.novel(), Samples.report()),
+) : LectioGraph {
+    override val documents: FakeDocuments = FakeDocuments(initialDocuments)
+    override val importer: FakeImporter = FakeImporter(documents)
+    override val coach: FakeCoach = FakeCoach()
+    override val sessions: FakeSessions = FakeSessions()
+    override val questions: FakeQuestions = FakeQuestions()
+    override val recall: FakeRecall = FakeRecall()
+    override val reviews: FakeReviews = FakeReviews()
+    override val audio: FakeAudio = FakeAudio()
+    override val voices: FakeVoices = FakeVoices()
+    override val dictation: FakeDictation = FakeDictation()
+    override val ai: FakeAi = FakeAi()
+    override val settings: FakeSettings = FakeSettings()
+    override val pronunciation: FakePronunciation = FakePronunciation()
+    override val progress: FakeProgress = FakeProgress()
+    override val backup: FakeBackup = FakeBackup()
+}
+
+class FakeDocuments(initial: List<DocumentInfo>) : DocumentRepository {
+    val all = MutableStateFlow(initial)
+    val contents = HashMap<String, DocumentContent>()
+    val seen = HashMap<String, MutableSet<Int>>()
+
+    override fun observeAll(): Flow<List<DocumentInfo>> = all
+
+    override fun observe(id: String): Flow<DocumentInfo?> = all.map { list -> list.firstOrNull { it.id == id } }
+
+    override suspend fun get(id: String): DocumentInfo? = all.value.firstOrNull { it.id == id }
+
+    override suspend fun content(id: String): DocumentContent {
+        if (all.value.none { it.id == id }) throw NoSuchElementException(id)
+        return contents[id] ?: Samples.contentOf(id)
+    }
+
+    override fun imagePath(id: String, relative: String): String = "/nonexistent/$id/$relative"
+
+    override suspend fun add(document: NewDocument): DocumentInfo {
+        val info =
+            DocumentInfo(
+                id = "doc-${all.value.size + 1}",
+                title = document.title,
+                author = document.author,
+                language = document.language,
+                format = document.format,
+                source = document.source,
+                sourceLabel = document.sourceLabel,
+                docType = document.detectedType,
+                detectedType = document.detectedType,
+                stats = document.stats,
+                pageCount = document.pageCount,
+                addedAt = 1_700_000_000_000,
+                warnings = document.warnings,
+            )
+        contents[info.id] = document.content
+        all.update { listOf(info) + it }
+        return info
+    }
+
+    private fun change(id: String, transform: (DocumentInfo) -> DocumentInfo) {
+        all.update { list -> list.map { if (it.id == id) transform(it) else it } }
+    }
+
+    override suspend fun setPosition(id: String, block: Int) {
+        val total = content(id).blocks.size.coerceAtLeast(1)
+        change(id) { it.copy(lastBlock = block, progress = block.toFloat() / total, lastOpenedAt = 1_700_000_100_000) }
+    }
+
+    override suspend fun markSeen(id: String, blocks: Collection<Int>) {
+        val set = seen.getOrPut(id) { HashSet() }
+        set.addAll(blocks)
+        val total = content(id).blocks.size.coerceAtLeast(1)
+        change(id) { it.copy(coverage = set.size.toFloat() / total) }
+    }
+
+    override suspend fun seenBlocks(id: String): Set<Int> = seen[id].orEmpty()
+
+    override suspend fun setDocType(id: String, type: DocType?) = change(id) { it.copy(docType = type ?: it.detectedType) }
+
+    override suspend fun setFinished(id: String, finished: Boolean) = change(id) { it.copy(finishedAt = if (finished) 1_700_000_200_000 else null) }
+
+    override suspend fun rename(id: String, title: String) = change(id) { it.copy(title = title) }
+
+    override suspend fun delete(id: String) {
+        all.update { list -> list.filterNot { it.id == id } }
+    }
+}
+
+class FakeImporter(private val documents: FakeDocuments) : ImportService {
+    /** Set to make the next import fail with this progress. */
+    var failure: ImportProgress.Failed? = null
+
+    private fun run(title: String, source: SourceKind): Flow<ImportProgress> =
+        flow {
+            emit(ImportProgress.Working(ImportStage.READING, 0.3f))
+            val failed = failure
+            if (failed != null) {
+                emit(failed)
+                return@flow
+            }
+            emit(ImportProgress.Working(ImportStage.ANALYZING, null))
+            val content = Samples.articleContent()
+            val info =
+                documents.add(
+                    NewDocument(
+                        title = title,
+                        author = null,
+                        language = "fr",
+                        format = DocFormat.PDF,
+                        source = source,
+                        sourceLabel = title,
+                        detectedType = DocType.SCIENTIFIC_ARTICLE,
+                        stats = Samples.article().stats,
+                        pageCount = 12,
+                        content = content,
+                        warnings = emptySet(),
+                        imagesDir = null,
+                        cover = null,
+                        original = null,
+                    ),
+                )
+            emit(ImportProgress.Done(info))
+        }
+
+    override fun importUri(uri: String, source: SourceKind): Flow<ImportProgress> = run(uri.substringAfterLast('/'), source)
+
+    override fun importUrl(url: String): Flow<ImportProgress> = run(url, SourceKind.URL)
+
+    override fun importText(title: String?, text: String): Flow<ImportProgress> = run(title ?: "Texte partagé", SourceKind.SHARED)
+}
+
+class FakeCoach : Coach {
+    override fun stats(content: DocumentContent): DocStats =
+        DocStats(wordCount = content.sections.sumOf { it.wordCount }, sectionCount = content.sections.size)
+
+    override fun detectType(content: DocumentContent, stats: DocStats, format: DocFormat): DocType = DocType.UNKNOWN
+
+    override fun suggest(document: DocumentInfo, goal: Goal, minutes: Int, history: List<SessionRecord>, wordsPerMinute: Int): Suggestion {
+        val words = document.stats.wordCount
+        if (document.docType == DocType.NARRATIVE) {
+            return Suggestion(
+                plan = ReadingPlan(),
+                ruleId = "narrative",
+                title = "Lecture normale",
+                explanation = "Ce récit se lit ou s'écoute normalement : les études sur ces techniques portent sur des textes informatifs.",
+                estimatedMinutes = readingMinutes(words, wordsPerMinute),
+            )
+        }
+        return when (goal) {
+            Goal.TRIAGE ->
+                Suggestion(
+                    plan = ReadingPlan(reading = ReadingMode.SKIM),
+                    ruleId = "triage-skim",
+                    title = "Survol",
+                    explanation =
+                        "Ce document fait $words mots et vous avez $minutes minutes. Je vous propose un survol : résumé, figures, " +
+                            "conclusion et première phrase de chaque paragraphe. Les études montrent que cela aide à retenir les idées " +
+                            "principales, mais pas les détails.",
+                    estimatedMinutes = minOf(minutes, 5),
+                )
+            Goal.UNDERSTAND ->
+                Suggestion(
+                    plan = ReadingPlan(prequestions = true, reading = ReadingMode.SKIM_THEN_TARGETED),
+                    ruleId = "understand-prequestions",
+                    title = "Pré-questions, survol, lecture ciblée",
+                    explanation = "Quelques questions avant de lire, puis un survol et la lecture des passages qui comptent.",
+                    estimatedMinutes = minutes,
+                )
+            Goal.RETAIN ->
+                Suggestion(
+                    plan = ReadingPlan(prequestions = true, reading = ReadingMode.FULL, recall = true, spacedReviews = true),
+                    ruleId = "retain-routine",
+                    title = "Routine complète",
+                    explanation = "Pré-questions, lecture, rappel de mémoire, puis révisions espacées pour retenir durablement.",
+                    notes = listOf("Cette combinaison n'a pas été testée telle quelle par la recherche."),
+                    estimatedMinutes = minutes,
+                )
+        }
+    }
+
+    override fun estimateMinutes(document: DocumentInfo, plan: ReadingPlan, wordsPerMinute: Int): Int =
+        readingMinutes(if (plan.reading == ReadingMode.FULL) document.stats.wordCount else document.stats.wordCount / 3, wordsPerMinute)
+
+    override fun skeleton(content: DocumentContent): Skeleton =
+        Skeleton(
+            content.blocks.map { block ->
+                val role = content.sections.getOrNull(block.section)?.role
+                when {
+                    block.kind == BlockKind.HEADING || block.kind == BlockKind.CAPTION || block.kind == BlockKind.IMAGE -> SkimLevel.FULL
+                    block.kind == BlockKind.REFERENCE || block.kind == BlockKind.FOOTNOTE -> SkimLevel.DIMMED
+                    role == SectionRole.ABSTRACT || role == SectionRole.CONCLUSION -> SkimLevel.FULL
+                    else -> SkimLevel.FIRST_SENTENCE
+                }
+            },
+        )
+
+    override fun timeBudget(content: DocumentContent, skeleton: Skeleton?, minutes: Int): TimeBudget {
+        val total = minutes * 60
+        val words = content.sections.map { it.wordCount.coerceAtLeast(1) }
+        val sum = words.sum().coerceAtLeast(1)
+        return TimeBudget(total, words.map { it * total / sum })
+    }
+
+    override fun speech(
+        content: DocumentContent,
+        language: String,
+        skimOnly: Boolean,
+        dictionary: List<PronunciationEntry>,
+        fromBlock: Int,
+    ): List<SpeechItem> {
+        val skeleton = skeleton(content)
+        val items = ArrayList<SpeechItem>()
+        for (block in content.blocks) {
+            if (block.index < fromBlock || block.sentenceCount == 0) continue
+            when (block.kind) {
+                BlockKind.HEADING -> items.add(SpeechItem(block.index, 0, block.text, SpeechKind.HEADING))
+                BlockKind.CAPTION -> items.add(SpeechItem(block.index, 0, block.text, SpeechKind.CAPTION))
+                BlockKind.PARAGRAPH, BlockKind.LIST_ITEM, BlockKind.QUOTE -> {
+                    val level = skeleton.level(block.index)
+                    if (skimOnly && level == SkimLevel.DIMMED) continue
+                    val count = if (skimOnly && level == SkimLevel.FIRST_SENTENCE) 1 else block.sentenceCount
+                    for (i in 0 until count) items.add(SpeechItem(block.index, i, block.sentence(i)))
+                }
+                else -> Unit
+            }
+        }
+        return items
+    }
+
+    override fun evidence(technique: Technique): Evidence =
+        when (technique) {
+            Technique.SKIM ->
+                Evidence(technique, EvidenceLevel.MODERATE, "pour les idées principales", "Le survol aide à retenir les idées importantes d'un texte.", "Ce mode retient l'essentiel, pas les détails.", listOf("duggan2009"))
+            Technique.PREQUESTIONS ->
+                Evidence(technique, EvidenceLevel.HIGH, "pour l'information visée", "Essayer de répondre avant de lire aide à retenir ce sur quoi portent les questions.", "Les pré-questions aident surtout à retenir ce sur quoi elles portent.", listOf("sthilaire2024"))
+            Technique.RECALL, Technique.SPACED_REVIEW ->
+                Evidence(technique, EvidenceLevel.HIGH, "", "Se tester et espacer les révisions sont des techniques d'utilité élevée.", "Les intervalles sont indicatifs.", listOf("dunlosky2013"))
+            Technique.FULL_ROUTINE ->
+                Evidence(technique, EvidenceLevel.UNTESTED, "", "Chaque technique a été étudiée seule.", "Cette combinaison n'a pas été testée telle quelle par la recherche.", listOf("dunlosky2013"))
+            Technique.LISTENING ->
+                Evidence(technique, EvidenceLevel.HIGH, "compréhension équivalente", "Lire ou écouter donne une compréhension globalement équivalente.", "La lecture garde un avantage pour les inférences.", listOf("clinton2022"))
+        }
+
+    override fun references(): List<Reference> =
+        listOf(
+            Reference("duggan2009", "Duggan, G. B., et Payne, S. J. (2009). Text skimming. Journal of Experimental Psychology: Applied, 15(3), 228–242.", "https://doi.org/10.1037/a0016995"),
+            Reference("sthilaire2024", "St. Hilaire, K. J., Chan, J. C. K., et Ahn, D. (2024). Guessing as a learning intervention. Psychonomic Bulletin & Review, 31, 411–441.", "https://doi.org/10.3758/s13423-023-02353-8"),
+            Reference("dunlosky2013", "Dunlosky, J. et al. (2013). Improving students' learning with effective learning techniques. PSPI, 14(1), 4–58.", "https://doi.org/10.1177/1529100612453266"),
+            Reference("clinton2022", "Clinton-Lisell, V. (2022). Listening ears or reading eyes. Review of Educational Research.", "https://doi.org/10.3102/00346543211060871"),
+        )
+
+    override fun studyLimits(): List<String> = listOf("La plupart des études portent sur des étudiants, des textes courts de vulgarisation, en anglais, en laboratoire.")
+}
+
+class FakeSessions : SessionRepository {
+    val all = MutableStateFlow<List<SessionRecord>>(emptyList())
+
+    override fun observeAll(): Flow<List<SessionRecord>> = all
+
+    override suspend fun history(): List<SessionRecord> = all.value
+
+    override suspend fun get(id: Long): SessionRecord? = all.value.firstOrNull { it.id == id }
+
+    override suspend fun unfinished(documentId: String): SessionRecord? = all.value.lastOrNull { it.documentId == documentId && it.endedAt == null }
+
+    override suspend fun start(documentId: String, docType: DocType, goal: Goal, minutes: Int, plan: ReadingPlan, ruleId: String?): SessionRecord {
+        val record = SessionRecord(all.value.size + 1L, documentId, docType, goal, minutes, plan, ruleId, startedAt = 1_700_000_000_000)
+        all.update { it + record }
+        return record
+    }
+
+    private fun change(id: Long, transform: (SessionRecord) -> SessionRecord) = all.update { list -> list.map { if (it.id == id) transform(it) else it } }
+
+    override suspend fun addActiveSeconds(id: Long, seconds: Int) = change(id) { it.copy(activeSeconds = it.activeSeconds + seconds) }
+
+    override suspend fun finish(id: Long) = change(id) { it.copy(endedAt = 1_700_000_900_000) }
+
+    override suspend fun rate(id: Long, rating: SessionRating) = change(id) { it.copy(rating = rating) }
+
+    override suspend fun setQuiz(id: Long, correct: Int, total: Int) = change(id) { it.copy(quizCorrect = correct, quizTotal = total) }
+
+    override suspend fun setRecall(id: Long, found: Int, total: Int) = change(id) { it.copy(recallFound = found, recallTotal = total) }
+}
+
+class FakeQuestions : QuestionService {
+    val all = MutableStateFlow<List<Question>>(emptyList())
+    var currentEngine: AiEngineKind = AiEngineKind.RULES
+
+    override fun observe(documentId: String): Flow<List<Question>> = all.map { list -> list.filter { it.documentId == documentId } }
+
+    override suspend fun engine(): AiEngineKind = currentEngine
+
+    override fun generate(documentId: String, focus: PlanFocus, maxQuestions: Int): Flow<GenerationProgress> =
+        flow {
+            emit(GenerationProgress.Working(0, 3, currentEngine))
+            if (all.value.none { it.documentId == documentId }) {
+                all.update { it + Samples.questions(documentId).take(maxQuestions).map { q -> q.copy(origin = currentEngine) } }
+            }
+            emit(GenerationProgress.Done(all.value.count { it.documentId == documentId }, 1, currentEngine))
+        }
+
+    private fun change(id: Long, transform: (Question) -> Question) = all.update { list -> list.map { if (it.id == id) transform(it) else it } }
+
+    override suspend fun saveGuess(questionId: Long, guess: String?, mode: AnswerMode) =
+        change(questionId) { it.copy(guess = guess, guessMode = mode, guessedAt = 1_700_000_000_000) }
+
+    override suspend fun revealAll(documentId: String) = all.update { list -> list.map { if (it.documentId == documentId) it.copy(revealed = true) else it } }
+
+    override suspend fun judgeGuess(questionId: Long, wasRight: Boolean) = change(questionId) { it.copy(guessWasRight = wasRight) }
+
+    override suspend fun flag(questionId: Long) = change(questionId) { it.copy(flagged = true) }
+}
+
+class FakeRecall : RecallService {
+    val all = MutableStateFlow<List<RecallResult>>(emptyList())
+    var engine: AiEngineKind = AiEngineKind.RULES
+
+    override fun observe(documentId: String): Flow<List<RecallResult>> = all.map { list -> list.filter { it.documentId == documentId } }
+
+    override suspend fun compare(documentId: String, sessionId: Long?, text: String, mode: AnswerMode, focus: PlanFocus): RecallResult {
+        val content = Samples.contentOf(documentId)
+        val ideas =
+            content.blocks
+                .filter { it.kind == BlockKind.PARAGRAPH }
+                .take(4)
+                .mapIndexed { i, block ->
+                    val first = block.sentence(0)
+                    RecallIdea(first, Passage(block.index, 0, first.length), found = text.isNotBlank() && i % 2 == 0)
+                }
+        val result = RecallResult(all.value.size + 1L, documentId, sessionId, text, mode, ideas, engine, createdAt = 1_700_000_500_000)
+        all.update { it + result }
+        return result
+    }
+}
+
+class FakeReviews : ReviewRepository {
+    val all = MutableStateFlow<List<ReviewCard>>(emptyList())
+
+    /** Fills the deck with the sample questions, all due at [dueAt]. */
+    fun seed(dueAt: Long = 0) {
+        all.value =
+            Samples.questions().map {
+                ReviewCard(it.id, it.id, it.documentId, Samples.article().title, it.text, it.answer, it.quote, it.passage, dueAt)
+            }
+    }
+
+    override fun observeAll(): Flow<List<ReviewCard>> = all
+
+    override suspend fun due(now: Long): List<ReviewCard> = all.value.filter { it.dueAt <= now }.sortedBy { it.dueAt }
+
+    override suspend fun dueCount(now: Long): Int = due(now).size
+
+    override suspend fun createForDocument(documentId: String, now: Long): Int {
+        val existing = all.value.map { it.questionId }.toSet()
+        val fresh =
+            Samples.questions(documentId).filter { it.id !in existing }.map {
+                ReviewCard(it.id, it.id, documentId, Samples.article().title, it.text, it.answer, it.quote, it.passage, ReviewScheduler.firstDue(now))
+            }
+        all.update { it + fresh }
+        return fresh.size
+    }
+
+    override suspend fun review(cardId: Long, grade: ReviewGrade, now: Long) =
+        all.update { list -> list.map { if (it.id == cardId) ReviewScheduler.next(it, grade, now) else it } }
+
+    override suspend fun remove(cardId: Long) = all.update { list -> list.filterNot { it.id == cardId } }
+
+    override suspend fun nextDueAt(): Long? = all.value.minOfOrNull { it.dueAt }
+}
+
+class FakeAudio : AudioController {
+    private val _state = MutableStateFlow(AudioState())
+    override val state: StateFlow<AudioState> = _state
+    var request: AudioRequest? = null
+
+    /** Lets a test put the player in any state. */
+    fun set(state: AudioState) {
+        _state.value = state
+    }
+
+    override fun start(request: AudioRequest) {
+        this.request = request
+        val item = request.items.getOrNull(request.startIndex)
+        _state.value =
+            AudioState(
+                status = AudioStatus.PLAYING,
+                documentId = request.documentId,
+                title = request.title,
+                index = request.startIndex,
+                total = request.items.size,
+                block = item?.block,
+                sentence = item?.sentence,
+                speed = _state.value.speed,
+                skim = request.skim,
+            )
+    }
+
+    override fun play() = _state.update { it.copy(status = AudioStatus.PLAYING) }
+
+    override fun pause() = _state.update { it.copy(status = AudioStatus.PAUSED) }
+
+    override fun stop() {
+        _state.value = AudioState(speed = _state.value.speed)
+    }
+
+    override fun seekTo(index: Int) {
+        val item = request?.items?.getOrNull(index) ?: return
+        _state.update { it.copy(index = index, block = item.block, sentence = item.sentence) }
+    }
+
+    override fun seekToBlock(block: Int, sentence: Int) {
+        val index = request?.items?.indexOfFirst { it.block > block || (it.block == block && it.sentence >= sentence) } ?: -1
+        if (index >= 0) seekTo(index)
+    }
+
+    override fun rewind(seconds: Int) = seekTo((_state.value.index - 1).coerceAtLeast(0))
+
+    override fun forward(seconds: Int) = seekTo(_state.value.index + 1)
+
+    override fun repeatSentence() = Unit
+
+    override fun setSpeed(speed: Float) = _state.update { it.copy(speed = speed.coerceIn(0.8f, 2f)) }
+
+    override fun setSleepTimer(minutes: Int?) = _state.update { it.copy(sleepTimerEndsAt = minutes?.let { m -> 1_700_000_000_000 + m * 60_000L }) }
+
+    override fun prepareAll() = _state.update { it.copy(preparedItems = it.total) }
+}
+
+class FakeVoices : VoiceRepository {
+    private val _voices =
+        MutableStateFlow(
+            listOf(
+                VoiceInfo("system:fr-fr-x-vlf-local", VoiceEngine.SYSTEM, "Voix du téléphone (français)", "fr", "fr-FR", VoiceGender.FEMALE, VoiceStatus.READY, recommended = true),
+                VoiceInfo(
+                    "embedded:piper-fr-siwis",
+                    VoiceEngine.EMBEDDED,
+                    "Siwis (Piper)",
+                    "fr",
+                    "fr-FR",
+                    VoiceGender.FEMALE,
+                    VoiceStatus.NOT_DOWNLOADED,
+                    sizeBytes = 63_000_000,
+                    license = "CC BY 4.0",
+                    credits = "Voix SIWIS, Université de Genève",
+                    note = "Rapide, convient aux téléphones anciens.",
+                ),
+                VoiceInfo("embedded:kokoro-en", VoiceEngine.EMBEDDED, "Kokoro (anglais)", "en", "en-US", VoiceGender.FEMALE, VoiceStatus.NOT_DOWNLOADED, sizeBytes = 330_000_000, license = "Apache 2.0"),
+            ),
+        )
+    override val voices: StateFlow<List<VoiceInfo>> = _voices
+    val selectedIds = MutableStateFlow<Map<String, String>>(emptyMap())
+    var previewed: String? = null
+    var unmetered: Boolean = true
+
+    fun set(voices: List<VoiceInfo>) {
+        _voices.value = voices
+    }
+
+    override suspend fun refresh() = Unit
+
+    override fun selected(language: String): Flow<VoiceInfo?> =
+        selectedIds.map { ids -> _voices.value.firstOrNull { it.id == ids[language] && it.validated && it.status == VoiceStatus.READY } }
+
+    override suspend fun availability(language: String): AudioAvailability =
+        when {
+            selected(language).first() != null -> AudioAvailability.READY
+            _voices.value.any { it.language == language && it.status == VoiceStatus.READY } -> AudioAvailability.NEEDS_VALIDATION
+            else -> AudioAvailability.NEEDS_DOWNLOAD
+        }
+
+    override suspend fun preview(voiceId: String) {
+        previewed = voiceId
+    }
+
+    override fun stopPreview() {
+        previewed = null
+    }
+
+    override suspend fun select(voiceId: String) {
+        val voice = _voices.value.firstOrNull { it.id == voiceId } ?: return
+        _voices.update { list -> list.map { if (it.id == voiceId) it.copy(validated = true) else it } }
+        selectedIds.update { it + (voice.language to voiceId) }
+    }
+
+    override fun download(voiceId: String, allowMetered: Boolean) =
+        _voices.update { list -> list.map { if (it.id == voiceId) it.copy(status = VoiceStatus.READY, downloadProgress = null) else it } }
+
+    override fun cancelDownload(voiceId: String) = Unit
+
+    override suspend fun delete(voiceId: String) =
+        _voices.update { list -> list.map { if (it.id == voiceId) it.copy(status = VoiceStatus.NOT_DOWNLOADED, validated = false) else it } }
+
+    override suspend fun benchmark(voiceId: String): Float? = 0.4f
+
+    override fun isUnmetered(): Boolean = unmetered
+
+    override fun openSystemVoiceSettings() = Unit
+}
+
+class FakeDictation : Dictation {
+    override var available: Boolean = true
+    var result: DictationEvent = DictationEvent.Final("Le survol aide à retenir les idées importantes.")
+
+    override fun listen(language: String): Flow<DictationEvent> = flowOf(DictationEvent.Partial("Le survol"), result)
+}
+
+class FakeAi : AiManager {
+    private val _status = MutableStateFlow(AiStatus(localSupported = true))
+    override val status: StateFlow<AiStatus> = _status
+    override val catalog: List<AiModelInfo> =
+        listOf(AiModelInfo("gemma-4-e2b", "Gemma 4 E2B", 2_580_000_000, "Apache 2.0", "Pour les téléphones récents avec 8 Go de mémoire ou plus.", 8))
+    var reply: String? = null
+
+    fun set(status: AiStatus) {
+        _status.value = status
+    }
+
+    override suspend fun ready(): AiEngineKind? =
+        when {
+            _status.value.installedModel != null -> AiEngineKind.LOCAL_MODEL
+            _status.value.cloudKeySet && _status.value.cloudConsent -> AiEngineKind.CLOUD
+            else -> null
+        }
+
+    override suspend fun complete(request: LlmRequest): LlmReply {
+        val engine = ready() ?: throw LlmException(LlmFailure.NOT_READY)
+        return LlmReply(reply ?: "OK", engine, "fake")
+    }
+
+    override fun downloadModel(id: String, allowMetered: Boolean) = _status.update { it.copy(installedModel = catalog.firstOrNull { m -> m.id == id }) }
+
+    override fun cancelDownload() = _status.update { it.copy(downloadProgress = null, downloadingModelId = null) }
+
+    override fun importModel(uri: String) = _status.update { it.copy(installedModel = catalog.first()) }
+
+    override suspend fun deleteModel() = _status.update { it.copy(installedModel = null) }
+
+    override suspend fun setCloudKey(key: String?) = _status.update { it.copy(cloudKeySet = !key.isNullOrBlank()) }
+
+    override suspend fun setCloudConsent(consent: Boolean) = _status.update { it.copy(cloudConsent = consent) }
+
+    override suspend fun setPreference(preference: AiPreference) = _status.update { it.copy(preference = preference) }
+
+    override suspend fun selfTest(): Result<LlmReply> = runCatching { complete(LlmRequest(prompt = "Bonjour")) }
+
+    override fun trimMemory() = Unit
+}
+
+class FakeSettings(initial: AppSettings = AppSettings()) : SettingsRepository {
+    val state = MutableStateFlow(initial)
+    override val settings: Flow<AppSettings> = state
+
+    override suspend fun current(): AppSettings = state.value
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) = state.update(transform)
+}
+
+class FakePronunciation : PronunciationRepository {
+    val entries = MutableStateFlow<List<PronunciationEntry>>(emptyList())
+
+    override fun observe(): Flow<List<PronunciationEntry>> = entries
+
+    override suspend fun all(): List<PronunciationEntry> = entries.value
+
+    override suspend fun save(entry: PronunciationEntry) {
+        val saved = if (entry.id == 0L) entry.copy(id = (entries.value.maxOfOrNull { it.id } ?: 0L) + 1) else entry
+        entries.update { list -> list.filterNot { it.id == saved.id } + saved }
+    }
+
+    override suspend fun delete(id: Long) = entries.update { list -> list.filterNot { it.id == id } }
+}
+
+class FakeProgress : ProgressRepository {
+    val summary =
+        MutableStateFlow(
+            ProgressSummary(
+                documentsTotal = 3,
+                documentsFinished = 1,
+                sessionsTotal = 7,
+                sessionsRated = 5,
+                sessionsUseful = 4,
+                quizCorrect = 9,
+                quizTotal = 12,
+                recallFound = 11,
+                recallTotal = 16,
+                reviewsDone = 14,
+                reviewsRemembered = 11,
+                cardsTotal = 9,
+                cardsDue = 3,
+                minutesActive = 96,
+                activeDays = listOf(19_670, 19_671, 19_673, 19_674),
+                activeDaysThisWeek = 4,
+            ),
+        )
+
+    override fun observe(): Flow<ProgressSummary> = summary
+}
+
+class FakeBackup : BackupService {
+    var result: Result<BackupReport> = Result.success(BackupReport(documents = 3, cards = 9))
+
+    override suspend fun export(targetUri: String, password: CharArray): Result<BackupReport> = result
+
+    override suspend fun import(sourceUri: String, password: CharArray): Result<BackupReport> = result
+}

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_back">Retour</string>
+    <string name="ui_selected">Sélectionné</string>
+
+    <string name="ui_evidence_high">Preuve élevée</string>
+    <string name="ui_evidence_moderate">Preuve modérée</string>
+    <string name="ui_evidence_limited">Preuve limitée</string>
+    <string name="ui_evidence_untested">Non testé tel quel</string>
+
+    <string name="ui_type_article">Article scientifique</string>
+    <string name="ui_type_textbook">Manuel ou cours</string>
+    <string name="ui_type_report">Rapport professionnel</string>
+    <string name="ui_type_essay">Essai ou documentaire</string>
+    <string name="ui_type_narrative">Récit ou roman</string>
+    <string name="ui_type_unknown">Texte informatif</string>
+
+    <string name="ui_format_epub">EPUB</string>
+    <string name="ui_format_pdf">PDF</string>
+    <string name="ui_format_pdf_scanned">PDF scanné</string>
+    <string name="ui_format_web">Page web</string>
+    <string name="ui_format_text">Texte</string>
+
+    <string name="ui_source_file">Téléphone</string>
+    <string name="ui_source_drive">Google Drive</string>
+    <string name="ui_source_url">Lien</string>
+    <string name="ui_source_web">Page web</string>
+    <string name="ui_source_doi">DOI</string>
+    <string name="ui_source_shared">Partagé</string>
+
+    <string name="ui_goal_triage">Trier</string>
+    <string name="ui_goal_understand">Comprendre</string>
+    <string name="ui_goal_retain">Retenir</string>
+    <string name="ui_goal_triage_description">Savoir si ce document me concerne</string>
+    <string name="ui_goal_understand_description">Saisir une partie ou un point précis</string>
+    <string name="ui_goal_retain_description">M\'en souvenir durablement</string>
+
+    <string name="ui_technique_skim">Survol</string>
+    <string name="ui_technique_prequestions">Pré-questions</string>
+    <string name="ui_technique_recall">Rappel</string>
+    <string name="ui_technique_spaced">Révisions espacées</string>
+    <string name="ui_technique_routine">Routine complète</string>
+    <string name="ui_technique_listening">Écoute</string>
+
+    <string name="ui_engine_rules">Règles automatiques, sans IA</string>
+    <string name="ui_engine_local">IA sur le téléphone</string>
+    <string name="ui_engine_cloud">IA cloud</string>
+
+    <string name="ui_import_unsupported">Ce format n\'est pas pris en charge. Lectio ouvre les EPUB, les PDF, les pages web et le texte.</string>
+    <string name="ui_import_drm">Ce livre est protégé par un verrou numérique (DRM). Lectio ne peut pas l\'ouvrir et n\'essaie pas de le contourner.</string>
+    <string name="ui_import_password">Ce PDF est protégé par un mot de passe.</string>
+    <string name="ui_import_empty">Aucun texte lisible n\'a été trouvé dans ce document.</string>
+    <string name="ui_import_corrupted">Le fichier semble abîmé et n\'a pas pu être lu.</string>
+    <string name="ui_import_too_large">Ce document est trop volumineux pour être importé.</string>
+    <string name="ui_import_network">Connexion impossible. Vérifiez le réseau, puis réessayez.</string>
+    <string name="ui_import_not_found">Rien n\'a été trouvé à cette adresse.</string>
+    <string name="ui_import_no_open_access">Aucune version en libre accès n\'a été trouvée pour ce DOI.</string>
+    <string name="ui_import_ocr_failed">La reconnaissance du texte a échoué.</string>
+    <string name="ui_import_storage_full">Il n\'y a plus assez de place sur le téléphone.</string>
+    <string name="ui_import_unknown">L\'import a échoué.</string>
+
+    <string name="ui_warning_ocr_used">Texte reconnu à partir d\'images (OCR) : il peut contenir des erreurs.</string>
+    <string name="ui_warning_ocr_low">La qualité du scan est faible : attendez-vous à des erreurs dans le texte.</string>
+    <string name="ui_warning_layout">Mise en page complexe (colonnes, tableaux ou formules) : l\'ordre du texte peut être imparfait.</string>
+    <string name="ui_warning_truncated">Seule une partie du document a pu être lue.</string>
+    <string name="ui_warning_abstract_only">Texte intégral introuvable en libre accès : seul le résumé a été importé.</string>
+
+    <string name="ui_minutes">%1$d min</string>
+    <string name="ui_hours_minutes">%1$d h %2$02d</string>
+    <plurals name="ui_words">
+        <item quantity="one">%1$s mot</item>
+        <item quantity="other">%1$s mots</item>
+    </plurals>
+</resources>

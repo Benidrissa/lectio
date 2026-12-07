@@ -1,0 +1,21 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+*.jks
+*.keystore
+# Not a secret: every debug build is signed with it, so that one debug build can update the next.
+!app/debug.keystore
+keystore.properties
+# Local helper for this machine (one Gradle build at a time).
+/gw
+# Working copy of the design document, kept out of the public repository.
+/docs/private/

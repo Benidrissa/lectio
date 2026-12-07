@@ -1,0 +1,165 @@
+package io.github.benidrissa.lectio.model
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/** The library. Implemented in `:core:data`: metadata in SQLite, content and pictures in the app's private files. */
+interface DocumentRepository {
+    /** Most recently opened or added first. */
+    fun observeAll(): Flow<List<DocumentInfo>>
+
+    fun observe(id: String): Flow<DocumentInfo?>
+
+    suspend fun get(id: String): DocumentInfo?
+
+    /** The text of the document. Throws [NoSuchElementException] when the document is gone. */
+    suspend fun content(id: String): DocumentContent
+
+    /** Absolute path of a picture named by [Block.image]. */
+    fun imagePath(id: String, relative: String): String
+
+    /** Stores a new document and returns it. */
+    suspend fun add(document: NewDocument): DocumentInfo
+
+    /** Saves the reading position and marks the document as opened now. */
+    suspend fun setPosition(id: String, block: Int)
+
+    /** Records blocks that have been on screen, for the coverage bar. */
+    suspend fun markSeen(id: String, blocks: Collection<Int>)
+
+    suspend fun seenBlocks(id: String): Set<Int>
+
+    /** The person corrects the detected type. Null goes back to the detected one. */
+    suspend fun setDocType(id: String, type: DocType?)
+
+    suspend fun setFinished(id: String, finished: Boolean)
+
+    suspend fun rename(id: String, title: String)
+
+    /** Deletes the document with its questions, recalls, cards, sessions and cached audio. */
+    suspend fun delete(id: String)
+}
+
+@Serializable
+enum class ThemeMode { SYSTEM, LIGHT, DARK, SEPIA }
+
+@Serializable
+enum class ReaderFont { SERIF, SANS }
+
+@Serializable
+data class ReaderSettings(
+    /** Text size multiplier, 0.8 to 2.0. */
+    val fontScale: Float = 1f,
+    /** Line height as a multiple of the text size, 1.2 to 2.0. */
+    val lineSpacing: Float = 1.5f,
+    val font: ReaderFont = ReaderFont.SERIF,
+    val justify: Boolean = false,
+    /** True: pages turned with a touch on the sides. False: free scrolling. */
+    val paged: Boolean = false,
+    val keepScreenOn: Boolean = true,
+)
+
+@Serializable
+data class AppSettings(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val reader: ReaderSettings = ReaderSettings(),
+    /** Used for time estimates only. */
+    val wordsPerMinute: Int = DEFAULT_WORDS_PER_MINUTE,
+    val remindersEnabled: Boolean = true,
+    /** Hour of the day (0..23) of the review reminder. */
+    val reminderHour: Int = 18,
+    val audioSpeed: Float = 1f,
+    /** Models and voices download on Wi-Fi only unless the person says otherwise. */
+    val wifiOnlyDownloads: Boolean = true,
+    val lastGoal: Goal = Goal.UNDERSTAND,
+    val lastMinutes: Int = 15,
+    val onboardingDone: Boolean = false,
+    /** Chosen voice id for each language code. */
+    val selectedVoices: Map<String, String> = emptyMap(),
+    /** Ids of the voices the person listened to and accepted. */
+    val validatedVoices: Set<String> = emptySet(),
+)
+
+/** Preferences. Implemented in `:core:data`. */
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+
+    suspend fun current(): AppSettings
+
+    suspend fun update(transform: (AppSettings) -> AppSettings)
+}
+
+/** The pronunciation dictionary for technical terms and names. Implemented in `:core:data`. */
+interface PronunciationRepository {
+    fun observe(): Flow<List<PronunciationEntry>>
+
+    suspend fun all(): List<PronunciationEntry>
+
+    /** Adds the entry, or replaces the one with the same id. */
+    suspend fun save(entry: PronunciationEntry)
+
+    suspend fun delete(id: Long)
+}
+
+/** Figures of the progress screen. Words per minute are deliberately absent. */
+data class ProgressSummary(
+    val documentsTotal: Int = 0,
+    val documentsFinished: Int = 0,
+    val sessionsTotal: Int = 0,
+    val sessionsRated: Int = 0,
+    val sessionsUseful: Int = 0,
+    val quizCorrect: Int = 0,
+    val quizTotal: Int = 0,
+    val recallFound: Int = 0,
+    val recallTotal: Int = 0,
+    val reviewsDone: Int = 0,
+    val reviewsRemembered: Int = 0,
+    val cardsTotal: Int = 0,
+    val cardsDue: Int = 0,
+    val minutesActive: Int = 0,
+    /** Days with at least one session or review, as days since 1970-01-01 in the phone's time zone, oldest first. */
+    val activeDays: List<Long> = emptyList(),
+    /** Active days in the last seven, today included. */
+    val activeDaysThisWeek: Int = 0,
+)
+
+/** Implemented in `:core:data`. */
+interface ProgressRepository {
+    fun observe(): Flow<ProgressSummary>
+}
+
+data class BackupReport(val documents: Int, val cards: Int)
+
+/**
+ * Encrypted export and import of everything, to move to another phone without any server (a stand-in for the sync planned later).
+ * The file is encrypted with a password chosen by the person. Implemented in `:core:data`.
+ */
+interface BackupService {
+    /** Writes the backup to a `content://` URI chosen with the system picker. */
+    suspend fun export(targetUri: String, password: CharArray): Result<BackupReport>
+
+    /** Reads a backup and merges it into the library. Fails with a clear error on a wrong password. */
+    suspend fun import(sourceUri: String, password: CharArray): Result<BackupReport>
+}
+
+/**
+ * Everything the screens need, wired once by the app. Screens get it from `LocalGraph` in `:core:ui`.
+ * Tests and previews use `FakeGraph` from `:core:testing`.
+ */
+interface LectioGraph {
+    val documents: DocumentRepository
+    val importer: ImportService
+    val coach: Coach
+    val sessions: SessionRepository
+    val questions: QuestionService
+    val recall: RecallService
+    val reviews: ReviewRepository
+    val audio: AudioController
+    val voices: VoiceRepository
+    val dictation: Dictation
+    val ai: AiManager
+    val settings: SettingsRepository
+    val pronunciation: PronunciationRepository
+    val progress: ProgressRepository
+    val backup: BackupService
+}
