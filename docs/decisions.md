@@ -110,7 +110,33 @@ exercée sur un appareil dans l'intégration continue.
 copiés dans le dépôt) par toute la chaîne — import, structure, suggestion, voix, questions — et écrivent des rapports lisibles.
 C'est ainsi que les défauts de structure sur les gros manuels en PDF ont été trouvés.
 
-## 15. Ce que cette version ne fait pas
+## 15. Survol : la première phrase est en gras, le reste est atténué
+
+La conception demande que « la première phrase de chaque paragraphe [soit] mise en évidence et le reste atténué ». La première
+version se contentait d'atténuer le reste : à l'essai, surtout en thème sombre, on distinguait mal ce que le survol mettait en
+avant. La phrase à lire est maintenant en caractères demi-gras ; elle le reste quand on ouvre le paragraphe d'un toucher, pour
+que le fil des premières phrases demeure visible et que le texte ne bouge pas sous le doigt. Le texte atténué garde un contraste
+d'au moins 3:1 : il reste lisible, il dit seulement « vous pouvez passer ».
+
+## 16. Le code des programmes dans les PDF
+
+Un PDF ne dit pas « ceci est du code ». Lectio le reconnaît à sa police à chasse fixe (Courier, les polices « Mono », les polices
+`tt` de LaTeX) : une ligne composée presque entièrement dans une telle police devient une ligne de bloc de code, sauf si elle
+poursuit une phrase en cours ou si tout le document est tapé ainsi. Le bloc garde ses lignes, ses lignes vides et son
+indentation, reconstruite d'après la position des caractères sur la page (chaque caractère retrouve sa colonne), y compris d'une
+page à la suivante. Dans le lecteur, le code s'affiche en chasse fixe, sans retour à la ligne automatique (on fait défiler
+horizontalement), avec une coloration légère des mots réservés, des chaînes, des commentaires et des nombres ; la famille de
+langage (Python et shell, C et Java, SQL, HTML) est devinée d'après le texte du bloc. Les EPUB et les pages web donnaient déjà
+leurs blocs `<pre>`.
+
+Ce qui n'est pas un listing reste du texte : un nom seul sur sa ligne, suivi de son explication en retrait (le terme d'une liste
+de définitions), devient une ligne de texte en style code ; un tableau dont la première colonne est en police de code reste un
+tableau ; une note de bas de page qui se termine par une adresse reste une note. À l'inverse, un nombre affiché par un programme
+en haut ou en bas de page n'est pas pris pour le numéro de la page.
+
+Limite : un document importé avant cette version garde son ancien découpage ; il faut l'importer de nouveau.
+
+## 17. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

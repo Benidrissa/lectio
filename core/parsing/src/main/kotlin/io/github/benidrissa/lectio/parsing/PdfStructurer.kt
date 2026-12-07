@@ -8,6 +8,8 @@ import io.github.benidrissa.lectio.model.ParsedDocument
 import io.github.benidrissa.lectio.model.PdfOutlineEntry
 import io.github.benidrissa.lectio.model.PdfPage
 import io.github.benidrissa.lectio.model.RawBlock
+import io.github.benidrissa.lectio.model.SpanKind
+import io.github.benidrissa.lectio.model.TextSpan
 import io.github.benidrissa.lectio.text.Lang
 import java.util.IdentityHashMap
 import kotlin.math.abs
@@ -41,6 +43,8 @@ internal class PdfStructurer(
         val size: Float = 0f,
         val bold: Boolean = false,
         val synthetic: Boolean = false,
+        /** A line of text that is all one name in the listing font (the term of a list of definitions): shown in the code style. */
+        val code: Boolean = false,
     )
 
     private class Para(val kind: BlockKind, val first: Ln, val streamId: Int, val page: Int) {
@@ -50,7 +54,13 @@ internal class PdfStructurer(
         var contX: Float = first.x
         var lastShort = false
         var size: Float = first.size
+
+        /** For a listing set in a fixed-width font: its lines as they stand on the page, to give back indentation and blank lines. */
+        val code = ArrayList<CodeLine>()
     }
+
+    /** One line of a listing. [left] is the left edge of the running text around it, or NaN when its page has none to measure from. */
+    private class CodeLine(val ln: Ln, val left: Float)
 
     /** Where the text of a stream sits: its usual left edge, the leftmost edge (where hanging-indent entries start) and its right edge. */
     private class Geo(val left: Float, val right: Float, val margin: Float = left) {
@@ -76,9 +86,12 @@ internal class PdfStructurer(
     private var referencesSize = 0f
     private var formulaCount = 0
     private var tableCount = 0
+    private var allPages: List<Pg> = emptyList()
+    private var marginByParity: FloatArray? = null
 
     fun run(): ParsedDocument {
         val pages = PdfLayout.prepare(pagesIn)
+        allPages = pages
         if (pages.all { it.lines.isEmpty() }) TextUtil.fail(ImportError.EMPTY_DOCUMENT, "Ce PDF ne contient pas de texte")
         val titleIndex = HashMap<Int, MutableList<String>>()
         for (entry in outline) {
@@ -125,7 +138,16 @@ internal class PdfStructurer(
             author = authorIn?.let { TextUtil.collapse(it) }?.takeIf { it.isNotEmpty() },
             language = Lang.detect(sample).takeIf { it != "und" },
             format = DocFormat.PDF,
-            blocks = blocks.map { RawBlock(it.kind, it.text, level = if (it.kind == BlockKind.HEADING || it.kind == BlockKind.LIST_ITEM) it.level else 0, page = it.page) },
+            blocks =
+                blocks.map {
+                    RawBlock(
+                        it.kind,
+                        it.text,
+                        level = if (it.kind == BlockKind.HEADING || it.kind == BlockKind.LIST_ITEM) it.level else 0,
+                        spans = if (it.code) listOf(TextSpan(0, it.text.length, SpanKind.CODE)) else emptyList(),
+                        page = it.page,
+                    )
+                },
             cover = null,
             pageCount = pagesIn.size,
             warnings = warnings,
@@ -207,13 +229,16 @@ internal class PdfStructurer(
     }
 
     private val leadingNumber = Regex("^(?:[0-9ivxlc]+ )+")
+    private val BULLET_GLYPHS = "•◦▪▫‣●○■□·"
     private val RUN_IN = Regex("[.:]\\s+\\p{Lu}")
 
     private fun stripNumber(folded: String): String = leadingNumber.replace(folded, "").trim()
 
     // --- one stream of lines ---
 
-    private fun geometry(lines: List<Ln>): Geo {
+    private fun geometry(linesIn: List<Ln>): Geo {
+        // Listings have edges of their own (they are indented, and their lines are short): the text around them gives the geometry.
+        val lines = linesIn.filter { !it.mono }.ifEmpty { linesIn }
         val body = lines.filter { stats.isBody(it.size) && !it.isTable }
         if (body.isEmpty()) {
             val all = lines.filter { !it.isTable }
@@ -238,6 +263,7 @@ internal class PdfStructurer(
         if (lines.isEmpty()) return
         val geo = geometry(lines)
         val side = stream.side
+        val codeLeft = if (lines.any { it.mono }) codeReference(pg, stream, geo) else Float.NaN
         var i = 0
         while (i < lines.size) {
             val l = lines[i]
@@ -266,6 +292,16 @@ internal class PdfStructurer(
             val outlineLevel = outlineLevels[l]
             if (outlineLevel != null) {
                 i = emitHeading(lines, i, Head(HeadKind.OUTLINE, 0), outlineLevel)
+                continue
+            }
+            if (l.mono && isListingLine(l, geo, stream)) {
+                if (isTerm(l, nextLine(lines, i))) {
+                    closeMain()
+                    out.add(PBlock(BlockKind.PARAGRAPH, l.text, l.pageNo, size = l.size, code = true))
+                } else {
+                    addListingLine(l, stream, codeLeft)
+                }
+                i++
                 continue
             }
             val next = nextLine(lines, i)
@@ -322,7 +358,8 @@ internal class PdfStructurer(
             val after = gapAfter(l, next)
             if (numbering.lettered) {
                 if (styled && alone) return Head(HeadKind.NUMBER, numbering.depth)
-            } else if (styled || (!outlineMode && alone && after)) {
+            } else if (styled || (!outlineMode && alone && after && !(last == ':' && next?.mono == true))) {
+                // "1. Type the three lines below, then run them:" above a listing is a step of an exercise.
                 return Head(HeadKind.NUMBER, numbering.depth)
             }
         }
@@ -418,6 +455,9 @@ internal class PdfStructurer(
                 val joined = dehyphenator.join(tail, text)
                 sb.setLength(tailStart)
                 sb.append(joined)
+            } else if (text.startsWith("//") && PdfRules.endsWithUrlScheme(tail)) {
+                // An address cut after its scheme: "http:" and "//host/page" are one word.
+                sb.append(text)
             } else {
                 sb.append(' ').append(text)
             }
@@ -494,8 +534,142 @@ internal class PdfStructurer(
         return l.words <= 12 && !l.text.endsWith(".") && geoShort(l, geo) && (current == null || current.kind != BlockKind.CAPTION)
     }
 
+    // --- listings in a fixed-width font ---
+
+    /**
+     * A line in the fixed-width font is code, except where it is running text that happens to be mostly code words: an item of a
+     * bulleted list, or the next line of a sentence that has not ended.
+     */
+    private fun isListingLine(l: Ln, geo: Geo, stream: Stream): Boolean {
+        if (inReferences) return false
+        val current = mainPara
+        // A title set in the listing font (the name of a function as the title of its section) is larger than the text: code never is.
+        if (l.size >= stats.bodySize * 1.1f && l.size >= stats.bodySize + 1.2f) return false
+        if (current != null && current.kind == BlockKind.CODE) return true
+        if (l.text[0] in BULLET_GLYPHS) return false
+        if (current == null || current.kind == BlockKind.FORMULA || current.kind == BlockKind.CAPTION) return true
+        // A line that stops at "http:" does not end its sentence: the rest of the address follows.
+        if (TextUtil.endsWithTerminal(current.last.text) && !PdfRules.endsWithUrlScheme(current.last.text)) return true
+        // The sentence goes on only if this line starts where its lines start; a listing is set in from the text.
+        val edge = if (current.count >= 2 || current.kind == BlockKind.LIST_ITEM) Float.MAX_VALUE else current.first.x + 3f
+        return !(l.x <= edge && continues(current, l, geo, stream))
+    }
+
+    /**
+     * A single name alone on its line in the listing font, with its explanation set in under it (or beside it): the term of a list
+     * of definitions, not a listing. It stays a line of text, shown in the code style.
+     */
+    private fun isTerm(l: Ln, next: Ln?): Boolean {
+        val current = mainPara
+        if (current != null && current.kind == BlockKind.CODE && current.code.isNotEmpty() && followsListing(current, l)) return false
+        if (next == null || next.mono || next.isTable || next.footnote || next.pageIdx != l.pageIdx) return false
+        if (!PdfRules.isSingleName(l.text)) return false
+        val beside = abs(next.y - l.y) <= 0.5f * l.h && next.x > l.right
+        val below =
+            next.y > l.y && next.y - l.y <= 1.5f * stats.pitchFor(max(l.size, next.size)) && next.x - l.x >= 1.5f * l.size && TextUtil.startsUpper(next.text)
+        return beside || below
+    }
+
+    private fun addListingLine(l: Ln, stream: Stream, left: Float) {
+        val current = mainPara
+        if (current != null && current.kind == BlockKind.CODE && current.code.isNotEmpty() && followsListing(current, l)) {
+            current.code.add(CodeLine(l, left))
+            current.count++
+            current.last = l
+            return
+        }
+        closeMain()
+        val p = Para(BlockKind.CODE, l, stream.id, l.pageNo)
+        p.code.add(CodeLine(l, left))
+        p.count = 1
+        mainPara = p
+    }
+
+    /** The listing goes on over a page or a column break, and over one or two blank lines; a wider gap starts another listing. */
+    private fun followsListing(p: Para, l: Ln): Boolean {
+        val last = p.last
+        if (last.pageIdx != l.pageIdx || last.streamId != l.streamId) return true
+        return l.y - last.y <= 3.3f * stats.pitchFor(p.size)
+    }
+
+    /**
+     * The left edge of the running text of [stream], from which the indentation of its listings is measured. A page that is all
+     * code has no text to measure from: the edge of the pages of the same side of the book (left or right hand) stands in, since
+     * the margins of a book alternate; NaN when there is none.
+     */
+    private fun codeReference(pg: Pg, stream: Stream, geo: Geo): Float {
+        if (proseLines(stream) >= 2) return geo.left
+        if (pg.streams.count { !it.side } != 1) return Float.NaN
+        val margins = marginByParity ?: parityMargins().also { marginByParity = it }
+        return margins[pg.number and 1]
+    }
+
+    private fun proseLines(stream: Stream): Int = stream.lines.count { !it.mono && !it.isTable && !it.dropped && stats.isBody(it.size) }
+
+    private fun parityMargins(): FloatArray {
+        val counts = arrayOf(HashMap<Int, Int>(), HashMap<Int, Int>())
+        for (pg in allPages) {
+            val main = pg.streams.filter { !it.side }
+            if (main.size != 1 || pg.listing != Listing.NONE || proseLines(main[0]) < 3) continue
+            counts[pg.number and 1].merge(geometry(main[0].lines).left.roundToInt(), 1, Int::plus)
+        }
+        return FloatArray(2) { side -> counts[side].maxByOrNull { it.value }?.key?.toFloat() ?: Float.NaN }
+    }
+
+    /** The text of a listing: one line of the page per line, indented as on the page, blank lines kept. */
+    private fun listingText(p: Para): String {
+        val lines = p.code
+        // The width of one character: the narrowest reading among the lines long enough to give one (a line where the extractor
+        // squeezed a run of spaces reads wider than it is).
+        var unit = Float.MAX_VALUE
+        for (c in lines) if (c.ln.text.length >= 6 && c.ln.w > 0f) unit = min(unit, c.ln.w / c.ln.text.length)
+        unit = if (unit == Float.MAX_VALUE) 0.55f * p.size else unit.coerceIn(0.42f * p.size, 0.72f * p.size)
+        // The distance between two lines of the listing: the smallest one seen, which no blank line can have widened.
+        var pitch = Float.MAX_VALUE
+        for (k in 1 until lines.size) {
+            val a = lines[k - 1].ln
+            val b = lines[k].ln
+            if (a.pageIdx != b.pageIdx || a.streamId != b.streamId) continue
+            val dy = b.y - a.y
+            if (dy >= 0.6f * p.size && dy < pitch) pitch = dy
+        }
+        if (pitch == Float.MAX_VALUE || pitch > 1.6f * stats.pitchFor(p.size)) pitch = stats.pitchFor(p.size)
+
+        // Offsets from the text's edge; a stretch on a page without such an edge is hung on the least indented line of the rest.
+        var base = Float.MAX_VALUE
+        for (c in lines) if (!c.left.isNaN()) base = min(base, c.ln.x - c.left)
+        val offsets = FloatArray(lines.size)
+        var k = 0
+        while (k < lines.size) {
+            var end = k
+            while (end < lines.size && lines[end].ln.pageIdx == lines[k].ln.pageIdx && lines[end].ln.streamId == lines[k].ln.streamId) end++
+            if (lines[k].left.isNaN()) {
+                var least = Float.MAX_VALUE
+                for (j in k until end) least = min(least, lines[j].ln.x)
+                for (j in k until end) offsets[j] = lines[j].ln.x - least + (if (base == Float.MAX_VALUE) 0f else base)
+            } else {
+                for (j in k until end) offsets[j] = lines[j].ln.x - lines[j].left
+            }
+            k = end
+        }
+        val least = offsets.minOrNull() ?: 0f
+        val sb = StringBuilder()
+        for (j in lines.indices) {
+            val l = lines[j].ln
+            if (j > 0) {
+                val before = lines[j - 1].ln
+                val sameFlow = before.pageIdx == l.pageIdx && before.streamId == l.streamId
+                val blank = if (sameFlow) ((l.y - before.y) / pitch).roundToInt() - 1 else 0
+                repeat(1 + blank.coerceIn(0, 2)) { sb.append('\n') }
+            }
+            repeat(((offsets[j] - least) / unit).roundToInt().coerceIn(0, 60)) { sb.append(' ') }
+            sb.append(l.text)
+        }
+        return sb.toString().trimEnd()
+    }
+
     private fun continuesCode(p: Para, l: Ln, stream: Stream): Boolean =
-        p.last.streamId == l.streamId && p.last.pageIdx == l.pageIdx && l.y - p.last.y <= 1.3f * stats.pitchFor(p.size) && abs(l.x - p.first.x) <= 3.5f &&
+        p.code.isEmpty() && p.last.streamId == l.streamId && p.last.pageIdx == l.pageIdx && l.y - p.last.y <= 1.3f * stats.pitchFor(p.size) && abs(l.x - p.first.x) <= 3.5f &&
             stats.same(l.size, p.size) && (PdfRules.isCodeStart(l.text) || l.text.startsWith("...") || l.words <= 6)
 
     /** An indented line that starts with a blank where a bullet should be (its glyph has no Unicode value): a list item. */
@@ -610,7 +784,12 @@ internal class PdfStructurer(
     }
 
     private fun finish(p: Para, target: MutableList<PBlock>) {
-        var text = if (p.kind == BlockKind.CODE) p.sb.toString().trim() else TextUtil.collapse(p.sb.toString())
+        var text =
+            when {
+                p.kind == BlockKind.CODE && p.code.isNotEmpty() -> listingText(p)
+                p.kind == BlockKind.CODE -> p.sb.toString().trim()
+                else -> TextUtil.collapse(p.sb.toString())
+            }
         if (text.isEmpty()) return
         when (p.kind) {
             BlockKind.FORMULA -> formulaCount++
@@ -812,7 +991,8 @@ internal class PdfStructurer(
                 else -> {
                     val letters = text.count { it.isLetter() }
                     if (letters == 0 && text.length <= 8) continue
-                    if (text.length <= 2) continue
+                    // A term in the listing font may be one letter long (the "d" of a table of format codes).
+                    if (text.length <= 2 && !b.code) continue
                 }
             }
             result.add(b)

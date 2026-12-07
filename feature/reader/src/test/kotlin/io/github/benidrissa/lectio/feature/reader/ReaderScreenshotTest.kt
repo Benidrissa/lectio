@@ -186,6 +186,25 @@ class ReaderScreenshotTest {
         shoot("rich", theme)
     }
 
+    /** Listings of a programming book, read normally and then in skim mode (where they are left aside). */
+    private fun code(theme: ThemeMode) {
+        val graph = FakeGraph()
+        graph.addDocument("doc-code", codeContent())
+        render(graph, theme, documentId = "doc-code")
+        shoot("code", theme)
+        compose.onNodeWithTag("reader_tool_skim").performClick()
+        // The skeleton is worked out on another thread: wait until the first paragraph is dimmed after its first sentence.
+        compose.await { compose.paragraph("Un programme court se lit").styledText().spanStyles.any { it.item.color != androidx.compose.ui.graphics.Color.Unspecified } }
+        compose.advance(300)
+        shoot("code_skim", theme)
+    }
+
+    @Test fun codeLight() = code(ThemeMode.LIGHT)
+
+    @Test fun codeDark() = code(ThemeMode.DARK)
+
+    @Test fun codeSepia() = code(ThemeMode.SEPIA)
+
     @Test fun richLight() = rich(ThemeMode.LIGHT)
 
     @Test fun richDark() = rich(ThemeMode.DARK)

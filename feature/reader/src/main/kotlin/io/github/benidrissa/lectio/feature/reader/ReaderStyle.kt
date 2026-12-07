@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -88,12 +89,19 @@ internal fun buildReaderStyle(settings: ReaderSettings, language: String): Reade
 internal fun rememberReaderStyle(settings: ReaderSettings, language: String): ReaderStyle =
     remember(settings.fontScale, settings.lineSpacing, settings.font, settings.justify, language) { buildReaderStyle(settings, language) }
 
-/** The colours laid over the text, from the current theme. The dimmed colour is raised until it reads at 3:1 against the page. */
+/** How much of the tint of a code block shows over the page (the same value as where the block is drawn). */
+internal const val CODE_PANEL_ALPHA = 0.6f
+
+/**
+ * The colours laid over the text, from the current theme. The dimmed colour is raised until it reads at 3:1 against the page, the
+ * colours of a listing until they read at 4.5:1 on the panel of the code block: comments are there to be read.
+ */
 @Composable
 internal fun rememberBlockPalette(): BlockPalette {
     val colors = LocalLectioColors.current
     val scheme = MaterialTheme.colorScheme
     return remember(colors, scheme) {
+        val panel = scheme.surfaceVariant.copy(alpha = CODE_PANEL_ALPHA).compositeOver(scheme.background)
         BlockPalette(
             dimmed = readableDimmed(colors.dimmedText, scheme.background),
             spoken = colors.spoken,
@@ -102,6 +110,10 @@ internal fun rememberBlockPalette(): BlockPalette {
             currentMatch = scheme.primary.copy(alpha = 0.38f),
             link = scheme.primary,
             codeBackground = scheme.surfaceVariant.copy(alpha = 0.7f),
+            codeKeyword = readableOn(scheme.primary, panel, scheme.onSurface),
+            codeString = readableOn(colors.evidenceHigh, panel, scheme.onSurface),
+            codeComment = readableOn(scheme.outline, panel, scheme.onSurface),
+            codeNumber = readableOn(scheme.tertiary, panel, scheme.onSurface),
         )
     }
 }

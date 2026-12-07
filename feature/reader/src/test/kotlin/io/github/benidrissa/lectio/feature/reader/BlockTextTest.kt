@@ -40,6 +40,10 @@ class BlockTextTest {
             currentMatch = Color(0x880077AA),
             link = Color(0xFF1F5E7A),
             codeBackground = Color(0x33888888),
+            codeKeyword = Color(0xFF0000AA),
+            codeString = Color(0xFF00AA00),
+            codeComment = Color(0xFF777777),
+            codeNumber = Color(0xFFAA5500),
         )
 
     // 0         1         2
@@ -92,6 +96,34 @@ class BlockTextTest {
         assertEquals(1, dimmed.size)
         assertEquals(16, dimmed.single().start)
         assertEquals(block.text.length, dimmed.single().end)
+    }
+
+    @Test
+    fun theSentencePutForwardBySkimIsHeavierAndTheRestIsDimmed() {
+        val text = buildBlockText(block, BlockOverlay(dimFrom = 16, emphasis = TextRange(0, 15)), palette, null)
+        val heavy = text.spanStyles.single { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT }
+        assertEquals(0, heavy.start)
+        assertEquals(15, heavy.end)
+        // The two never overlap: what is put forward keeps the colour of the text.
+        val dimmed = text.spanStyles.single { it.item.color == palette.dimmed }
+        assertTrue(dimmed.start >= heavy.end)
+        assertTrue(buildBlockText(block, BlockOverlay(), palette, null).spanStyles.none { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT })
+    }
+
+    @Test
+    fun aListingIsColouredAndOrdinaryTextIsNot() {
+        val source = "def carre(x):\n    # au carré\n    return x * 2  + len(\"ab\")"
+        val code = Block(index = 0, kind = BlockKind.CODE, text = source, sentenceStarts = listOf(0))
+        val text = buildBlockText(code, BlockOverlay(), palette, null)
+        assertEquals(source, text.text)
+        fun coloured(color: Color) = text.spanStyles.filter { it.item.color == color }.map { source.substring(it.start, it.end) }
+        assertEquals(listOf("def", "return"), coloured(palette.codeKeyword))
+        assertEquals(listOf("# au carré"), coloured(palette.codeComment))
+        assertEquals(listOf("\"ab\""), coloured(palette.codeString))
+        assertEquals(listOf("2"), coloured(palette.codeNumber))
+        // The same words in a paragraph are only words.
+        val prose = buildBlockText(code.copy(kind = BlockKind.PARAGRAPH), BlockOverlay(), palette, null)
+        assertTrue(prose.spanStyles.isEmpty())
     }
 
     @Test

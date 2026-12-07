@@ -5,8 +5,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.util.Matrix
+import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.ImportError
+import io.github.benidrissa.lectio.parsing.LectioParsers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -73,6 +76,46 @@ class PdfTextExtractorTest {
         assertEquals(792f - 700f, heading.y + heading.height, 3f)
         assertEquals(72f, heading.x, 1.5f)
         assertTrue(heading.width > 80f && heading.height > 5f)
+    }
+
+    @Test
+    fun aListingInAFixedWidthFontKeepsItsSpacingAndIsMeasuredFromItsFirstVisibleCharacter() {
+        val courier = PDType1Font.COURIER
+        // Courier at 9 points: 5.4 points a character.
+        val file =
+            TestPdfs.create(context, temp.newFile("code.pdf")) { document ->
+                TestPdfs.page(
+                    document,
+                    listOf(
+                        Line("Une moyenne se calcule en divisant une somme par un nombre de valeurs.", TestPdfs.body, 11f, 72f, 614f),
+                        Line("Voici la fonction qui le fait, écrite en Python, avec numpy.mean en tête :", TestPdfs.body, 11f, 72f, 600f),
+                        Line("def moyenne(notes):", courier, 9f, 90f, 580f),
+                        // The indentation drawn as four spaces, and a comment set apart by three...
+                        Line("    total = sum(notes)   # somme", courier, 9f, 90f, 569f),
+                        // ...or the indentation skipped over, as most typesetters do.
+                        Line("return total / len(notes)", courier, 9f, 90f + 4 * 5.4f, 558f),
+                        Line("La bibliothèque numpy fait la même chose avec une seule fonction, plus rapide.", TestPdfs.body, 11f, 72f, 530f),
+                        Line("Elle accepte aussi les tableaux à plusieurs dimensions et les valeurs manquantes.", TestPdfs.body, 11f, 72f, 516f),
+                    ),
+                )
+            }
+        val lines = extract(file).pages.single().lines
+
+        assertEquals(listOf(false, false, true, true, true, false, false), lines.map { it.monospace })
+        val (first, second, third) = lines.filter { it.monospace }
+        assertEquals(listOf("def moyenne(notes):", "total = sum(notes)   # somme", "return total / len(notes)"), listOf(first.text, second.text, third.text))
+        assertEquals(90f, first.x, 0.5f)
+        assertEquals(90f + 4 * 5.4f, second.x, 0.5f)
+        assertEquals(second.x, third.x, 0.5f)
+        assertEquals(19 * 5.4f, first.width, 1f)
+
+        // The same lines, given to the structurer the way the import does: one block of code, indented as on the page.
+        val document = LectioParsers().structurePdf(extract(file).pages, null, null)
+        assertEquals(
+            listOf("def moyenne(notes):\n    total = sum(notes)   # somme\n    return total / len(notes)"),
+            document.blocks.filter { it.kind == BlockKind.CODE }.map { it.text },
+        )
+        assertEquals(2, document.blocks.count { it.kind == BlockKind.PARAGRAPH })
     }
 
     @Test
