@@ -19,6 +19,8 @@ internal class Ln(
     val size: Float,
     val bold: Boolean,
     val italic: Boolean,
+    /** Set in a fixed-width font: a line of program code, unless the whole document is typed that way. */
+    var mono: Boolean = false,
 ) {
     val right: Float get() = x + w
     val bottom: Float get() = y + h
@@ -69,14 +71,14 @@ internal object PdfLayout {
         pagesIn.forEachIndexed { idx, page ->
             val lines = ArrayList<Ln>(page.lines.size)
             for (raw in page.lines) {
-                val text = TextUtil.cleanPdfText(raw.text)
+                val text = if (raw.monospace) TextUtil.cleanPdfCode(raw.text) else TextUtil.cleanPdfText(raw.text)
                 if (text.isEmpty()) continue
                 val size = if (raw.fontSize.isFinite() && raw.fontSize > 0f) raw.fontSize else (if (raw.height > 0f) raw.height * 0.8f else 10f)
                 val h = if (raw.height.isFinite() && raw.height > 0f) raw.height else size * 1.2f
                 val x = if (raw.x.isFinite()) raw.x else 0f
                 val y = if (raw.y.isFinite()) raw.y else 0f
                 val w = if (raw.width.isFinite() && raw.width > 0f) raw.width else text.length * size * 0.5f
-                val line = Ln(idx, page.number, text, x, y, w, h, size, raw.bold, raw.italic)
+                val line = Ln(idx, page.number, text, x, y, w, h, size, raw.bold, raw.italic, raw.monospace)
                 line.leadBlank = raw.text.isNotEmpty() && (raw.text[0].isWhitespace() || raw.text[0] == TextUtil.REPLACEMENT || raw.text[0].code == 0)
                 lines.add(line)
             }
@@ -84,7 +86,27 @@ internal object PdfLayout {
             val width = if (page.width.isFinite() && page.width > 0f) page.width else (lines.maxOfOrNull { it.right } ?: 0f) + 36f
             out.add(Pg(idx, page.number, width, height, lines))
         }
+        dropMonoOfTypedDocuments(out)
         return out
+    }
+
+    /**
+     * A fixed-width font marks code only where it stands out from the text around it. A document typed in Courier from end to end
+     * (a typescript, a printed text file), or one whose fonts all claim a fixed pitch, is running text to read.
+     */
+    private fun dropMonoOfTypedDocuments(pages: List<Pg>) {
+        var all = 0L
+        var mono = 0L
+        for (pg in pages) for (ln in pg.lines) {
+            all += ln.text.length
+            if (ln.mono) mono += ln.text.length
+        }
+        if (mono * 2 <= all) return
+        for (pg in pages) for (ln in pg.lines) {
+            if (!ln.mono) continue
+            ln.mono = false
+            ln.text = TextUtil.collapse(ln.text)
+        }
     }
 
     // --- running headers, footers, page numbers ---
@@ -142,11 +164,15 @@ internal object PdfLayout {
             val bottom = pg.lines.filter { it.bottom > pg.height * 0.85f && it !in top }.sortedByDescending { it.bottom }.take(4)
             for ((zone, group) in listOf("T" to top, "B" to bottom)) {
                 for (ln in group) {
-                    if (PdfRules.isPageNumber(ln.text) || PdfRules.isWatermark(ln.text)) {
+                    // "42" at the top of a page is the number of the page, unless it is what a program printed: a line of a listing.
+                    val folio = PdfRules.isPageNumber(ln.text) && !(ln.mono && besideListing(ln, pg.lines))
+                    if (folio || PdfRules.isWatermark(ln.text)) {
                         ln.dropped = true
                         continue
                     }
-                    val key = PdfRules.runningKey(ln.text)
+                    // "Title | 25": the title changes with every section, so the words do not repeat, but the shape comes back
+                    // page after page. Seen once, it is a line of the text ("Total | 45") and stays.
+                    val key = if (!ln.mono && PdfRules.isFolioWithTitle(ln.text)) FOLIO_KEY else PdfRules.runningKey(ln.text)
                     if (key.length < 2) continue
                     val keys = arrayOf("$zone|$key", "$zone|${pg.number and 1}|$key")
                     for (k in keys) {
@@ -162,6 +188,13 @@ internal object PdfLayout {
         }
         if (titles.isNotEmpty()) dropTitleHeads(pages, titles)
     }
+
+    /** Stands for every running foot of the "title | number" shape, whatever its words. No real line gives this key. */
+    private const val FOLIO_KEY = "\u0001folio"
+
+    /** True when another line in the listing font stands just above or just below [ln]: it is one line of a listing. */
+    private fun besideListing(ln: Ln, lines: List<Ln>): Boolean =
+        lines.any { it !== ln && it.mono && kotlin.math.abs(it.y - ln.y) <= 2.2f * max(ln.h, it.h) && kotlin.math.abs(it.y - ln.y) > 0.3f * ln.h }
 
     private fun qualifies(pagesWith: List<Int>, total: Int, parity: Boolean): Boolean {
         val n = pagesWith.size
@@ -402,6 +435,8 @@ internal object PdfLayout {
             }
         }
         if (left.size < 4 || right.size < 4 || straddling * 100 > lines.size * 40) return emptyList()
+        // The comments of a listing, lined up to the right of their statements, are not a second column of text.
+        if (right.all { it.mono && PdfRules.isCommentStart(it.text) }) return emptyList()
         if (!looksLikeText(left) || !looksLikeText(right)) return emptyList()
         val result = ArrayList<Float>()
         result.addAll(findGutters(left, depth + 1))
@@ -465,7 +500,7 @@ internal object PdfLayout {
     }
 
     private fun isFigureFragment(l: Ln): Boolean =
-        !l.isTable && l.words <= 3 && l.text.length <= 24 && !l.bold && !TextUtil.endsWithTerminal(l.text) && !PdfRules.bulletStart(l.text) &&
+        !l.isTable && !l.mono && l.words <= 3 && l.text.length <= 24 && !l.bold && !TextUtil.endsWithTerminal(l.text) && !PdfRules.bulletStart(l.text) &&
             !PdfRules.enumeratorStart(l.text) && PdfRules.captionStart(l.text) == null
 
     // --- tables ---
@@ -473,7 +508,8 @@ internal object PdfLayout {
     private class Row(val cells: MutableList<Ln>)
 
     private fun detectTables(lines: List<Ln>, stats: PdfStats, pg: Pg): List<Ln> {
-        if (lines.size < 3) return lines
+        // Too few lines for a table; the pieces of a line of code still have to be put back together.
+        if (lines.size < 3 && lines.none { it.mono }) return lines
         val rows = ArrayList<Row>()
         var anchorY = 0f
         var current: Row? = null
@@ -524,7 +560,11 @@ internal object PdfLayout {
         return to - from >= 5 || digitCells * 100 >= cells * 30
     }
 
-    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 }
+    /**
+     * Rows of a listing are not rows of a table, however neatly their comments line up: a row all in the listing font does not
+     * count. A table whose first column holds names of functions in that font is still a table.
+     */
+    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 } && row.cells.any { !it.mono }
 
     private fun aligned(rows: List<Row>, from: Int, to: Int): Boolean {
         val first = ArrayList<Float>()
@@ -572,6 +612,13 @@ internal object PdfLayout {
             val gap = next.x - current.right
             val similar = abs(next.size - current.size) <= max(1f, 0.2f * current.size)
             val pageRef = next.text.length <= 6 && next.text.all { it.isDigit() || it in "ivxlcIVXLC" } && current.text.any { it.isLetter() }
+            if (current.mono && next.mono && gap >= -0.5f * current.size) {
+                // One line of code cut at a run of spaces (a comment set apart from the statement): the spaces go back in.
+                val unit = if (current.text.length >= 4) (current.w / current.text.length).coerceIn(0.4f * current.size, 0.75f * current.size) else 0.55f * current.size
+                val spaces = (gap / unit).roundToInt().coerceIn(1, 60)
+                current = Ln(current.pageIdx, current.pageNo, current.text + " ".repeat(spaces) + next.text, current.x, min(current.y, next.y), next.right - current.x, max(current.bottom, next.bottom) - min(current.y, next.y), current.size, current.bold && next.bold, current.italic && next.italic, true)
+                continue
+            }
             // Segments that overlap are not neighbours (a rotated label printed over a line): they are not joined.
             if ((gap <= 2.2f * current.size || pageRef && gap > 0f) && gap >= -0.5f * current.size && similar) {
                 val joined = if (gap >= 0.2f * current.size) current.text + " " + next.text else current.text + next.text
@@ -593,7 +640,7 @@ internal object PdfLayout {
         if (n < 3) return
         val body = stats.bodySize
         var i = n
-        while (i > 0 && !lines[i - 1].isTable && isSmall(lines[i - 1], body) && lines[i - 1].y > pg.height * 0.4f) i--
+        while (i > 0 && !lines[i - 1].isTable && noteText(lines, i - 1, stats) && lines[i - 1].y > pg.height * 0.4f) i--
         if (i == n || i == 0) return
         var start = -1
         for (j in i until n) {
@@ -615,6 +662,18 @@ internal object PdfLayout {
     }
 
     private fun isSmall(l: Ln, body: Float): Boolean = l.size <= body - 1.2f && l.size <= body * 0.9f
+
+    /**
+     * Small text at the foot of the page. A small line in the listing font is a listing, not a note, unless it hangs right under
+     * a small line of ordinary text: the address or the name of a function that ends a note.
+     */
+    private fun noteText(lines: List<Ln>, k: Int, stats: PdfStats): Boolean {
+        val l = lines[k]
+        if (!isSmall(l, stats.bodySize)) return false
+        if (!l.mono) return true
+        val above = lines.getOrNull(k - 1) ?: return false
+        return !above.mono && !above.isTable && isSmall(above, stats.bodySize) && l.y > above.y && l.y - above.y <= 1.3f * stats.pitchFor(l.size)
+    }
 
     // --- tables of contents and indexes ---
 

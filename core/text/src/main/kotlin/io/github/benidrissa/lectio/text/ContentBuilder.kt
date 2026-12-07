@@ -35,9 +35,10 @@ object ContentBuilder {
 
         for (rawBlock in kept) {
             val index = blocks.size
-            val text = rawBlock.text.trim()
+            // The first line of a listing keeps its indentation: in code, the indentation is part of the meaning.
+            val text = if (rawBlock.kind == BlockKind.CODE) rawBlock.text.trimEnd().trimStart('\n', '\r') else rawBlock.text.trim()
             // The spans were measured on the text as the parser gave it: they move with what trimming took off the front.
-            val trimmedAtFront = rawBlock.text.length - rawBlock.text.trimStart().length
+            val trimmedAtFront = rawBlock.text.trimEnd().length - text.length
             val level =
                 if (rawBlock.kind == BlockKind.HEADING) {
                     // A parser that could not tell the level gives 0: the numbering of the heading then says it.

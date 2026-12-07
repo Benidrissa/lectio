@@ -17,6 +17,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
+import io.github.benidrissa.lectio.model.FixedWidthText
 import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.PdfOutlineEntry
 import io.github.benidrissa.lectio.model.PdfPage
@@ -271,7 +272,7 @@ internal class LineStripper : PDFTextStripper() {
     private val lines = ArrayList<PdfTextLine>()
     private val words = StringBuilder()
     private val positions = ArrayList<TextPosition>()
-    private val styles = IdentityHashMap<PDFont, Pair<Boolean, Boolean>>()
+    private val styles = IdentityHashMap<PDFont, Style>()
 
     init {
         // Keep the order of the content stream: sorting a whole page would weave the columns together.
@@ -348,6 +349,7 @@ internal class LineStripper : PDFTextStripper() {
         var total = 0
         var boldChars = 0
         var italicChars = 0
+        var monoChars = 0
         for (position in source) {
             val unicode = position.unicode ?: continue
             var weight = 0
@@ -366,14 +368,19 @@ internal class LineStripper : PDFTextStripper() {
             bottom = maxOf(bottom, y)
             if (size.isFinite() && size > 0f) sizes.merge(Math.round(size * 10f), weight) { a, b -> a + b }
             total += weight
-            val (bold, italic) = styleOf(position.font)
-            if (bold) boldChars += weight
-            if (italic) italicChars += weight
+            val style = styleOf(position.font)
+            if (style.bold) boldChars += weight
+            if (style.italic) italicChars += weight
+            if (style.monospace) monoChars += weight
         }
         if (total == 0 || left > right || top > bottom) return null
         val dominant = sizes.maxByOrNull { it.value }?.key?.let { it / 10f } ?: (bottom - top)
+        // A line of prose with a word or two of code in it is still prose: only a line that is nearly all fixed-width counts, and
+        // only if its characters really sit on a grid ("American Typewriter" is a proportional face, whatever its name says).
+        val code = if (monoChars * 10 >= total * 8) codeText(source) else null
+        val monospace = code != null
         return PdfTextLine(
-            text = text,
+            text = code ?: text,
             x = left,
             y = top,
             width = right - left,
@@ -381,10 +388,24 @@ internal class LineStripper : PDFTextStripper() {
             fontSize = dominant,
             bold = boldChars * 2 > total,
             italic = italicChars * 2 > total,
+            monospace = monospace,
         )
     }
 
-    private fun styleOf(font: PDFont?): Pair<Boolean, Boolean> {
+    /** A line of code keeps its spacing: its characters are put back in their columns. Null when they do not sit on a grid. */
+    private fun codeText(source: List<TextPosition>): String? {
+        val glyphs = ArrayList<String>(source.size)
+        val starts = FloatArray(source.size)
+        val widths = FloatArray(source.size)
+        for ((i, position) in source.withIndex()) {
+            glyphs.add(position.unicode.orEmpty())
+            starts[i] = position.getXDirAdj()
+            widths[i] = position.getWidthDirAdj()
+        }
+        return FixedWidthText.rebuild(glyphs, starts, widths)?.let(LineText::cleanCode)?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun styleOf(font: PDFont?): Style {
         if (font == null) return NO_STYLE
         return styles.getOrPut(font) {
             val descriptor = try { font.getFontDescriptor() } catch (e: Exception) { null }
@@ -392,9 +413,12 @@ internal class LineStripper : PDFTextStripper() {
             val name = ownName ?: descriptor?.getFontName()
             val bold = FontStyle.isBold(name, descriptor?.fontWeight ?: 0f, descriptor?.isForceBold ?: false)
             val italic = FontStyle.isItalic(name, descriptor?.italicAngle ?: 0f, descriptor?.isItalic ?: false)
-            bold to italic
+            val fixedPitch = try { descriptor?.isFixedPitch ?: false } catch (e: Exception) { false }
+            Style(bold, italic, FontStyle.isMonospace(name, fixedPitch))
         }
     }
+
+    private class Style(val bold: Boolean, val italic: Boolean, val monospace: Boolean)
 
     private object DiscardingWriter : Writer() {
         override fun write(cbuf: CharArray, off: Int, len: Int) = Unit
@@ -405,7 +429,7 @@ internal class LineStripper : PDFTextStripper() {
     }
 
     private companion object {
-        val NO_STYLE = false to false
+        val NO_STYLE = Style(bold = false, italic = false, monospace = false)
     }
 }
 
@@ -430,6 +454,29 @@ internal object FontStyle {
         return italicName.containsMatchIn(fontName.orEmpty().replace(subsetPrefix, "").lowercase())
     }
 
+    /**
+     * A fixed-width face, the type of program listings: the font says so itself, or its name does ("UbuntuMono", "Courier New",
+     * "Consolas", the "tt" typewriter faces of LaTeX such as CMTT10 and SFTT1000).
+     */
+    fun isMonospace(fontName: String?, fixedPitch: Boolean): Boolean {
+        val name = plain(fontName)
+        // The invisible text that an OCR tool lays over a scan claims a fixed pitch: it is the text of the page, not code.
+        if (ocrLayerName.containsMatchIn(name)) return false
+        return fixedPitch || monoName.containsMatchIn(name)
+    }
+
+    private val ocrLayerName = Regex("glyphless|invisible|hidden(horz|vert)?ocr")
+
+    private val monoName =
+        Regex(
+            "mono(?!type)|courier|consol|menlo|monaco|typewriter|inconsolata|sourcecode|firacode|cascadia|lettergothic|lucidacon|andalemo|" +
+                "prestige|terminal|fixedsys|ocrb|hack(regular|bold|italic)?$|^(lm|nimbus)mon|txtt|" +
+                // The typewriter faces of TeX: Computer Modern and Latin Modern (cmtt10, cmsltt10, lmtt10), then EC and CM-Super,
+                // which call theirs tt, st (slanted), it (italic: their text italic is "ti") and tc (capitals). A bare "TT2" or
+                // "F1TT3" is the name some programs give any embedded font: it says nothing about its width.
+                "^(cm|lm)(b|sl|i|u|v|cs)?tt[a-z]*\\d*$|^(ec|sf|tc|la|lh)(tt|st|it|tc)\\d+$",
+        )
+
     private fun plain(name: String?): String = name.orEmpty().replace(subsetPrefix, "").lowercase().replace(Regex("[\\s_-]"), "")
 }
 
@@ -453,5 +500,20 @@ internal object LineText {
         // A soft hyphen at the end of a line is the hyphen of a split word; inside a line it is invisible.
         if (text.endsWith('­')) text = text.dropLast(1) + "-"
         return text.replace("­", "")
+    }
+
+    /** The same for a line of code, whose runs of spaces mean something: they are kept. */
+    fun cleanCode(raw: String): String {
+        val out = StringBuilder(raw.length)
+        for (c in raw) {
+            val ligature = ligatures[c]
+            when {
+                ligature != null -> out.append(ligature)
+                c == '\t' || c == ' ' -> out.append(' ')
+                c.isISOControl() || c == '￾' || c == '￿' || c == '­' -> Unit
+                else -> out.append(c)
+            }
+        }
+        return out.toString().trim()
     }
 }

@@ -2,6 +2,7 @@ package io.github.benidrissa.lectio.feature.reader
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.TextRange
 import io.github.benidrissa.lectio.model.AudioController
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
@@ -218,6 +219,18 @@ class ReaderRobustnessTest {
         val single = paragraph(0)
         assertFalse(env(SkimLevel.FIRST_SENTENCE).skimManaged(single))
         assertNull(env(SkimLevel.FIRST_SENTENCE).dimFrom(single))
+    }
+
+    @Test
+    fun skimPutsTheFirstSentenceOfEveryParagraphOfTheSkeletonForward() {
+        // "Une phrase. Une autre phrase.": the first sentence, without the space that follows it.
+        assertEquals(TextRange(0, 11), env(SkimLevel.FIRST_SENTENCE).emphasis(paragraph(0, 12)))
+        // A paragraph of one sentence is on the path of the skim too: all of it is put forward.
+        assertEquals(TextRange(0, 29), env(SkimLevel.FIRST_SENTENCE).emphasis(paragraph(0)))
+        // Sections shown in full and blocks left aside have no sentence to put forward; nor has a listing.
+        assertNull(env(SkimLevel.FULL).emphasis(paragraph(0, 12)))
+        assertNull(env(SkimLevel.DIMMED).emphasis(paragraph(0, 12)))
+        assertNull(env(SkimLevel.FIRST_SENTENCE).emphasis(Block(0, BlockKind.CODE, "x = 1", listOf(0))))
     }
 
     @Test

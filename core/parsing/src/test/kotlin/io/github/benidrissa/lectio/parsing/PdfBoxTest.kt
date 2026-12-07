@@ -157,6 +157,30 @@ class PdfBoxTest {
     }
 
     @Test
+    fun aListingInCourierKeepsItsIndentationHoweverTheFileSpacesIt() {
+        val courier = PDType1Font.COURIER
+        // Courier at 9 points: 5.4 points a character.
+        val items = ArrayList<Text>()
+        items.addAll(block(paragraphA, 72f, 150f))
+        val y = 150f + 3 * 14f + 12f
+        items.add(Text("def moyenne(notes):", 90f, y, 9f, courier))
+        // The indentation drawn as four spaces...
+        items.add(Text("    total = sum(notes)", 90f, y + 11f, 9f, courier))
+        // ...or skipped over, as most typesetters do.
+        items.add(Text("return total / len(notes)", 90f + 4 * 5.4f, y + 22f, 9f, courier))
+        items.add(Text("print(moyenne([12, 15]))  # 13.5", 90f, y + 44f, 9f, courier))
+        items.addAll(block(paragraphB, 72f, y + 70f))
+        val pages = PdfLineExtractor.extract(pdf(pages = listOf(items)))
+        assertEquals(4, pages[0].lines.count { it.monospace })
+        val doc = parsers.structurePdf(pages, null, null)
+        assertEquals(
+            listOf("def moyenne(notes):\n    total = sum(notes)\n    return total / len(notes)\n\nprint(moyenne([12, 15]))  # 13.5"),
+            doc.of(BlockKind.CODE).map { it.text },
+        )
+        assertEquals(2, doc.of(BlockKind.PARAGRAPH).size)
+    }
+
+    @Test
     fun aGeneratedPdfWithATableWarnsAboutItsLayout() {
         val items = ArrayList<Text>()
         items.addAll(block(paragraphA, 72f, 100f))

@@ -122,3 +122,48 @@ internal fun richContent(): DocumentContent {
         ),
     )
 }
+
+/** A page of a programming book: a paragraph, a Python listing, a paragraph, a Java listing. */
+internal fun codeContent(): DocumentContent {
+    val python =
+        """
+        from collections import Counter
+
+        def word_counts(lines):
+            # one line per title
+            for line in lines:
+                print(f"{line['title']}: {len(line['words'])}")
+            return Counter(w["id"] for w in lines)  # by id
+        """.trimIndent()
+    val java =
+        """
+        public class Hello {
+            // says hello
+            public static void main(String[] args) {
+                int n = 42; /* the answer */
+                System.out.println("Hello, " + args[0]);
+            }
+        }
+        """.trimIndent()
+    val first = "Un programme court se lit comme une recette. Chaque ligne fait une seule chose. Voici une première fonction."
+    val second = "La même idée en Java demande une classe. Le compilateur vérifie les types avant l'exécution."
+    val texts =
+        listOf(
+            Triple(BlockKind.HEADING, 1, "Compter les mots"),
+            Triple(BlockKind.PARAGRAPH, 0, first),
+            Triple(BlockKind.CODE, 0, python),
+            Triple(BlockKind.PARAGRAPH, 0, second),
+            Triple(BlockKind.CODE, 0, java),
+        )
+    val blocks =
+        texts.mapIndexed { i, (kind, level, text) ->
+            val starts =
+                when (text) {
+                    first -> listOf(0, text.indexOf("Chaque ligne"), text.indexOf("Voici"))
+                    second -> listOf(0, text.indexOf("Le compilateur"))
+                    else -> listOf(0)
+                }
+            Block(index = i, kind = kind, text = text, sentenceStarts = starts, level = level, section = 0, page = 12)
+        }
+    return DocumentContent(blocks, listOf(Section(0, "Compter les mots", 1, SectionRole.BODY, 0, blocks.lastIndex, 40)))
+}

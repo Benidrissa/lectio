@@ -95,6 +95,22 @@ internal object TextUtil {
         return collapse(sb.toString())
     }
 
+    /** The same for a line of program code, where a run of spaces means something: the runs are kept, only the ends are trimmed. */
+    fun cleanPdfCode(s: String): String {
+        var out = s
+        if (out.indexOf("(cid:") >= 0) out = cidArtifact.replace(out, "")
+        val sb = StringBuilder(out.length)
+        for (c in out) {
+            when {
+                c == REPLACEMENT || isInvisible(c) -> Unit
+                isPlainSpace(c) -> sb.append(' ')
+                c.isISOControl() -> Unit
+                else -> sb.append(c)
+            }
+        }
+        return sb.toString().trim()
+    }
+
     private val TERMINALS = setOf('.', '!', '?', '…', ':', ';')
     private val CLOSERS = setOf(')', ']', '»', '"', '”', '’', '\'', NARROW_NBSP, NBSP)
 

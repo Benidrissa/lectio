@@ -70,6 +70,7 @@ import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.Skeleton
 import io.github.benidrissa.lectio.model.SkimLevel
+import io.github.benidrissa.lectio.model.isProse
 import io.github.benidrissa.lectio.model.sentenceAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -152,6 +153,16 @@ internal class BlockEnv(
             SkimLevel.DIMMED -> 0
             SkimLevel.FIRST_SENTENCE -> block.sentenceStarts.getOrNull(1)
         }
+
+    /**
+     * The sentence the skim mode puts forward in [block]: the first one of every paragraph of the skeleton. It stays put forward once
+     * the paragraph is opened, so that the thread of first sentences remains visible (and the text does not move under the finger).
+     */
+    fun emphasis(block: Block): TextRange? {
+        if (!skim || !block.isProse || block.sentenceStarts.isEmpty()) return null
+        if (skeletonLevel(block) != SkimLevel.FIRST_SENTENCE) return null
+        return spokenRange(block, 0).takeIf { !it.collapsed }
+    }
 
     private companion object {
         val WHOLE_BLOCK_KINDS = setOf(BlockKind.CODE, BlockKind.TABLE, BlockKind.FORMULA)
@@ -277,10 +288,12 @@ private fun RichText(
     val spokenHere = env.spoken?.takeIf { it.block == index }
     val matchesHere = env.search?.byBlock?.get(index)
     val currentHere = env.search?.currentMatch?.takeIf { it.block == index }
+    val emphasis = env.emphasis(block)
     val overlay =
-        remember(block, dimFrom, marksHere, spokenHere, matchesHere, currentHere) {
+        remember(block, dimFrom, emphasis, marksHere, spokenHere, matchesHere, currentHere) {
             BlockOverlay(
                 dimFrom = dimFrom,
+                emphasis = emphasis,
                 passages = marksHere.orEmpty().map { it.range },
                 spoken = spokenHere?.let { spokenRange(block, it.sentence) },
                 matches = matchesHere.orEmpty().map { TextRange(it.start, it.end) },

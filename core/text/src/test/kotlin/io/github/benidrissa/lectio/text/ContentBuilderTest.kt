@@ -232,6 +232,13 @@ class ContentBuilderTest {
         assertTrue(content.blocks.all { it.sentenceStarts == listOf(0) })
     }
 
+    @Test fun aListingKeepsTheIndentationOfItsFirstLine() {
+        // A snippet that starts inside a function: its first line is indented, and in code that means something.
+        val content = ContentBuilder.build(listOf(RawBlock(BlockKind.CODE, "\n    total = 0\n    for x in xs:\n        total += x\n  \n"), paragraph("  Du texte.  ")), "fr")
+        assertEquals("    total = 0\n    for x in xs:\n        total += x", content.blocks[0].text)
+        assertEquals("Du texte.", content.blocks[1].text)
+    }
+
     @Test fun otherBlockFieldsAreCarriedOver() {
         val content = ContentBuilder.build(listOf(RawBlock(BlockKind.PARAGRAPH, "Du texte.", page = 7), RawBlock(BlockKind.IMAGE, "", image = "a.png", page = 8)), "fr")
         assertEquals(7, content.blocks[0].page)

@@ -39,6 +39,48 @@ class PdfStyleTest {
     }
 
     @Test
+    fun fixedWidthFontsOfListingsAreRecognised() {
+        // Fixed-width faces as PDF files name them, with and without the six-letter tag of an embedded subset.
+        assertTrue(FontStyle.isMonospace("ABCDEF+UbuntuMono-Regular", false))
+        assertTrue(FontStyle.isMonospace("ABCDEF+UbuntuMono-Bold", false))
+        assertTrue(FontStyle.isMonospace("ABCDEF+TheSansMonoConSemiLight", false))
+        assertTrue(FontStyle.isMonospace("ABCDEF+SFTT1000", false))
+        assertTrue(FontStyle.isMonospace("CourierNewPSMT", false))
+        assertTrue(FontStyle.isMonospace("CMTT10", false))
+        assertTrue(FontStyle.isMonospace("LMMono10-Regular", false))
+        // The Courier of older LaTeX books.
+        assertTrue(FontStyle.isMonospace("ABCDEF+NimbusMonL-Regu", false))
+        assertFalse(FontStyle.isMonospace("AECCXO+NimbusRomNo9L-Regu", false))
+        assertFalse(FontStyle.isMonospace("NimbusSanL-Regu", false))
+        assertTrue(FontStyle.isMonospace("Consolas", false))
+        assertTrue(FontStyle.isMonospace("ABCDEF+Menlo-Regular", false))
+        assertTrue(FontStyle.isMonospace("DejaVu Sans Mono", false))
+        // The font says it itself, whatever it is called.
+        assertTrue(FontStyle.isMonospace("F12", true))
+        assertFalse(FontStyle.isMonospace("ABCDEF+MinionPro-Regular", false))
+        assertFalse(FontStyle.isMonospace("ABCDEF+URWPalladioL-Roma", false))
+        // CM-Super and EC call their italic typewriter "it" and their text italic "ti".
+        assertTrue(FontStyle.isMonospace("ABCDEF+SFIT1000", false))
+        assertTrue(FontStyle.isMonospace("CMSLTT10", false))
+        assertFalse(FontStyle.isMonospace("ABCDEF+SFTI1000", false))
+        assertFalse(FontStyle.isMonospace("ABCDEF+SFRM1000", false))
+        // "TT2" is the name some programs give any embedded font: it says nothing about its width.
+        assertFalse(FontStyle.isMonospace("TT2", false))
+        assertFalse(FontStyle.isMonospace("ABCDEF+TT1", false))
+        assertFalse(FontStyle.isMonospace("F1TT3", false))
+        // The invisible text an OCR tool lays over a scan claims a fixed pitch; it is the text of the page.
+        assertFalse(FontStyle.isMonospace("GlyphLessFont", true))
+        assertFalse(FontStyle.isMonospace("ABCDEF+GlyphLessFont", true))
+        assertFalse(FontStyle.isMonospace("HiddenHorzOCR", true))
+        assertFalse(FontStyle.isMonospace("CMR10", false))
+        assertFalse(FontStyle.isMonospace("CMTI10", false))
+        // "Monotype" is a foundry, not a width.
+        assertFalse(FontStyle.isMonospace("MonotypeCorsiva", false))
+        assertFalse(FontStyle.isMonospace("ArialMT", false))
+        assertFalse(FontStyle.isMonospace(null, false))
+    }
+
+    @Test
     fun boldIsToldFromTheDescriptor() {
         assertTrue(FontStyle.isBold("Unknown", 700f, false))
         assertTrue(FontStyle.isBold("Unknown", 600f, false))

@@ -67,9 +67,56 @@ data class PdfTextLine(
     val fontSize: Float,
     val bold: Boolean = false,
     val italic: Boolean = false,
+    /** Most of the line is set in a fixed-width font (Courier, a "Mono" face): the mark of program code in a book. */
+    val monospace: Boolean = false,
 )
 
 data class PdfPage(val number: Int, val width: Float, val height: Float, val lines: List<PdfTextLine>)
+
+/**
+ * The text of a line set in a fixed-width font, rebuilt from where its characters stand on the page. Every character goes to the
+ * column it occupies, so the spaces of the original come back in the same number whether the file drew them or only skipped over
+ * them: the comments of a listing stay aligned, a directory tree keeps its shape.
+ */
+object FixedWidthText {
+    /**
+     * [glyphs] are the characters of one line as the PDF holds them (a glyph may be several characters), [starts] and [widths]
+     * their left edges and advances in points. Null when the characters do not sit on a regular grid (the font was not
+     * fixed-width after all): the caller then keeps the text as extracted.
+     */
+    fun rebuild(glyphs: List<String>, starts: FloatArray, widths: FloatArray): String? {
+        val order = ArrayList<Int>(glyphs.size)
+        for (i in glyphs.indices) {
+            if (i < starts.size && i < widths.size && glyphs[i].isNotBlank() && starts[i].isFinite()) order.add(i)
+        }
+        if (order.isEmpty()) return null
+        val single = order.filter { glyphs[it].length == 1 && widths[it].isFinite() && widths[it] > 0f }.map { widths[it] }.sorted()
+        if (single.isEmpty()) return null
+        val advance = single[single.size / 2]
+        // A fixed-width font gives every character the same advance; a proportional one that only claims to be fixed does not.
+        val regular = single.count { kotlin.math.abs(it - advance) <= 0.06f * advance }
+        if (regular * 10 < single.size * 9) return null
+        order.sortBy { starts[it] }
+        val left = starts[order[0]]
+        val out = StringBuilder()
+        // Columns written so far. Not the length of the text: one glyph may be several characters (a ligature, an emoji).
+        var written = 0
+        for (i in order) {
+            val column = Math.round((starts[i] - left) / advance)
+            // A gap of more than a few screens of spaces is a mistake of the file, not an alignment.
+            var missing = (column - written).coerceAtMost(MAX_GAP)
+            while (missing-- > 0) {
+                out.append(' ')
+                written++
+            }
+            out.append(glyphs[i])
+            written++
+        }
+        return out.toString()
+    }
+
+    private const val MAX_GAP = 120
+}
 
 /** One entry of a PDF's own table of contents (its bookmarks). Books and long reports usually have one. */
 data class PdfOutlineEntry(

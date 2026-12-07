@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
 import io.github.benidrissa.lectio.model.Block
+import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.SpanKind
 import java.io.File
 
@@ -30,12 +31,19 @@ internal data class BlockPalette(
     val currentMatch: Color,
     val link: Color,
     val codeBackground: Color,
+    /** The colours of a listing: reserved words, quoted strings, comments, numbers. Unspecified leaves the colour of the text. */
+    val codeKeyword: Color = Color.Unspecified,
+    val codeString: Color = Color.Unspecified,
+    val codeComment: Color = Color.Unspecified,
+    val codeNumber: Color = Color.Unspecified,
 )
 
 /** What is laid over the plain text of a block at this moment. Every range is `[start, end)` in the block's text. */
 internal data class BlockOverlay(
     /** Everything from here to the end is dimmed (skim mode). 0 dims the whole block. */
     val dimFrom: Int? = null,
+    /** The sentence the skim mode puts forward: it is set in a heavier weight, so that the eye goes from one to the next. */
+    val emphasis: TextRange? = null,
     /** Passages that answer one of the person's questions. */
     val passages: List<TextRange> = emptyList(),
     /** The sentence the voice is reading. */
@@ -43,6 +51,12 @@ internal data class BlockOverlay(
     val matches: List<TextRange> = emptyList(),
     val currentMatch: TextRange? = null,
 )
+
+/**
+ * The weight of the sentence that the skim mode puts forward. Dimming the rest was not enough to tell the two apart at a glance, in
+ * the dark theme above all: the weight says it whatever the colours. Fonts without a semi-bold fall on their bold.
+ */
+internal val SKIM_EMPHASIS_WEIGHT = FontWeight.SemiBold
 
 /**
  * The styled text of a block: its own inline formatting first, then the overlays in order of importance, so that the most important one
@@ -56,6 +70,12 @@ internal fun buildBlockText(
 ): AnnotatedString {
     val text = block.text
     val builder = AnnotatedString.Builder(text)
+    // First, so that the bold words of the text itself stay bolder than the sentence around them.
+    overlay.emphasis?.let { range ->
+        val start = range.min.coerceIn(0, text.length)
+        val end = range.max.coerceIn(0, text.length)
+        if (end > start) builder.addStyle(SpanStyle(fontWeight = SKIM_EMPHASIS_WEIGHT), start, end)
+    }
     for (span in block.spans) {
         val start = span.start.coerceIn(0, text.length)
         val end = span.end.coerceIn(0, text.length)
@@ -72,6 +92,18 @@ internal fun buildBlockText(
                     val styles = TextLinkStyles(SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline))
                     builder.addLink(LinkAnnotation.Url(span.href.orEmpty().trim(), styles, linkListener), start, end)
                 }
+        }
+    }
+    if (block.kind == BlockKind.CODE) {
+        for (token in CodeHighlight.tokens(text)) {
+            val style =
+                when (token.kind) {
+                    CodeTokenKind.KEYWORD -> SpanStyle(color = palette.codeKeyword, fontWeight = FontWeight.Bold)
+                    CodeTokenKind.STRING -> SpanStyle(color = palette.codeString)
+                    CodeTokenKind.COMMENT -> SpanStyle(color = palette.codeComment, fontStyle = FontStyle.Italic)
+                    CodeTokenKind.NUMBER -> SpanStyle(color = palette.codeNumber)
+                }
+            builder.addStyle(style, token.start, token.end)
         }
     }
     overlay.dimFrom?.let { from ->

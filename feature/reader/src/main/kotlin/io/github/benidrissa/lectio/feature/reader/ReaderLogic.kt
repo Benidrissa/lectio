@@ -2,6 +2,7 @@ package io.github.benidrissa.lectio.feature.reader
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.DocumentContent
@@ -234,6 +235,20 @@ internal fun readableDimmed(dimmed: Color, background: Color, minRatio: Float = 
         if (contrastRatio(candidate.compositeOver(background), background) >= minRatio) return candidate
         candidate = dimmed.copy(alpha = minOf(1f, candidate.alpha + 0.025f))
         step++
+    }
+    return candidate
+}
+
+/**
+ * Brings the opaque [color] to [minRatio] against [panel] by mixing it, a tenth at a time, with [ink], the colour of the text (the
+ * most readable there is on that panel). A colour that already reads is left alone.
+ */
+internal fun readableOn(color: Color, panel: Color, ink: Color, minRatio: Float = 4.5f): Color {
+    var candidate = color
+    var step = 0
+    while (step < 10 && contrastRatio(candidate, panel) < minRatio) {
+        step++
+        candidate = lerp(color, ink, step / 10f)
     }
     return candidate
 }

@@ -237,6 +237,31 @@ class ReaderLogicTest {
     }
 
     @Test
+    fun theColoursOfAListingReadOnItsPanelInEveryTheme() {
+        // Page, tint of the code block, ink; then keyword, string, comment and number as each theme gives them.
+        val themes =
+            listOf(
+                listOf(0xFFFAFCFE, 0xFFDCE3E9, 0xFF191C1E, 0xFF1F5E7A, 0xFF1B7A3E, 0xFF70787D, 0xFF7A5A1F),
+                listOf(0xFF111416, 0xFF40484D, 0xFFE1E3E5, 0xFF8FD0EE, 0xFF7BD99A, 0xFF8A9297, 0xFFEBC06C),
+                listOf(0xFFF7EEDC, 0xFFE9DCC4, 0xFF2E2416, 0xFF7A4F1F, 0xFF1B7A3E, 0xFF817562, 0xFF4F6535),
+            )
+        for (theme in themes) {
+            val page = Color(theme[0])
+            val panel = Color(theme[1]).copy(alpha = CODE_PANEL_ALPHA).compositeOver(page)
+            val ink = Color(theme[2])
+            for (raw in theme.drop(3).map { Color(it) }) {
+                val readable = readableOn(raw, panel, ink)
+                assertTrue("$raw on $panel", contrastRatio(readable, panel) >= 4.5f)
+                // A colour that already reads is not touched, and none ends up as plain ink.
+                if (contrastRatio(raw, panel) >= 4.5f) assertEquals(raw, readable)
+                assertTrue(readable != ink)
+            }
+        }
+        // The comments were the faint ones: under 4.5:1 in the three themes before the correction.
+        assertTrue(themes.all { contrastRatio(Color(it[5]), Color(it[1]).copy(alpha = CODE_PANEL_ALPHA).compositeOver(Color(it[0]))) < 4.5f })
+    }
+
+    @Test
     fun dimmedTextThatAlreadyReadsIsLeftAlone() {
         val ink = Color(0xFF000000).copy(alpha = 0.7f)
         assertEquals(ink, readableDimmed(ink, Color(0xFFFFFFFF)))

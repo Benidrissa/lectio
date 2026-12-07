@@ -16,6 +16,30 @@ internal object PdfRules {
 
     fun isWatermark(text: String): Boolean = text.length < 120 && arxivMark.containsMatchIn(text)
 
+    private val folioWithTitle = Regex("^(?:\\d{1,4}\\s*\\|\\s*\\S.{0,90}|.{1,90}\\S\\s*\\|\\s*\\d{1,4})$")
+
+    /**
+     * A page number joined to a title by a bar, the running foot of many technical books ("Sleep and Memory | 25",
+     * "22 | Chapter 2: Reading Methods"). The title changes with every section, so its words seldom repeat often enough to be
+     * caught as a running line: it is the shape that is counted from page to page.
+     */
+    fun isFolioWithTitle(text: String): Boolean = text.length <= 100 && folioWithTitle.matches(text.trim())
+
+    private val commentStart = Regex("^(?:#|//|/\\*|--|;|%|<!--)")
+
+    /** A piece of a line of code that opens a comment, in one language or another. */
+    fun isCommentStart(text: String): Boolean = commentStart.containsMatchIn(text)
+
+    private val urlSchemeEnd = Regex("(?:https?|ftp|file):$", RegexOption.IGNORE_CASE)
+
+    /** A line cut right after the scheme of an address ("…available at http:"): the colon does not end a sentence. */
+    fun endsWithUrlScheme(text: String): Boolean = urlSchemeEnd.containsMatchIn(text.trimEnd())
+
+    private val term = Regex("^[A-Za-z_][\\w.]*(?:\\(\\))?$")
+
+    /** A single name, possibly dotted or followed by empty parentheses: `TextReader`, `os.path`, `read()`. */
+    fun isSingleName(text: String): Boolean = text.length <= 60 && term.matches(text)
+
     /** A key that stays the same when only the digits of a running header change ("Chapitre 3 · Titre" on every page of chapter 3). */
     fun runningKey(text: String): String {
         val sb = StringBuilder(text.length)

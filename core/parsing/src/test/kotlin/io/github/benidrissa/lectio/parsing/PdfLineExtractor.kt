@@ -1,5 +1,6 @@
 package io.github.benidrissa.lectio.parsing
 
+import io.github.benidrissa.lectio.model.FixedWidthText
 import io.github.benidrissa.lectio.model.PdfOutlineEntry
 import io.github.benidrissa.lectio.model.PdfPage
 import io.github.benidrissa.lectio.model.PdfTextLine
@@ -83,6 +84,7 @@ class PdfLineExtractor private constructor() : PDFTextStripper() {
         val sizes = HashMap<Int, Int>()
         var boldChars = 0
         var italicChars = 0
+        var monoChars = 0
         var chars = 0
         for (p in all) {
             val unicode = p.unicode.orEmpty()
@@ -92,8 +94,19 @@ class PdfLineExtractor private constructor() : PDFTextStripper() {
             chars += unicode.length
             if (isBold(p)) boldChars += unicode.length
             if (isItalic(p)) italicChars += unicode.length
+            if (isMono(p)) monoChars += unicode.length
         }
         val size = (sizes.entries.maxByOrNull { it.value }?.key ?: 100) / 10f
+        val monospace = chars > 0 && monoChars * 10 >= chars * 8
+        if (monospace) {
+            // As on the phone: a line of code is measured from its first visible character and keeps its spacing.
+            val visible = all.filter { it.unicode.orEmpty().isNotBlank() }
+            val code = FixedWidthText.rebuild(all.map { it.unicode.orEmpty() }, FloatArray(all.size) { all[it].xDirAdj }, FloatArray(all.size) { all[it].widthDirAdj })
+            if (code != null && visible.isNotEmpty()) {
+                val left = visible.minOf { it.xDirAdj }
+                return PdfTextLine(code.trim(), left, baseline - 0.8f * size, visible.maxOf { it.xDirAdj + it.widthDirAdj } - left, size * 1.2f, size, bold = boldChars * 2 >= chars, italic = italicChars * 2 >= chars, monospace = true)
+            }
+        }
         return PdfTextLine(
             text = text,
             x = x,
@@ -103,6 +116,8 @@ class PdfLineExtractor private constructor() : PDFTextStripper() {
             fontSize = size,
             bold = chars > 0 && boldChars * 2 >= chars,
             italic = chars > 0 && italicChars * 2 >= chars,
+            // Fixed-width by name only: its characters do not sit on a grid, so it is ordinary text.
+            monospace = false,
         )
     }
 
@@ -122,7 +137,22 @@ class PdfLineExtractor private constructor() : PDFTextStripper() {
         return font.fontDescriptor?.isItalic == true
     }
 
+    /** The same rule as the phone's extractor: the font says it is fixed-width, or its name does. */
+    private fun isMono(p: TextPosition): Boolean {
+        val font = p.font
+        val name = font.name.orEmpty().replace(Regex("^[A-Z]{6}\\+"), "").lowercase().replace(Regex("[\\s_-]"), "")
+        if (OCR_LAYER_NAME.containsMatchIn(name)) return false
+        return font.fontDescriptor?.isFixedPitch == true || MONO_NAME.containsMatchIn(name)
+    }
+
     companion object {
+        private val MONO_NAME =
+            Regex(
+                "mono(?!type)|courier|consol|menlo|monaco|typewriter|inconsolata|sourcecode|firacode|cascadia|lettergothic|lucidacon|andalemo|" +
+                    "prestige|terminal|fixedsys|ocrb|hack(regular|bold|italic)?$|^(lm|nimbus)mon|txtt|" +
+                    "^(cm|lm)(b|sl|i|u|v|cs)?tt[a-z]*\\d*$|^(ec|sf|tc|la|lh)(tt|st|it|tc)\\d+$",
+            )
+        private val OCR_LAYER_NAME = Regex("glyphless|invisible|hidden(horz|vert)?ocr")
         private val BOLD_NAME = Regex("bold|black|heavy|demi|medi$|medi[-,]|[-,]bd|[-,]b$|extrabold|semibold")
 
         fun extract(document: PDDocument): List<PdfPage> {
