@@ -36,6 +36,9 @@ internal object Centrality {
         val deviation =
             sqrt(raw.sumOf { (it - mean) * (it - mean) } / raw.size.coerceAtLeast(1)).let { if (it < 1e-6) 1.0 else it }
         return section.sentences.mapIndexed { i, sentence ->
+            // A sentence no question can be built on is never chosen: its patterns are not worth looking for.
+            val usable = usable(sentence, lex, maxWords)
+            if (!usable) return@mapIndexed Scored(sentence, Double.NEGATIVE_INFINITY, false, false, false)
             val folded = " " + Words.fold(sentence.text) + " "
             val cue = lex.cuePhrases.any { folded.contains(" $it ") }
             val comparison = lex.patterns.comparison(sentence.text) != null
@@ -49,7 +52,7 @@ internal object Centrality {
             if (sentence.lastInBlock) score += 0.3
             if (sentence.words in 12..30) score += 0.4
             if (lex.dangling(sentence.text, soft = true)) score -= 1.5
-            Scored(sentence, score, usable(sentence, lex, maxWords), comparison, definition)
+            Scored(sentence, score, true, comparison, definition)
         }
     }
 }

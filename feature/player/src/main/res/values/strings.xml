@@ -70,7 +70,7 @@
 
     <!-- Sheet: prepare everything -->
     <string name="player_section_prepare">Préparer tout l\'audio</string>
-    <string name="player_prepare_why">Utile sur un téléphone lent, ou pour écouter sans interruption&#160;: les phrases sont générées à l\'avance et gardées en mémoire.</string>
+    <string name="player_prepare_why">Utile sur un téléphone lent, ou pour écouter sans interruption&#160;: les phrases sont générées à l\'avance et gardées sur le téléphone.</string>
     <string name="player_prepare_suggest">Sur ce téléphone, cette voix est générée plus lentement qu\'elle ne se prononce&#160;: préparer l\'audio à l\'avance évite les coupures.</string>
     <string name="player_prepare_button">Préparer tout l\'audio</string>
     <string name="player_prepare_running">Préparation en cours…</string>

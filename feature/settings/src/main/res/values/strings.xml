@@ -125,6 +125,7 @@
     <string name="settings_ai_key_saved">Clé enregistrée</string>
     <string name="settings_ai_key_clear">Effacer</string>
     <string name="settings_ai_cloud_model">Modèle utilisé&#160;: %1$s</string>
+    <string name="settings_ai_test_which">Le test pose une question courte à l\'IA qui répond en ce moment&#160;; le résultat dit laquelle a répondu.</string>
     <string name="settings_ai_cloud_test_help">Pour tester le cloud, acceptez l\'envoi du texte et enregistrez une clé.</string>
     <string name="settings_ai_guard_title">Garde-fous</string>
     <string name="settings_ai_guard_cite">Chaque question cite son passage.</string>
@@ -285,7 +286,7 @@
         <item>PdfBox-Android</item>
         <item>Tesseract4Android et tessdata</item>
         <item>LiteRT-LM</item>
-        <item>Gemma (modèle proposé)</item>
+        <item>Gemma (modèle proposé au téléchargement)</item>
         <item>jsoup</item>
         <item>OkHttp</item>
         <item>Apache Commons Compress</item>
@@ -300,7 +301,7 @@
         <item>Apache-2.0</item>
         <item>Apache-2.0</item>
         <item>Apache-2.0</item>
-        <item>Apache-2.0 (pour le modèle proposé)</item>
+        <item>Apache-2.0 (pour la version proposée)</item>
         <item>MIT</item>
         <item>Apache-2.0</item>
         <item>Apache-2.0</item>

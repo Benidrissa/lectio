@@ -149,7 +149,7 @@ class PronunciationTest {
         graph.pronunciation.entries.value =
             listOf(PronunciationEntry(1, "Zola", "zo-la"), PronunciationEntry(2, "ARN", "a-r-n", "fr"), PronunciationEntry(3, "NASA", "na-za", "en"))
         open()
-        val tops = listOf(2L, 3L, 1L).map { compose.onNodeWithTag(entryTag("row", it)).fetchSemanticsNode().boundsInRoot.top }
+        val tops = listOf(2L, 3L, 1L).map { compose.topOf(entryTag("row", it)) }
         assertEquals(tops.sorted(), tops)
         compose.onNodeWithText("Français").assertExists()
         compose.onNodeWithText("Anglais").assertExists()

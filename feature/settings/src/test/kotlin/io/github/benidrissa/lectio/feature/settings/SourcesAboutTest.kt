@@ -54,7 +54,7 @@ class SourcesAboutTest {
     fun `every technique has its card, in the order of the design`() {
         open(SettingsPage.SOURCES)
         compose.onNodeWithText("Sur quoi s'appuie Lectio$NB?").assertExists()
-        val tops = SourceTechniques.map { compose.onNodeWithTag(techniqueTag(it)).fetchSemanticsNode().boundsInRoot.top }
+        val tops = SourceTechniques.map { compose.topOf(techniqueTag(it)) }
         assertEquals(6, tops.size)
         assertEquals(tops.sorted(), tops)
         listOf("Survol", "Pré-questions", "Rappel", "Révisions espacées", "Routine complète").forEach { compose.onNodeWithText(it).assertExists() }

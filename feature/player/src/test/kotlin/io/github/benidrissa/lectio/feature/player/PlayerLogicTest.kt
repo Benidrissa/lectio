@@ -172,6 +172,12 @@ class PlayerLogicTest {
         assertEquals("Résumé", spokenText(article, 1, -1))
     }
 
+    @Test fun oddSentenceOffsetsDoNotCrash() {
+        val odd = article.blocks[4].copy(sentenceStarts = listOf(0, 9_999))
+        val content = article.copy(blocks = article.blocks.toMutableList().also { it[4] = odd })
+        assertEquals(odd.text.trim().take(700).trimEnd().let { if (odd.text.trim().length > 700) "$it…" else it }, spokenText(content, 4, 1))
+    }
+
     @Test fun nothingIsShownWithoutABlockOrAText() {
         assertNull(spokenText(article, null, null))
         assertNull(spokenText(null, 4, 1))

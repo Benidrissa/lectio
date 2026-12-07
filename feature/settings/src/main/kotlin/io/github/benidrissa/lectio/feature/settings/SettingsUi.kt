@@ -126,14 +126,17 @@ internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable Co
     }
 }
 
-/** A problem to read, in the error colours of the theme, with a warning sign so that colour is not the only signal. */
+/**
+ * A problem to read, with a warning sign so that colour is not the only signal. It uses the error colours of the theme; with [soft]
+ * (something the person can fix, not a failure) it uses the warm accent colours instead.
+ */
 @Composable
-internal fun ProblemNote(text: String, modifier: Modifier = Modifier) {
+internal fun ProblemNote(text: String, modifier: Modifier = Modifier, soft: Boolean = false) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        color = if (soft) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer,
+        contentColor = if (soft) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onErrorContainer,
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(20.dp))

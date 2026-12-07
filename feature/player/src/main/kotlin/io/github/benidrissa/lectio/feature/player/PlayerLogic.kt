@@ -104,8 +104,13 @@ internal fun AudioState.shownPosition(): Int = if (total <= 0) 0 else (index + 1
 internal fun spokenText(content: DocumentContent?, block: Int?, sentence: Int?): String? {
     if (content == null || block == null) return null
     val found = content.blocks.getOrNull(block) ?: return null
+    // A document with odd sentence offsets must not crash the player: fall back to the whole block.
     val text =
-        if (sentence != null && sentence in 0 until found.sentenceCount) found.sentence(sentence) else found.text.trim()
+        try {
+            if (sentence != null && sentence in 0 until found.sentenceCount) found.sentence(sentence) else found.text.trim()
+        } catch (e: IndexOutOfBoundsException) {
+            found.text.trim()
+        }
     if (text.isBlank()) return null
     return if (text.length <= MAX_SHOWN_CHARS) text else text.take(MAX_SHOWN_CHARS).trimEnd() + "…"
 }

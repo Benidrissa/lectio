@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,6 +42,9 @@ internal fun SemanticsNodeInteraction.saveScreenshot(name: String) {
     val directory = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
     File(directory, "$name.png").outputStream().use { captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
 }
+
+/** Where a node starts, from the top of the screen, even when it is scrolled out of sight (its visible bounds would then be empty). */
+internal fun ComposeContentTestRule.topOf(tag: String): Float = onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
 
 /** A text field with nothing typed in it. */
 internal val isEmptyField: SemanticsMatcher =

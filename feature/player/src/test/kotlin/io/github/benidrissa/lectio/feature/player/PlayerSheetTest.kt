@@ -382,6 +382,24 @@ class PlayerSheetTest {
         assertTrue(!tagged(SENTENCE_TAG))
     }
 
+    @Test fun afterAFailureOnlyRetryAndStopRemain() {
+        val graph = FakeGraph()
+        graph.audio.set(AudioState(status = AudioStatus.ERROR, documentId = Samples.ARTICLE_ID, title = "T", total = 24, error = AudioError.VOICE_FAILED))
+        render(graph)
+        compose.onNodeWithTag(PLAY_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(STOP_TAG).assertIsDisplayed()
+        for (tag in listOf(BACK30_TAG, BACK10_TAG, FORWARD10_TAG, FORWARD30_TAG, REPEAT_TAG, POSITION_TAG)) assertTrue(tag, !tagged(tag))
+    }
+
+    @Test fun withoutAVoiceThereIsNothingToPlay() {
+        val graph = FakeGraph()
+        graph.audio.set(AudioState(status = AudioStatus.ERROR, documentId = Samples.ARTICLE_ID, title = "T", total = 24, error = AudioError.NO_VOICE))
+        render(graph)
+        assertTrue(!tagged(PLAY_TAG))
+        compose.onNodeWithTag(STOP_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(VOICE_CHANGE_TAG).assertIsDisplayed()
+    }
+
     @Test fun noErrorBannerWhenAllIsWell() {
         val graph = FakeGraph()
         graph.audio.set(playing())

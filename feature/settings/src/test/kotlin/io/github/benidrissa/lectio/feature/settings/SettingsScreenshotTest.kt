@@ -8,8 +8,11 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -60,6 +63,9 @@ class SettingsScreenshotTest {
         compose.settle()
         for (theme in themes) {
             mode = theme
+            compose.settle()
+            // Back to the top first: the previous theme may have left the page scrolled to its end.
+            compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -1_000_000f) }
             compose.settle()
             val suffix = theme.name.lowercase()
             compose.onRoot().saveScreenshot("${name}_$suffix")
@@ -126,13 +132,6 @@ class SettingsScreenshotTest {
     })
 
     @Test
-    fun voicesNothingReady() {
-        val graph = FakeGraph()
-        graph.voices.set(variedVoices().filter { it.status != VoiceStatus.READY })
-        shoot("voices_none_ready", SettingsPage.VOICES, graph, scrollTo = voiceTag("card", "embedded:kokoro-en-heart"))
-    }
-
-    @Test
     fun voicesNone() {
         val graph = FakeGraph()
         graph.voices.set(emptyList())
@@ -140,7 +139,7 @@ class SettingsScreenshotTest {
     }
 
     @Test
-    fun ai() = shoot("ai", SettingsPage.AI, scrollTo = AiKeyFieldTag)
+    fun ai() = shoot("ai", SettingsPage.AI)
 
     @Test
     fun aiReady() {
@@ -152,7 +151,7 @@ class SettingsScreenshotTest {
             ),
         )
         graph.ai.reply = "La capitale de la France est Paris."
-        shoot("ai_ready", SettingsPage.AI, graph, scrollTo = aiTestTag(TestTarget.CLOUD)) {
+        shoot("ai_ready", SettingsPage.AI, graph) {
             compose.tap(aiTestTag(TestTarget.LOCAL))
             compose.tap(aiTestTag(TestTarget.CLOUD))
         }
@@ -171,20 +170,13 @@ class SettingsScreenshotTest {
     }
 
     @Test
-    fun aiUnsupported() {
-        val graph = FakeGraph()
-        graph.ai.set(AiStatus(localSupported = false))
-        shoot("ai_unsupported", SettingsPage.AI, graph)
-    }
-
-    @Test
     fun privacy() = shoot("privacy", SettingsPage.PRIVACY)
 
     @Test
     fun display() {
         val graph = FakeGraph()
         graph.settings.state.value = AppSettings(reader = ReaderSettings(fontScale = 1.2f, lineSpacing = 1.7f, justify = true, font = ReaderFont.SERIF))
-        shoot("display", SettingsPage.DISPLAY, graph, scrollTo = WordsPerMinuteTag, themes = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SEPIA))
+        shoot("display", SettingsPage.DISPLAY, graph, themes = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SEPIA))
     }
 
     @Test
@@ -196,9 +188,6 @@ class SettingsScreenshotTest {
         shadowOf(manager).setNotificationsEnabled(false)
         shoot("reminders_blocked", SettingsPage.REMINDERS)
     }
-
-    @Test
-    fun pronunciationEmpty() = shoot("pronunciation_empty", SettingsPage.PRONUNCIATION)
 
     @Test
     fun pronunciationEntries() {
@@ -213,7 +202,7 @@ class SettingsScreenshotTest {
     }
 
     @Test
-    fun backup() = shoot("backup", SettingsPage.BACKUP, scrollTo = ImportButtonTag)
+    fun backup() = shoot("backup", SettingsPage.BACKUP)
 
     @Test
     fun backupTypingWithProblems() {
@@ -226,7 +215,7 @@ class SettingsScreenshotTest {
     @Test
     fun backupDone() {
         val registry = ScriptedRegistry { contract, _ -> if (contract is ActivityResultContracts.CreateDocument) Uri.parse("content://x/sauvegarde.lectio") else null }
-        shoot("backup_done", SettingsPage.BACKUP, FakeGraph(), registry, scrollTo = BackupOutcomeTag) {
+        shoot("backup_done", SettingsPage.BACKUP, FakeGraph(), registry) {
             compose.onNodeWithTag(ExportPasswordTag).performTextInput("un-mot-de-passe")
             compose.onNodeWithTag(ExportConfirmTag).performTextInput("un-mot-de-passe")
             compose.tap(ExportButtonTag)

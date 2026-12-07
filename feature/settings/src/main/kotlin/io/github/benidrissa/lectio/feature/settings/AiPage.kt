@@ -278,7 +278,11 @@ private fun LocalSection(state: AiUiState, actions: AiActions) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             ModelFacts(installed)
-            Paragraph(stringResource(R.string.settings_ai_installed_change), muted = true)
+            Text(
+                stringResource(R.string.settings_ai_installed_change),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { actions.onTest(TestTarget.LOCAL) },
@@ -439,13 +443,11 @@ private fun CloudSection(state: AiUiState, actions: AiActions) {
             enabled = ready && state.tests[TestTarget.CLOUD] != TestOutcome.Running,
             modifier = Modifier.heightIn(min = 48.dp).testTag(aiTestTag(TestTarget.CLOUD)),
         ) { Text(stringResource(R.string.settings_ai_test)) }
-        if (!ready) {
-            Text(
-                stringResource(R.string.settings_ai_cloud_test_help),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            stringResource(if (ready) R.string.settings_ai_test_which else R.string.settings_ai_cloud_test_help),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         state.tests[TestTarget.CLOUD]?.let { TestResult(TestTarget.CLOUD, it) }
     }
 }

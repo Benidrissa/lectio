@@ -98,7 +98,7 @@ fun AudioPlayerSheet(
  */
 @Composable
 private fun rememberShownSentence(state: AudioState, spoken: String?): String? {
-    var last by remember { mutableStateOf<String?>(null) }
+    var last by remember(state.documentId) { mutableStateOf<String?>(null) }
     LaunchedEffect(spoken) {
         if (spoken != null) last = spoken
     }

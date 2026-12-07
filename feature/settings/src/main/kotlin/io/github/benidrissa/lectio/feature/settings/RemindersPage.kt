@@ -109,7 +109,7 @@ internal fun RemindersContent(
             )
         }
         if (settings.remindersEnabled && !notificationsAllowed) {
-            ProblemNote(stringResource(R.string.settings_reminders_blocked), Modifier.testTag(NotificationsWarningTag))
+            ProblemNote(stringResource(R.string.settings_reminders_blocked), Modifier.testTag(NotificationsWarningTag), soft = true)
             OutlinedButton(
                 onClick = onOpenNotificationSettings,
                 modifier = Modifier.heightIn(min = 48.dp).testTag(NotificationSettingsTag),

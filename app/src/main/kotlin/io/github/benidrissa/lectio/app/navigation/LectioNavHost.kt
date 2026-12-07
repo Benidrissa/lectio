@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,7 +32,8 @@ internal fun LectioNavHost(
 ) {
     val sessions = LocalGraph.current.sessions
     val scope = rememberCoroutineScope()
-    val flow = remember(navController, sessions, scope) { SessionNavigator(navController, sessions, scope) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val flow = remember(navController, sessions, scope, lifecycle) { SessionNavigator(navController, sessions, scope, lifecycle) }
     val fill = Modifier.fillMaxSize()
     val openSources = { navController.navigate(Routes.settingsPage(SettingsPage.SOURCES)) { launchSingleTop = true } }
     val openVoices = { navController.navigate(Routes.settingsPage(SettingsPage.VOICES)) { launchSingleTop = true } }

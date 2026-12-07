@@ -1,6 +1,9 @@
 package io.github.benidrissa.lectio.app
 
 import android.content.Context
+import android.util.Log
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -43,21 +46,55 @@ class JourneyTest {
 
     private fun clickable(text: String, substring: Boolean = false) = hasText(text, substring = substring) and hasClickAction()
 
-    private fun present(matcher: SemanticsMatcher) =
-        compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    private fun present(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
 
-    private fun waitFor(timeoutMs: Long = 60_000, condition: () -> Boolean) = compose.waitUntil(timeoutMs, condition)
+    private fun step(message: String) {
+        Log.i(TAG, message)
+    }
+
+    /** The texts of what can be touched on screen, to understand a wait that timed out. */
+    private fun screenDump(): String =
+        runCatching {
+            compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().joinToString(" | ") { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.joinToString("/") { it.text }
+                    ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("/")
+                    ?: "?"
+            }
+        }.getOrElse { "(screen could not be read: $it)" }
+
+    private fun waitFor(what: String, timeoutMs: Long = 60_000, condition: () -> Boolean) {
+        step("waiting for $what")
+        try {
+            compose.waitUntil(timeoutMs, condition)
+        } catch (error: Throwable) {
+            Log.e(TAG, "Timed out waiting for $what. Clickable on screen: ${screenDump()}", error)
+            throw error
+        }
+    }
 
     private fun clickText(text: String, substring: Boolean = false, timeoutMs: Long = 60_000) {
-        waitFor(timeoutMs) { present(clickable(text, substring)) }
+        waitFor("'$text'", timeoutMs) { present(clickable(text, substring)) }
+        step("click '$text'")
         compose.onAllNodes(clickable(text, substring))[0].performClick()
     }
 
     @Test
     fun fromTheLibraryToTheWrapUpAndBack() {
+        try {
+            journey()
+            step("journey finished")
+        } catch (error: Throwable) {
+            // Logged here, before the rule tears the activity down: a failure at teardown must not hide the first one.
+            Log.e(TAG, "Journey failed. Clickable on screen: ${screenDump()}", error)
+            throw error
+        }
+    }
+
+    private fun journey() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        // Outside the app's private data: the importer refuses a file:// address that points into it, by design.
+        // Outside the app's own data: the importer refuses file:// paths inside it.
         val file = File(context.externalCacheDir ?: context.cacheDir, "parcours.epub").also(TestDocuments::writeEpub)
+        step("importing the EPUB")
         val done = realGraph.importer.importFile(file) as? ImportProgress.Done
         assertTrue("The test document could not be imported", done != null)
         documentId = done?.document?.id
@@ -67,26 +104,30 @@ class JourneyTest {
         clickText(TestDocuments.EPUB_TITLE, substring = true)
         clickText("Commencer")
         // Pre-questions come first when the suggestion includes them: go on to the text without answering.
-        waitFor { present(clickable("Rappel")) || present(clickable("Commencer la lecture")) }
+        waitFor("the reader or the pre-questions") { present(clickable("Rappel")) || present(clickable("Commencer la lecture")) }
         if (present(clickable("Commencer la lecture"))) clickText("Commencer la lecture")
 
         // The reader, with its toolbar.
-        waitFor { present(clickable("Rappel")) }
+        waitFor("the reader's toolbar") { present(clickable("Rappel")) }
         clickText("Survol")
         compose.waitForIdle()
 
         // The recall: write what was kept, compare, go on.
         clickText("Rappel")
-        waitFor { present(hasSetTextAction()) }
+        waitFor("the recall field") { present(hasSetTextAction()) }
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("La mémoire retient mieux quand on se pose des questions avant de lire et qu'on se rappelle le texte après.")
         clickText("Comparer")
-        waitFor(120_000) { present(clickable("Continuer")) }
+        waitFor("the comparison", 120_000) { present(clickable("Continuer")) }
         clickText("Continuer")
 
         // The wrap-up, then the library.
         clickText("Terminer")
-        waitFor { present(hasTestTag(tabTag(Routes.LIBRARY))) }
+        waitFor("the library") { present(hasTestTag(tabTag(Routes.LIBRARY))) }
         compose.onNodeWithTag(tabTag(Routes.LIBRARY)).assertIsDisplayed()
-        waitFor { present(hasText(TestDocuments.EPUB_TITLE, substring = true)) }
+        waitFor("the document in the library") { present(hasText(TestDocuments.EPUB_TITLE, substring = true)) }
+    }
+
+    private companion object {
+        const val TAG = "LectioJourney"
     }
 }

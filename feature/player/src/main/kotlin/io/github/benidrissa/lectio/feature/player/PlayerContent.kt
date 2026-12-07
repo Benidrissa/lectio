@@ -166,9 +166,10 @@ internal fun AudioPlayerContent(
             }
             // After a failure there is nothing to show in the card: the banner above says what happened.
             if (sentence != null || !state.hasFailed()) SentenceCard(state, sentence, reader)
-            PositionControl(state, controller)
+            // After a failure the jump and repeat buttons would do nothing: only the retry (when it can help) and stop remain.
+            if (!state.hasFailed()) PositionControl(state, controller)
             TransportRow(state, controller)
-            ExtraButtons(controller, onDismiss)
+            ExtraButtons(controller, onDismiss, showRepeat = !state.hasFailed())
             SpeedCard(state, controller)
             SleepCard(state, controller, now)
             VoiceCard(state, onOpenVoices)
@@ -314,15 +315,17 @@ private fun TransportRow(state: AudioState, controller: AudioController) {
                 else -> R.string.player_play
             },
         )
+    val failed = state.hasFailed()
+    if (failed && !state.canRetry()) return
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (failed) Arrangement.Center else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SkipButton(Icons.Filled.Replay30, stringResource(R.string.player_back30_label), stringResource(R.string.player_back30), BACK30_TAG) {
+        if (!failed) SkipButton(Icons.Filled.Replay30, stringResource(R.string.player_back30_label), stringResource(R.string.player_back30), BACK30_TAG) {
             controller.rewind(30)
         }
-        SkipButton(Icons.Filled.Replay10, stringResource(R.string.player_back10_label), stringResource(R.string.player_back10), BACK10_TAG) {
+        if (!failed) SkipButton(Icons.Filled.Replay10, stringResource(R.string.player_back10_label), stringResource(R.string.player_back10), BACK10_TAG) {
             controller.rewind(10)
         }
         FilledIconButton(
@@ -340,10 +343,10 @@ private fun TransportRow(state: AudioState, controller: AudioController) {
                 modifier = Modifier.size(44.dp),
             )
         }
-        SkipButton(Icons.Filled.Forward10, stringResource(R.string.player_forward10_label), stringResource(R.string.player_forward10), FORWARD10_TAG) {
+        if (!failed) SkipButton(Icons.Filled.Forward10, stringResource(R.string.player_forward10_label), stringResource(R.string.player_forward10), FORWARD10_TAG) {
             controller.forward(10)
         }
-        SkipButton(Icons.Filled.Forward30, stringResource(R.string.player_forward30_label), stringResource(R.string.player_forward30), FORWARD30_TAG) {
+        if (!failed) SkipButton(Icons.Filled.Forward30, stringResource(R.string.player_forward30_label), stringResource(R.string.player_forward30), FORWARD30_TAG) {
             controller.forward(30)
         }
     }
@@ -370,17 +373,19 @@ private fun SkipButton(icon: ImageVector, label: String, description: String, ta
 }
 
 @Composable
-private fun ExtraButtons(controller: AudioController, onDismiss: () -> Unit) {
+private fun ExtraButtons(controller: AudioController, onDismiss: () -> Unit, showRepeat: Boolean) {
     // Both buttons are as tall as the taller one, whether or not "Répéter la phrase" wraps on a narrow phone.
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        OutlinedButton(
-            onClick = controller::repeatSentence,
-            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag(REPEAT_TAG),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Icon(Icons.Filled.RepeatOne, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.player_repeat), textAlign = TextAlign.Center)
+        if (showRepeat) {
+            OutlinedButton(
+                onClick = controller::repeatSentence,
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag(REPEAT_TAG),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(Icons.Filled.RepeatOne, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.player_repeat), textAlign = TextAlign.Center)
+            }
         }
         val stopDescription = stringResource(R.string.player_stop_description)
         OutlinedButton(
@@ -440,7 +445,8 @@ private fun SpeedCard(state: AudioState, controller: AudioController) {
             onValueChange = { raw ->
                 val snapped = snapSpeed(raw)
                 dragging = snapped
-                if (snapped != state.speed) controller.setSpeed(snapped)
+                // Only a new tenth is sent, not every pixel of the drag.
+                if (snapped != shown) controller.setSpeed(snapped)
             },
             onValueChangeFinished = { dragging = 0f },
             valueRange = MIN_SPEED..MAX_SPEED,

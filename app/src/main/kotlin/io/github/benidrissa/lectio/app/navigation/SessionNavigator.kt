@@ -1,5 +1,7 @@
 package io.github.benidrissa.lectio.app.navigation
 
+import android.util.Log
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -43,23 +45,52 @@ internal class SessionNavigator(
     private val navController: NavController,
     private val sessions: SessionRepository,
     private val scope: CoroutineScope,
+    /** The screen's lifecycle: nothing navigates once the activity is being stopped or destroyed. */
+    private val lifecycle: Lifecycle,
 ) {
+    /** True while a step is being looked up for a touch on « Commencer » or « J'ai terminé »: a second touch must not navigate twice. */
+    private var moving = false
+
+    /**
+     * One place for every navigation of a session. It does nothing unless the screen is on show (a navigation started just as the
+     * activity is destroyed leaves a back stack entry that was never created, and the navigation component then crashes in
+     * `onDestroy`), and an exception thrown by the navigation component never escapes into a coroutine.
+     */
+    private fun go(block: NavController.() -> Unit) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        try {
+            navController.block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Navigation failed", error)
+        }
+    }
+
     /** « Commencer » on the document sheet: go to the first step of the session that was just started or resumed. */
     fun start(documentId: String, sessionId: Long) {
+        if (moving) return
+        moving = true
         scope.launch {
-            val step = SessionFlow.firstStep(planOf(sessionId))
-            navigate(Routes.step(step, documentId, sessionId))
+            try {
+                val step = SessionFlow.firstStep(planOf(sessionId))
+                open(Routes.step(step, documentId, sessionId))
+            } finally {
+                moving = false
+            }
         }
     }
 
     /** The person answered the pre-questions (or skipped): go and read, or back to the reader they came from. */
     fun preQuestionsDone(documentId: String, sessionId: Long?) {
         if (readerIsOpen(documentId)) {
-            navController.popBackStack(Routes.READER, inclusive = false)
+            go { popBackStack(Routes.READER, inclusive = false) }
         } else {
-            navController.navigate(Routes.reader(documentId, sessionId)) {
-                popUpTo(Routes.PREQUESTIONS) { inclusive = true }
-                launchSingleTop = true
+            go {
+                navigate(Routes.reader(documentId, sessionId)) {
+                    popUpTo(Routes.PREQUESTIONS) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -67,17 +98,22 @@ internal class SessionNavigator(
     /** An action of the reader's own: « J'ai terminé », « Rappel » or « Questions ». */
     fun readerExit(documentId: String, sessionId: Long?, exit: ReaderExit) {
         when (exit) {
-            ReaderExit.RECALL -> navigate(Routes.recall(documentId, sessionId))
-            ReaderExit.QUESTIONS -> navigate(Routes.prequestions(documentId, sessionId))
+            ReaderExit.RECALL -> open(Routes.recall(documentId, sessionId))
+            ReaderExit.QUESTIONS -> open(Routes.prequestions(documentId, sessionId))
             ReaderExit.DONE ->
                 if (sessionId == null) {
                     // A document opened to read, outside a session: there is no next step, only the screen before.
-                    navController.popBackStack()
-                } else {
+                    go { popBackStack() }
+                } else if (!moving) {
+                    moving = true
                     scope.launch {
-                        // The recall if the plan has one, else the wrap-up. A plan that cannot be found still ends properly.
-                        val next = SessionFlow.next(planOf(sessionId), SessionStep.READING) ?: SessionStep.WRAP_UP
-                        navigate(Routes.step(next, documentId, sessionId))
+                        try {
+                            // The recall if the plan has one, else the wrap-up. A plan that cannot be found still ends properly.
+                            val next = SessionFlow.next(planOf(sessionId), SessionStep.READING) ?: SessionStep.WRAP_UP
+                            open(Routes.step(next, documentId, sessionId))
+                        } finally {
+                            moving = false
+                        }
                     }
                 }
         }
@@ -85,24 +121,26 @@ internal class SessionNavigator(
 
     /** The recall is over: the wrap-up replaces it, so that going back from there leads to the text. */
     fun recallDone(documentId: String, sessionId: Long?) {
-        navController.navigate(Routes.wrapUp(documentId, sessionId)) {
-            popUpTo(Routes.RECALL) { inclusive = true }
-            launchSingleTop = true
+        go {
+            navigate(Routes.wrapUp(documentId, sessionId)) {
+                popUpTo(Routes.RECALL) { inclusive = true }
+                launchSingleTop = true
+            }
         }
     }
 
     /** « Terminer »: back to the library; the screens of the session leave the stack. */
     fun finished() {
-        if (!navController.popBackStack(Routes.LIBRARY, inclusive = false)) navController.navigateToTab(Routes.LIBRARY)
+        go { if (!popBackStack(Routes.LIBRARY, inclusive = false)) navigateToTab(Routes.LIBRARY) }
     }
 
     /** « Voir le passage » (recall, wrap-up, reviews): the reader at that block, outside any session. */
     fun openPassage(documentId: String, block: Int) {
-        navigate(Routes.reader(documentId, sessionId = null, block = block))
+        open(Routes.reader(documentId, sessionId = null, block = block))
     }
 
-    private fun navigate(route: String) {
-        navController.navigate(route) { launchSingleTop = true }
+    private fun open(route: String) {
+        go { navigate(route) { launchSingleTop = true } }
     }
 
     private fun readerIsOpen(documentId: String): Boolean =
@@ -117,3 +155,5 @@ internal class SessionNavigator(
             null
         }
 }
+
+private const val TAG = "LectioNav"

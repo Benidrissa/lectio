@@ -61,14 +61,14 @@ class VoicesPageTest {
     @Test
     fun `voices are grouped by language, French first`() {
         open()
-        val french = compose.onNodeWithTag(voiceGroupTag("fr")).fetchSemanticsNode().boundsInRoot.top
-        val english = compose.onNodeWithTag(voiceGroupTag("en")).fetchSemanticsNode().boundsInRoot.top
+        val french = compose.topOf(voiceGroupTag("fr"))
+        val english = compose.topOf(voiceGroupTag("en"))
         assertTrue("French is above English", french < english)
         compose.onNodeWithText("Français").assertExists()
         compose.onNodeWithText("Anglais").assertExists()
         // The system voice and the Piper voice are French, Kokoro is English: each card sits under its own heading.
-        val systemTop = compose.onNodeWithTag(voiceTag("card", system)).fetchSemanticsNode().boundsInRoot.top
-        val kokoroTop = compose.onNodeWithTag(voiceTag("card", kokoro)).fetchSemanticsNode().boundsInRoot.top
+        val systemTop = compose.topOf(voiceTag("card", system))
+        val kokoroTop = compose.topOf(voiceTag("card", kokoro))
         assertTrue(french < systemTop && systemTop < english)
         assertTrue(english < kokoroTop)
     }
