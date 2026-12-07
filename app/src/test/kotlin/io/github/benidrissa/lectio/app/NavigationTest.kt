@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.app
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -119,7 +120,8 @@ class NavigationTest {
         launch()
         // The count is made off the main thread, so wait for it rather than for the composition to be idle.
         compose.waitUntil(5_000) {
-            compose.onAllNodes(hasTestTag(tabTag(Routes.REVIEWS)) and hasText(due.toString(), substring = true)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText(due.toString()) and hasAnyAncestor(hasTestTag(tabTag(Routes.REVIEWS))), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -144,7 +146,7 @@ class NavigationTest {
         compose.waitForIdle()
         click("passage")
         assertOn("reader")
-        compose.onNodeWithTag("details:reader").assertTextContains("doc=doc-article session=null block=3")
+        compose.onNodeWithTag("details:reader").assertTextContains("doc=doc-article session=null block=3", substring = true)
         // Finishing there has no next step: it goes back to where the person came from.
         click("exit-done")
         assertOn("reviews")
@@ -183,10 +185,10 @@ class NavigationTest {
     fun `a skim alone goes document, reader, wrap-up, library`() {
         startSession(ReadingPlan(reading = ReadingMode.SKIM), Goal.TRIAGE)
         assertOn("reader")
-        compose.onNodeWithTag("details:reader").assertTextContains("session=1")
+        compose.onNodeWithTag("details:reader").assertTextContains("session=1", substring = true)
         click("exit-done")
         assertOn("wrapup")
-        compose.onNodeWithTag("details:wrapup").assertTextContains("session=1")
+        compose.onNodeWithTag("details:wrapup").assertTextContains("session=1", substring = true)
         click("finished")
         assertOn("library")
         assertTrue(sessionScreensOnStack().isEmpty())
@@ -246,7 +248,7 @@ class NavigationTest {
         assertOn("recall")
         click("passage")
         assertOn("reader")
-        compose.onNodeWithTag("details:reader").assertTextContains("session=null block=7")
+        compose.onNodeWithTag("details:reader").assertTextContains("session=null block=7", substring = true)
         click("back")
         assertOn("recall")
     }

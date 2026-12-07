@@ -9,8 +9,11 @@ import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceInfo
 import io.github.benidrissa.lectio.model.VoiceStatus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -34,9 +37,13 @@ class NeuralVoiceTest {
     fun theSmallestFrenchVoiceRunsFasterThanNothing() =
         runBlocking {
             val voices = realGraph.voices
+            // The list of voices is only kept up to date while somebody observes it, as a screen does.
+            val observing = launch { voices.voices.collect { } }
             voices.refresh()
-            val candidates = voices.voices.value.filter { it.engine == VoiceEngine.EMBEDDED && it.language == "fr" && it.sizeBytes != null }
-            assumeTrue("No embedded French voice in the catalogue", candidates.isNotEmpty())
+            fun embeddedFrench(list: List<VoiceInfo>) = list.filter { it.engine == VoiceEngine.EMBEDDED && it.language == "fr" && it.sizeBytes != null }
+            val candidates = withTimeoutOrNull(90_000L) { voices.voices.first { embeddedFrench(it).isNotEmpty() } }?.let(::embeddedFrench).orEmpty()
+            if (candidates.isEmpty()) observing.cancel()
+            assertTrue("No embedded French voice in the catalogue", candidates.isNotEmpty())
             val smallest = candidates.minBy { it.sizeBytes ?: Long.MAX_VALUE }
             fun current(): VoiceInfo? = voices.voices.value.firstOrNull { it.id == smallest.id }
 
@@ -54,6 +61,7 @@ class NeuralVoiceTest {
                 assertTrue("A real-time factor is a positive number, it was $factor", (factor ?: 0f) > 0f)
             } finally {
                 if (downloadedHere) runCatching { voices.delete(smallest.id) }
+                observing.cancel()
             }
         }
 

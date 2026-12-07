@@ -56,7 +56,8 @@ class JourneyTest {
     @Test
     fun fromTheLibraryToTheWrapUpAndBack() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val file = File(context.cacheDir, "parcours.epub").also(TestDocuments::writeEpub)
+        // Outside the app's private data: the importer refuses a file:// address that points into it, by design.
+        val file = File(context.externalCacheDir ?: context.cacheDir, "parcours.epub").also(TestDocuments::writeEpub)
         val done = realGraph.importer.importFile(file) as? ImportProgress.Done
         assertTrue("The test document could not be imported", done != null)
         documentId = done?.document?.id

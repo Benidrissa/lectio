@@ -29,7 +29,8 @@ class RealImportTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        directory = File(context.cacheDir, "app-test-documents").apply { deleteRecursively(); mkdirs() }
+        // Outside the app's private data: the importer refuses a file:// address that points into it, by design.
+        directory = File(context.externalCacheDir ?: context.cacheDir, "app-test-documents").apply { deleteRecursively(); mkdirs() }
     }
 
     @After
