@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same book as a single-colour outline, for themed icons (Android 13 and later). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,41 C47,35 36,33 25,36 L25,70 C36,67 47,69 54,75 C61,69 72,67 83,70 L83,36 C72,33 61,35 54,41 Z M54,41 L54,75"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,47 L48,49 M31,55 L48,57 M60,49 L77,47 M60,57 L77,55"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+</vector>

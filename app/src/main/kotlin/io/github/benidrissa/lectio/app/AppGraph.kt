@@ -1,0 +1,108 @@
+package io.github.benidrissa.lectio.app
+
+import android.content.Context
+import io.github.benidrissa.lectio.ai.LectioAi
+import io.github.benidrissa.lectio.app.notifications.GatedAudio
+import io.github.benidrissa.lectio.app.notifications.NotificationGate
+import io.github.benidrissa.lectio.coach.LectioCoach
+import io.github.benidrissa.lectio.data.LectioData
+import io.github.benidrissa.lectio.importer.LectioImporter
+import io.github.benidrissa.lectio.model.AiManager
+import io.github.benidrissa.lectio.model.AudioController
+import io.github.benidrissa.lectio.model.BackupService
+import io.github.benidrissa.lectio.model.Coach
+import io.github.benidrissa.lectio.model.Dictation
+import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.ImportProgress
+import io.github.benidrissa.lectio.model.ImportService
+import io.github.benidrissa.lectio.model.LectioGraph
+import io.github.benidrissa.lectio.model.ProgressRepository
+import io.github.benidrissa.lectio.model.PronunciationRepository
+import io.github.benidrissa.lectio.model.QuestionService
+import io.github.benidrissa.lectio.model.RecallService
+import io.github.benidrissa.lectio.model.ReviewRepository
+import io.github.benidrissa.lectio.model.SessionRepository
+import io.github.benidrissa.lectio.model.SettingsRepository
+import io.github.benidrissa.lectio.model.SourceKind
+import io.github.benidrissa.lectio.model.VoiceRepository
+import io.github.benidrissa.lectio.parsing.LectioParsers
+import io.github.benidrissa.lectio.quiz.LectioQuestionService
+import io.github.benidrissa.lectio.quiz.LectioRecallService
+import io.github.benidrissa.lectio.speech.LectioSpeech
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+
+/**
+ * The whole app, wired once for the process. Each part is built the first time something asks for it, so that the first frame waits
+ * for none of them: the database, the speech engines and the models are only touched when a screen needs them (and the work itself
+ * happens off the main thread, inside the modules).
+ *
+ * [dataFactory] is the real storage in the app; tests give one over a temporary directory.
+ */
+internal class AppGraph(
+    private val context: Context,
+    private val gate: NotificationGate,
+    dataFactory: () -> LectioData = { LectioData.create(context) },
+) : LectioGraph {
+    private val dataLazy = lazy(dataFactory)
+    private val data: LectioData get() = dataLazy.value
+
+    private val coachLazy = lazy { LectioCoach() }
+    private val parsersLazy = lazy { LectioParsers() }
+    private val speechLazy = lazy { LectioSpeech.create(context, data.settings) }
+    private val aiLazy = lazy { LectioAi.create(context, data.settings) }
+
+    private val importerImpl =
+        LazyImportService { LectioImporter(context, parsersLazy.value, coachLazy.value, data.documents) }
+    private val questionsLazy = lazy { LectioQuestionService(data.documents, data.questionStore, aiLazy.value, data.reviews) }
+    private val recallLazy = lazy { LectioRecallService(data.documents, data.recallStore, aiLazy.value) }
+    private val audioLazy = lazy { GatedAudio(speechLazy.value.audio, gate) }
+
+    override val documents: DocumentRepository get() = data.documents
+    override val importer: ImportService get() = importerImpl
+    override val coach: Coach get() = coachLazy.value
+    override val sessions: SessionRepository get() = data.sessions
+    override val questions: QuestionService get() = questionsLazy.value
+    override val recall: RecallService get() = recallLazy.value
+    override val reviews: ReviewRepository get() = data.reviews
+    override val audio: AudioController get() = audioLazy.value
+    override val voices: VoiceRepository get() = speechLazy.value.voices
+    override val dictation: Dictation get() = speechLazy.value.dictation
+    override val ai: AiManager get() = aiLazy.value
+    override val settings: SettingsRepository get() = data.settings
+    override val pronunciation: PronunciationRepository get() = data.pronunciation
+    override val progress: ProgressRepository get() = data.progress
+    override val backup: BackupService get() = data.backup
+
+    /** True once the language model's holder exists (it is not built just to be told to free its memory). */
+    val isAiCreated: Boolean get() = aiLazy.isInitialized()
+
+    /** The system is short of memory: the model on the phone lets go of what it holds, if it was ever loaded. */
+    fun trimMemory() {
+        if (aiLazy.isInitialized()) aiLazy.value.trimMemory()
+    }
+
+    /** Writes the reading positions that are still waiting. Called when the app goes to the background. */
+    suspend fun flush() {
+        if (dataLazy.isInitialized()) dataLazy.value.flush()
+    }
+}
+
+/**
+ * The importer, built when the first import starts rather than when the library screen is drawn, and run off the main thread (the
+ * importer itself already works on its own dispatchers: this only covers its construction).
+ */
+internal class LazyImportService(create: () -> ImportService) : ImportService {
+    private val delegate by lazy(create)
+
+    override fun importUri(uri: String, source: SourceKind): Flow<ImportProgress> =
+        flow { emitAll(delegate.importUri(uri, source)) }.flowOn(Dispatchers.Default)
+
+    override fun importUrl(url: String): Flow<ImportProgress> = flow { emitAll(delegate.importUrl(url)) }.flowOn(Dispatchers.Default)
+
+    override fun importText(title: String?, text: String): Flow<ImportProgress> =
+        flow { emitAll(delegate.importText(title, text)) }.flowOn(Dispatchers.Default)
+}

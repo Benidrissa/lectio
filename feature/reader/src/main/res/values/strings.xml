@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Opening -->
+    <string name="reader_loading">Ouverture du document…</string>
+    <string name="reader_unavailable">Ce document n\'a pas pu être ouvert. Il a peut-être été supprimé de la bibliothèque.</string>
+
+    <!-- Top bar and menu -->
+    <string name="reader_menu_more">Plus d\'options</string>
+    <string name="reader_menu_toc">Table des matières</string>
+    <string name="reader_menu_search">Rechercher dans le document</string>
+    <string name="reader_menu_original">Pages d\'origine</string>
+    <string name="reader_menu_finish">J\'ai terminé</string>
+    <string name="reader_menu_skim_info">À propos du survol</string>
+    <string name="reader_menu_timer_hide">Masquer le minuteur</string>
+    <string name="reader_menu_timer_show">Afficher le minuteur</string>
+    <string name="reader_close">Fermer</string>
+
+    <!-- Search -->
+    <string name="reader_search_action">Rechercher</string>
+    <string name="reader_search_hint">Rechercher dans le document</string>
+    <string name="reader_search_close">Fermer la recherche</string>
+    <string name="reader_search_previous">Résultat précédent</string>
+    <string name="reader_search_next">Résultat suivant</string>
+    <string name="reader_search_short">Saisissez au moins deux caractères.</string>
+    <string name="reader_search_none">Aucun résultat</string>
+    <string name="reader_search_count">%1$d sur %2$d</string>
+    <string name="reader_search_too_many">Plus de %1$s résultats&#160;: précisez la recherche.</string>
+
+    <!-- Toolbar -->
+    <string name="reader_tool_skim">Survol</string>
+    <string name="reader_tool_questions">Questions</string>
+    <string name="reader_tool_audio">Audio</string>
+    <string name="reader_tool_recall">Rappel</string>
+    <string name="reader_tool_display">Affichage</string>
+
+    <!-- Skim mode -->
+    <string name="reader_skim_warning">Ce mode retient l\'essentiel, pas les détails.</string>
+    <string name="reader_skim_touch_hint">Touchez un paragraphe atténué pour l\'afficher en entier.</string>
+    <string name="reader_skim_warning_dismiss">Compris</string>
+    <string name="reader_skim_info">Rappel sur le mode survol</string>
+    <string name="reader_skim_info_title">Le mode survol</string>
+    <string name="reader_skim_info_sources">Voir les sources</string>
+    <string name="reader_coverage_description">Parties du document parcourues</string>
+    <string name="reader_coverage_state">%1$d&#160;%% du document parcouru</string>
+    <string name="reader_timer_remaining">Temps restant&#160;: %1$s (indicatif)</string>
+    <string name="reader_timer_less_than_minute">moins d\'une minute</string>
+    <string name="reader_timer_over">Temps prévu écoulé</string>
+    <string name="reader_pace_on_time">Dans les temps</string>
+    <string name="reader_pace_late">Un peu en retard&#160;: passez plus vite sur cette partie</string>
+    <string name="reader_timer_hide">Masquer le minuteur</string>
+
+    <!-- Marks of the questions -->
+    <string name="reader_mark_description">Question liée à ce passage</string>
+    <string name="reader_mark_hint">Ce passage répond à l\'une de vos questions.</string>
+    <plurals name="reader_questions_title">
+        <item quantity="one">Question liée à ce passage</item>
+        <item quantity="other">Questions liées à ce passage</item>
+    </plurals>
+    <string name="reader_questions_note">La réponse s\'affichera après la lecture.</string>
+
+    <!-- Voice -->
+    <string name="reader_follow_voice">Suivre la voix</string>
+    <string name="reader_novoice_title">Aucune voix naturelle n\'est prête</string>
+    <string name="reader_novoice_body">Pour lire ce document à voix haute, Lectio a besoin d\'une voix naturelle dans la langue du texte, et aucune n\'est prête pour l\'instant.</string>
+    <string name="reader_novoice_validation">Des voix sont présentes sur le téléphone, mais vous n\'en avez pas encore écouté ni accepté une.</string>
+    <string name="reader_novoice_policy">Lectio ne se rabat jamais sur une voix robotique&#160;: sans voix naturelle, l\'audio reste désactivé.</string>
+    <string name="reader_novoice_choose">Choisir une voix</string>
+    <string name="reader_novoice_later">Plus tard</string>
+    <string name="reader_nothing_to_read">Il n\'y a rien à lire à voix haute à partir d\'ici.</string>
+    <string name="reader_audio_failed">La lecture à voix haute n\'a pas pu démarrer.</string>
+
+    <!-- Table of contents -->
+    <string name="reader_toc_title">Table des matières</string>
+    <string name="reader_toc_empty">Ce document n\'a pas de titres, donc pas de table des matières.</string>
+    <string name="reader_toc_current">Partie en cours</string>
+    <string name="reader_toc_filter">Filtrer les titres</string>
+    <string name="reader_toc_filter_clear">Effacer le filtre</string>
+    <string name="reader_toc_no_match">Aucun titre ne correspond.</string>
+
+    <!-- Progress and end -->
+    <string name="reader_progress_percent">%1$d&#160;%%</string>
+    <string name="reader_progress_page">p.&#160;%1$d</string>
+    <string name="reader_progress_description">Position dans le document&#160;: %1$s</string>
+    <string name="reader_end_title">Fin du document</string>
+    <string name="reader_end_body">Vous êtes arrivé au bout du texte.</string>
+    <string name="reader_finish">J\'ai terminé</string>
+
+    <!-- Session on a part of the document -->
+    <string name="reader_part_start">Début de la partie choisie</string>
+    <string name="reader_part_end">Fin de la partie choisie</string>
+    <string name="reader_part_continue">Continuer la lecture</string>
+
+    <!-- Pictures -->
+    <string name="reader_image_default">Illustration du document</string>
+    <string name="reader_image_missing">Image indisponible</string>
+
+    <!-- Display sheet -->
+    <string name="reader_display_title">Affichage</string>
+    <string name="reader_percent">%1$d&#160;%%</string>
+    <string name="reader_display_text_size">Taille du texte</string>
+    <string name="reader_display_text_smaller">Réduire le texte</string>
+    <string name="reader_display_text_larger">Agrandir le texte</string>
+    <string name="reader_display_line_spacing">Interligne</string>
+    <string name="reader_display_spacing_tighter">Resserrer les lignes</string>
+    <string name="reader_display_spacing_looser">Espacer les lignes</string>
+    <string name="reader_display_font">Police</string>
+    <string name="reader_font_serif_title">Avec empattements</string>
+    <string name="reader_font_serif_description">Classique, confortable pour les longs textes</string>
+    <string name="reader_font_sans_title">Sans empattement</string>
+    <string name="reader_font_sans_description">Sobre et net, comme le reste de l\'application</string>
+    <string name="reader_display_align">Alignement</string>
+    <string name="reader_align_left_title">À gauche</string>
+    <string name="reader_align_left_description">Le bord droit du texte reste irrégulier</string>
+    <string name="reader_align_justify_title">Justifié</string>
+    <string name="reader_align_justify_description">Les lignes remplissent toute la largeur</string>
+    <string name="reader_display_theme">Thème</string>
+    <string name="reader_theme_system_title">Système</string>
+    <string name="reader_theme_system_description">Suit le réglage du téléphone</string>
+    <string name="reader_theme_light_title">Clair</string>
+    <string name="reader_theme_light_description">Fond clair, texte sombre</string>
+    <string name="reader_theme_dark_title">Sombre</string>
+    <string name="reader_theme_dark_description">Fond sombre, texte clair</string>
+    <string name="reader_theme_sepia_title">Sépia</string>
+    <string name="reader_theme_sepia_description">Fond crème, doux pour les yeux</string>
+    <string name="reader_display_layout">Mise en page</string>
+    <string name="reader_layout_scroll_title">Défilement</string>
+    <string name="reader_layout_scroll_description">Le texte défile d\'un seul tenant</string>
+    <string name="reader_layout_pages_title">Pages</string>
+    <string name="reader_layout_pages_description">Touchez le bord droit ou gauche de l\'écran pour tourner la page</string>
+    <string name="reader_display_keep_on">Garder l\'écran allumé pendant la lecture</string>
+
+    <!-- Original pages (PDF) -->
+    <string name="reader_original_title">Pages d\'origine</string>
+    <string name="reader_original_page">Page %1$d sur %2$d</string>
+    <string name="reader_original_zoom_in">Agrandir les pages</string>
+    <string name="reader_original_zoom_out">Réduire les pages</string>
+    <string name="reader_original_loading">Préparation des pages…</string>
+    <string name="reader_original_error">Les pages d\'origine ne peuvent pas être affichées. Le fichier est peut-être absent ou protégé.</string>
+</resources>

@@ -1,0 +1,640 @@
+package io.github.benidrissa.lectio.parsing
+
+import io.github.benidrissa.lectio.model.PdfPage
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** One line of a PDF page as the structurer works on it (text cleaned, geometry in points, origin at the top left). */
+internal class Ln(
+    val pageIdx: Int,
+    val pageNo: Int,
+    var text: String,
+    var x: Float,
+    val y: Float,
+    var w: Float,
+    val h: Float,
+    val size: Float,
+    val bold: Boolean,
+    val italic: Boolean,
+) {
+    val right: Float get() = x + w
+    val bottom: Float get() = y + h
+    var dropped = false
+
+    /** Set on a line that stands for a whole table: rows separated by newlines, cells by tabs. */
+    var tableText: String? = null
+    var footnote = false
+    var footnoteStart = false
+
+    /** The stream (column or run of full-width lines) the line belongs to, set once the page is laid out. */
+    var streamId = -1
+
+    /** The extracted text began with a blank or an unmapped character: often a bullet whose glyph has no Unicode value. */
+    var leadBlank = false
+    val isTable: Boolean get() = tableText != null
+    val words: Int by lazy(LazyThreadSafetyMode.NONE) { TextUtil.wordCount(text) }
+}
+
+internal enum class Listing { NONE, TOC, INDEX }
+
+/** Lines that read as one flow: a column, or a stretch of full-width lines. Side streams are margin columns. */
+internal class Stream(val id: Int, val lines: List<Ln>, val side: Boolean)
+
+internal class Pg(val idx: Int, val number: Int, val width: Float, val height: Float, val lines: List<Ln>) {
+    var streams: List<Stream> = emptyList()
+    var complex = false
+    var listing = Listing.NONE
+}
+
+internal class PdfStats(val bodySize: Float, val pitch: Float) {
+    /** The normal distance between two lines of [size] points. */
+    fun pitchFor(size: Float): Float = pitch * (size / bodySize).coerceIn(0.7f, 3f)
+
+    /**
+     * Whether two font sizes are the same for the eye. Extractors round sizes to whole points, so a 9.5 pt text comes out as a
+     * mix of 9 and 10 from one line to the next: a difference of one point is no difference.
+     */
+    fun same(a: Float, b: Float): Boolean = abs(a - b) <= maxOf(1.1f, 0.08f * maxOf(a, b))
+
+    fun isBody(size: Float): Boolean = same(size, bodySize)
+}
+
+/** Page-level work: cleaning, running headers and footers, columns, tables, footnotes. Every step is linear or n log n. */
+internal object PdfLayout {
+    fun prepare(pagesIn: List<PdfPage>): List<Pg> {
+        val out = ArrayList<Pg>(pagesIn.size)
+        pagesIn.forEachIndexed { idx, page ->
+            val lines = ArrayList<Ln>(page.lines.size)
+            for (raw in page.lines) {
+                val text = TextUtil.cleanPdfText(raw.text)
+                if (text.isEmpty()) continue
+                val size = if (raw.fontSize.isFinite() && raw.fontSize > 0f) raw.fontSize else (if (raw.height > 0f) raw.height * 0.8f else 10f)
+                val h = if (raw.height.isFinite() && raw.height > 0f) raw.height else size * 1.2f
+                val x = if (raw.x.isFinite()) raw.x else 0f
+                val y = if (raw.y.isFinite()) raw.y else 0f
+                val w = if (raw.width.isFinite() && raw.width > 0f) raw.width else text.length * size * 0.5f
+                val line = Ln(idx, page.number, text, x, y, w, h, size, raw.bold, raw.italic)
+                line.leadBlank = raw.text.isNotEmpty() && (raw.text[0].isWhitespace() || raw.text[0] == TextUtil.REPLACEMENT || raw.text[0].code == 0)
+                lines.add(line)
+            }
+            val height = if (page.height.isFinite() && page.height > 0f) page.height else (lines.maxOfOrNull { it.bottom } ?: 0f) + 36f
+            val width = if (page.width.isFinite() && page.width > 0f) page.width else (lines.maxOfOrNull { it.right } ?: 0f) + 36f
+            out.add(Pg(idx, page.number, width, height, lines))
+        }
+        return out
+    }
+
+    // --- running headers, footers, page numbers ---
+
+    /**
+     * A key that stays the same when a title is written with or without its number or its "Chapter 3" label: the words of the title.
+     */
+    fun titleKey(text: String): String {
+        var f = TextUtil.fold(text)
+        f = f.replace(Regex("^(?:(?:chapter|chapitre|section|part|partie|annexe|appendix|unit|unite|lesson|lecon)\\s+)?(?:(?:\\d+|[ivxlc]+)\\s+)+"), "")
+        return f.trim()
+    }
+
+    private fun sameTitle(a: String, b: String): Boolean =
+        a == b || (b.length >= 8 && (a.endsWith(b) || a.startsWith(b))) || (a.length >= 8 && (b.endsWith(a) || b.startsWith(a)))
+
+    /**
+     * Running heads that repeat the title of the section ("Chapter 1. The way of the program" above every page of it) are known from
+     * the PDF's outline: a line near the top or bottom that carries the title of an entry of a nearby page is that head, unless it
+     * is the one real heading of its own page.
+     */
+    private fun dropTitleHeads(pages: List<Pg>, titles: Map<Int, List<String>>) {
+        for (pg in pages) {
+            val zone = pg.lines.filter { !it.dropped && (it.y < pg.height * 0.15f || it.bottom > pg.height * 0.85f) }
+            if (zone.isEmpty()) continue
+            var allKeys: List<Pair<Ln, String>>? = null
+            for (ln in zone) {
+                if (ln.text.length > 100) continue
+                val key = titleKey(ln.text)
+                if (key.length < 4) continue
+                var near = false
+                for (n in pg.number - 30..pg.number + 3) {
+                    if (titles[n].orEmpty().any { sameTitle(key, it) }) {
+                        near = true
+                        break
+                    }
+                }
+                if (!near) continue
+                val here = titles[pg.number].orEmpty().any { sameTitle(key, it) }
+                val keys = allKeys ?: pg.lines.filter { !it.dropped }.map { it to titleKey(it.text) }.also { allKeys = it }
+                // The same words again, further into the page: this line is the running head and that one the real heading.
+                val topZone = ln.y < pg.height * 0.15f
+                val repeated = keys.any { (other, k) -> other !== ln && k == key && (if (topZone) other.y > ln.y + 2f else other.y < ln.y - 2f) }
+                if (!here || repeated) ln.dropped = true
+            }
+        }
+    }
+
+    fun dropRunning(pages: List<Pg>, titles: Map<Int, List<String>> = emptyMap()) {
+        val total = pages.size
+        val seen = HashMap<String, ArrayList<Int>>()
+        val candidates = ArrayList<Pair<Ln, Array<String>>>()
+        for (pg in pages) {
+            val top = pg.lines.filter { it.y < pg.height * 0.15f }.sortedBy { it.y }.take(4)
+            val bottom = pg.lines.filter { it.bottom > pg.height * 0.85f && it !in top }.sortedByDescending { it.bottom }.take(4)
+            for ((zone, group) in listOf("T" to top, "B" to bottom)) {
+                for (ln in group) {
+                    if (PdfRules.isPageNumber(ln.text) || PdfRules.isWatermark(ln.text)) {
+                        ln.dropped = true
+                        continue
+                    }
+                    val key = PdfRules.runningKey(ln.text)
+                    if (key.length < 2) continue
+                    val keys = arrayOf("$zone|$key", "$zone|${pg.number and 1}|$key")
+                    for (k in keys) {
+                        val list = seen.getOrPut(k) { ArrayList() }
+                        if (list.isEmpty() || list.last() != pg.idx) list.add(pg.idx)
+                    }
+                    candidates.add(ln to keys)
+                }
+            }
+        }
+        for ((ln, keys) in candidates) {
+            if (qualifies(seen.getValue(keys[0]), total, false) || qualifies(seen.getValue(keys[1]), total, true)) ln.dropped = true
+        }
+        if (titles.isNotEmpty()) dropTitleHeads(pages, titles)
+    }
+
+    private fun qualifies(pagesWith: List<Int>, total: Int, parity: Boolean): Boolean {
+        val n = pagesWith.size
+        if (total <= 4) return n >= 2 && n * 10 >= total * 6
+        if (n < 3) return false
+        if (n * 100 >= total * (if (parity) 12 else 25)) return true
+        return hasRun(pagesWith, 3, 2)
+    }
+
+    /** True when the list holds [minRun] entries in a row with no gap wider than [maxGap] pages. */
+    private fun hasRun(sorted: List<Int>, minRun: Int, maxGap: Int): Boolean {
+        var run = 1
+        for (i in 1 until sorted.size) {
+            if (sorted[i] - sorted[i - 1] <= maxGap) {
+                run++
+                if (run >= minRun) return true
+            } else {
+                run = 1
+            }
+        }
+        return false
+    }
+
+    // --- body size and line spacing ---
+
+    fun stats(pages: List<Pg>): PdfStats {
+        val chars = HashMap<Int, Long>()
+        for (pg in pages) for (ln in pg.lines) {
+            if (ln.dropped) continue
+            val key = (ln.size * 2f).roundToInt()
+            chars[key] = (chars[key] ?: 0L) + ln.text.length
+        }
+        // The body size is where most characters are within a one-point window (sizes are rounded to whole points by extractors).
+        var bestKey = 20
+        var bestSum = -1L
+        for (k in chars.keys) {
+            var sum = 0L
+            for (j in k - 2..k + 2) sum += chars[j] ?: 0L
+            if (sum > bestSum || (sum == bestSum && k > bestKey)) {
+                bestSum = sum
+                bestKey = k
+            }
+        }
+        var weighted = 0.0
+        var total = 0L
+        for (j in bestKey - 2..bestKey + 2) {
+            val c = chars[j] ?: 0L
+            weighted += c * (j / 2.0)
+            total += c
+        }
+        val bodySize = if (total > 0) (weighted / total).toFloat() else bestKey / 2f
+        val tolerance = maxOf(1.1f, 0.08f * bodySize)
+        val pitches = HashMap<Int, Int>()
+        for (pg in pages) {
+            // Lines are grouped by left edge first, so that the lines of one column follow one another whatever the page-wide order was.
+            val inBody = pg.lines.filter { !it.dropped && abs(it.size - bodySize) <= tolerance }
+            if (inBody.size < 2) continue
+            val sorted = inBody.sortedWith(compareBy<Ln>({ (it.x / 4f).roundToInt() }, { it.y }))
+            for (i in 1 until sorted.size) {
+                val a = sorted[i - 1]
+                val b = sorted[i]
+                if ((a.x / 4f).roundToInt() != (b.x / 4f).roundToInt()) continue
+                val dy = b.y - a.y
+                if (dy > 0.9f * bodySize && dy < 2.4f * bodySize) {
+                    val key = (dy * 2f).roundToInt()
+                    pitches[key] = (pitches[key] ?: 0) + 1
+                }
+            }
+        }
+        // The most frequent distance, smoothed over neighbouring half-points (line positions jitter with the rounded sizes).
+        var pitchKey = -1
+        var pitchBest = -1
+        for (k in pitches.keys) {
+            val sum = (pitches[k] ?: 0) + (pitches[k - 1] ?: 0) + (pitches[k + 1] ?: 0)
+            if (sum > pitchBest || (sum == pitchBest && k < pitchKey)) {
+                pitchBest = sum
+                pitchKey = k
+            }
+        }
+        val pitch = if (pitchKey > 0) pitchKey / 2f else bodySize * 1.2f
+        return PdfStats(bodySize, pitch)
+    }
+
+    // --- streams: columns, tables, merged rows, footnotes ---
+
+    fun build(pages: List<Pg>, stats: PdfStats) {
+        var streamId = 0
+        var previousListing = Listing.NONE
+        for (pg in pages) {
+            val lines = pg.lines.filter { !it.dropped }
+            if (lines.isEmpty()) {
+                pg.streams = emptyList()
+                continue
+            }
+            val raw = splitStreams(pg, lines, stats)
+            val streams = ArrayList<Stream>(raw.size)
+            for ((list, side) in raw) {
+                val withTables = detectTables(list, stats, pg)
+                dropFigureText(withTables)
+                val kept = withTables.filter { !it.dropped }
+                markFootnotes(kept, pg, stats)
+                if (kept.isNotEmpty()) {
+                    for (ln in kept) ln.streamId = streamId
+                    streams.add(Stream(streamId++, kept, side))
+                }
+            }
+            pg.streams = streams
+            pg.listing = listingOf(pg, previousListing)
+            previousListing = pg.listing
+        }
+    }
+
+    private fun splitStreams(pg: Pg, lines: List<Ln>, stats: PdfStats): List<Pair<List<Ln>, Boolean>> {
+        val gutters = findGutters(lines, 0)
+        if (gutters.isEmpty()) return listOf(lines to false)
+        pg.complex = pg.complex || gutters.size >= 2
+        val sorted = lines.sortedBy { it.y }
+        val buckets = List(gutters.size + 1) { ArrayList<Ln>() }
+        val out = ArrayList<Pair<List<Ln>, Boolean>>()
+        var wide: ArrayList<Ln>? = null
+        var straddlers = 0
+        val minLeft = lines.minOf { it.x }
+        val maxRight = lines.maxOf { it.right }
+        val regionWidth = maxRight - minLeft
+
+        fun flushColumns() {
+            for (b in buckets.indices) {
+                if (buckets[b].isEmpty()) continue
+                val left = if (b == 0) minLeft else gutters[b - 1]
+                val right = if (b == gutters.size) maxRight else gutters[b]
+                val side = (right - left) < 0.38f * regionWidth && gutters.size >= 1 && buckets[b].size < lines.size / 2
+                out.add(ArrayList(buckets[b]) to side)
+                buckets[b].clear()
+            }
+        }
+        for (ln in sorted) {
+            val column = columnOf(ln, gutters)
+            if (column < 0) {
+                straddlers++
+                var current = wide
+                if (current == null || buckets.any { it.isNotEmpty() }) {
+                    flushColumns()
+                    current = ArrayList()
+                    out.add(current to false)
+                    wide = current
+                }
+                current.add(ln)
+            } else {
+                wide = null
+                buckets[column].add(ln)
+            }
+        }
+        flushColumns()
+        if (straddlers * 100 > lines.size * 15) pg.complex = true
+        return out
+    }
+
+    private fun columnOf(ln: Ln, gutters: List<Float>): Int {
+        var column = 0
+        for (g in gutters) {
+            if (ln.x < g - 1f && ln.right > g + 1f) return -1
+            if (ln.x >= g - 1f) column++
+        }
+        return column
+    }
+
+    /**
+     * Finds the vertical gutters of a page from the x extents of its lines: a band where almost no line crosses, with real text of
+     * similar shape on both sides (long lines, several words each). Tables do not pass, because their cells are short.
+     */
+    private fun findGutters(lines: List<Ln>, depth: Int): List<Float> {
+        if (lines.size < 8 || depth > 1) return emptyList()
+        var minLeft = Float.MAX_VALUE
+        var maxRight = -Float.MAX_VALUE
+        for (l in lines) {
+            if (l.x < minLeft) minLeft = l.x
+            if (l.right > maxRight) maxRight = l.right
+        }
+        val width = maxRight - minLeft
+        if (width < 120f) return emptyList()
+        val n = ceil(width.toDouble()).toInt() + 2
+        val diff = IntArray(n + 2)
+        for (l in lines) {
+            val a = (l.x - minLeft + 1f).toInt().coerceIn(0, n)
+            val b = (l.right - minLeft - 1f).toInt().coerceIn(0, n)
+            if (b > a) {
+                diff[a]++
+                diff[b]--
+            }
+        }
+        val cover = IntArray(n + 1)
+        var running = 0
+        for (i in 0..n) {
+            running += diff[i]
+            cover[i] = running
+        }
+        val lo = (0.2f * width).toInt()
+        val hi = (0.8f * width).toInt().coerceAtMost(n)
+        // The gutter is where the fewest lines cross, not merely where few do: a longer stretch inside a column, crossed by
+        // all of its lines, must not win over a narrow band that only titles and captions cross.
+        var minCover = Int.MAX_VALUE
+        for (g in lo..hi) if (cover[g] < minCover) minCover = cover[g]
+        val allowed = minOf(max(1, (0.35f * lines.size).toInt()), minCover + max(2, (0.12f * lines.size).toInt()))
+        var bestStart = -1
+        var bestEnd = -1
+        var bestSum = Int.MAX_VALUE
+        var g = lo
+        while (g <= hi) {
+            if (cover[g] <= allowed) {
+                var e = g
+                var sum = 0
+                while (e <= hi && cover[e] <= allowed) {
+                    sum += cover[e]
+                    e++
+                }
+                val length = e - g
+                val bestLength = bestEnd - bestStart
+                if (length >= 7 && (length > bestLength || (length == bestLength && sum < bestSum))) {
+                    bestStart = g
+                    bestEnd = e
+                    bestSum = sum
+                }
+                g = e
+            } else {
+                g++
+            }
+        }
+        if (bestStart < 0) return emptyList()
+        val center = minLeft + (bestStart + bestEnd) / 2f
+        val left = ArrayList<Ln>()
+        val right = ArrayList<Ln>()
+        var straddling = 0
+        for (l in lines) {
+            when {
+                l.right <= center + 1f -> left.add(l)
+                l.x >= center - 1f -> right.add(l)
+                else -> straddling++
+            }
+        }
+        if (left.size < 4 || right.size < 4 || straddling * 100 > lines.size * 40) return emptyList()
+        if (!looksLikeText(left) || !looksLikeText(right)) return emptyList()
+        val result = ArrayList<Float>()
+        result.addAll(findGutters(left, depth + 1))
+        result.add(center)
+        result.addAll(findGutters(right, depth + 1))
+        return result
+    }
+
+    private fun looksLikeText(side: List<Ln>): Boolean {
+        var minLeft = Float.MAX_VALUE
+        var maxRight = -Float.MAX_VALUE
+        var words = 0
+        for (l in side) {
+            if (l.x < minLeft) minLeft = l.x
+            if (l.right > maxRight) maxRight = l.right
+            words += l.words
+        }
+        if (words < side.size * 2.5f) return false
+        val span = maxRight - minLeft
+        val full = side.count { it.w >= 0.55f * span }
+        return full >= 3
+    }
+
+    // --- text inside figures ---
+
+    /**
+     * Axis labels, legends and boxes of a drawing come out of an extractor as a run of short, unpunctuated lines scattered over
+     * the page. Six or more in a row, with at least three different left edges, are not text to read.
+     */
+    private fun dropFigureText(lines: List<Ln>) {
+        dropOverlapping(lines)
+        var start = 0
+        while (start < lines.size) {
+            var end = start
+            while (end < lines.size && isFigureFragment(lines[end])) end++
+            if (end - start >= 6) {
+                val edges = HashSet<Int>()
+                for (k in start until end) edges.add((lines[k].x / 6f).toInt())
+                if (edges.size >= 3) for (k in start until end) lines[k].dropped = true
+            }
+            start = if (end == start) start + 1 else end
+        }
+    }
+
+    /** A short line printed over a longer one (a rotated axis label, a stamp): it is not part of the text that is under it. */
+    private fun dropOverlapping(lines: List<Ln>) {
+        for (i in lines.indices) {
+            val l = lines[i]
+            if (l.isTable || l.dropped || l.words > 3 || l.w <= 0f) continue
+            for (j in maxOf(0, i - 4)..minOf(lines.size - 1, i + 4)) {
+                if (j == i) continue
+                val o = lines[j]
+                if (o.isTable || o.w < 2f * l.w || abs(o.y - l.y) > 0.6f * maxOf(o.h, l.h)) continue
+                val overlap = minOf(l.right, o.right) - maxOf(l.x, o.x)
+                if (overlap >= 0.5f * l.w) {
+                    l.dropped = true
+                    break
+                }
+            }
+        }
+    }
+
+    private fun isFigureFragment(l: Ln): Boolean =
+        !l.isTable && l.words <= 3 && l.text.length <= 24 && !l.bold && !TextUtil.endsWithTerminal(l.text) && !PdfRules.bulletStart(l.text) &&
+            !PdfRules.enumeratorStart(l.text) && PdfRules.captionStart(l.text) == null
+
+    // --- tables ---
+
+    private class Row(val cells: MutableList<Ln>)
+
+    private fun detectTables(lines: List<Ln>, stats: PdfStats, pg: Pg): List<Ln> {
+        if (lines.size < 3) return lines
+        val rows = ArrayList<Row>()
+        var anchorY = 0f
+        var current: Row? = null
+        for (l in lines) {
+            val tolerance = max(2f, 0.4f * min(l.h, l.size * 1.3f))
+            val row = current
+            if (row != null && abs(l.y - anchorY) <= tolerance) {
+                row.cells.add(l)
+            } else {
+                val fresh = Row(arrayListOf(l))
+                rows.add(fresh)
+                current = fresh
+                anchorY = l.y
+            }
+        }
+        val out = ArrayList<Ln>(lines.size)
+        var i = 0
+        while (i < rows.size) {
+            var j = i
+            var multi = 0
+            while (j < rows.size && qualifies(rows[j]) && (j == i || rows[j].cells[0].y - rows[j - 1].cells[0].y <= 2.8f * stats.pitchFor(rows[j].cells[0].size))) {
+                if (rows[j].cells.size >= 3) multi++
+                j++
+            }
+            val count = j - i
+            if (count >= 3 && (multi >= 1 || count >= 5) && aligned(rows, i, j) && looksTabular(rows, i, j)) {
+                out.add(tableLine(rows, i, j))
+                pg.complex = true
+                i = j
+            } else {
+                out.addAll(mergeRow(rows[i]))
+                i++
+            }
+        }
+        return out
+    }
+
+    /** Short runs of rows are a table when numbers fill it; names and e-mail addresses in columns are an author block, not a table. */
+    private fun looksTabular(rows: List<Row>, from: Int, to: Int): Boolean {
+        var cells = 0
+        var digitCells = 0
+        for (k in from until to) for (c in rows[k].cells) {
+            // Dot leaders mean a table of contents or an index, which has its own treatment.
+            if (c.text.contains('@') || c.text.contains(". .") || c.text.contains("..") || c.text.contains('…')) return false
+            cells++
+            if (c.text.any { it.isDigit() }) digitCells++
+        }
+        return to - from >= 5 || digitCells * 100 >= cells * 30
+    }
+
+    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 }
+
+    private fun aligned(rows: List<Row>, from: Int, to: Int): Boolean {
+        val first = ArrayList<Float>()
+        for (k in from until to) first.add(rows[k].cells.minOf { it.x })
+        first.sort()
+        val median = first[first.size / 2]
+        val close = first.count { abs(it - median) <= 6f }
+        if (close * 100 < first.size * 70) return false
+        if (rows.subList(from, to).all { it.cells.size == 2 }) {
+            val second = rows.subList(from, to).map { r -> r.cells.sortedBy { it.x }[1].x }.sorted()
+            val m2 = second[second.size / 2]
+            return second.count { abs(it - m2) <= 8f } * 100 >= second.size * 70
+        }
+        return true
+    }
+
+    private fun tableLine(rows: List<Row>, from: Int, to: Int): Ln {
+        val text = StringBuilder()
+        var minX = Float.MAX_VALUE
+        var maxRight = 0f
+        for (k in from until to) {
+            val cells = rows[k].cells.sortedBy { it.x }
+            if (k > from) text.append('\n')
+            text.append(cells.joinToString("\t") { it.text })
+            for (c in cells) {
+                minX = min(minX, c.x)
+                maxRight = max(maxRight, c.right)
+            }
+        }
+        val first = rows[from].cells[0]
+        val last = rows[to - 1].cells[0]
+        val ln = Ln(first.pageIdx, first.pageNo, text.toString().replace('\n', ' ').take(60), minX, first.y, maxRight - minX, (last.bottom - first.y).coerceAtLeast(first.h), first.size, false, false)
+        ln.tableText = text.toString()
+        return ln
+    }
+
+    /** Segments of one row become one line when they sit close together (a heading cut at a tab), or when the last is a page number. */
+    private fun mergeRow(row: Row): List<Ln> {
+        if (row.cells.size == 1) return row.cells
+        val cells = row.cells.sortedBy { it.x }
+        val out = ArrayList<Ln>(cells.size)
+        var current = cells[0]
+        for (k in 1 until cells.size) {
+            val next = cells[k]
+            val gap = next.x - current.right
+            val similar = abs(next.size - current.size) <= max(1f, 0.2f * current.size)
+            val pageRef = next.text.length <= 6 && next.text.all { it.isDigit() || it in "ivxlcIVXLC" } && current.text.any { it.isLetter() }
+            // Segments that overlap are not neighbours (a rotated label printed over a line): they are not joined.
+            if ((gap <= 2.2f * current.size || pageRef && gap > 0f) && gap >= -0.5f * current.size && similar) {
+                val joined = if (gap >= 0.2f * current.size) current.text + " " + next.text else current.text + next.text
+                val merged = Ln(current.pageIdx, current.pageNo, joined, current.x, min(current.y, next.y), next.right - current.x, max(current.bottom, next.bottom) - min(current.y, next.y), current.size, current.bold && next.bold, current.italic && next.italic)
+                current = merged
+            } else {
+                out.add(current)
+                current = next
+            }
+        }
+        out.add(current)
+        return out
+    }
+
+    // --- footnotes ---
+
+    private fun markFootnotes(lines: List<Ln>, pg: Pg, stats: PdfStats) {
+        val n = lines.size
+        if (n < 3) return
+        val body = stats.bodySize
+        var i = n
+        while (i > 0 && !lines[i - 1].isTable && isSmall(lines[i - 1], body) && lines[i - 1].y > pg.height * 0.4f) i--
+        if (i == n || i == 0) return
+        var start = -1
+        for (j in i until n) {
+            val text = lines[j].text
+            // The marker may stand alone, as a tiny superscript line of its own, ahead of the note.
+            val loneMarker = text.length <= 2 && text.all { it.isDigit() || it in "*∗†‡§¶" } && lines[j].size <= body - 2.5f && j + 1 < n
+            if ((loneMarker || PdfRules.footnoteMarkerStart(text)) && PdfRules.captionStart(text) == null) {
+                start = j
+                break
+            }
+        }
+        if (start < 0) return
+        for (j in start until n) {
+            val l = lines[j]
+            if (PdfRules.captionStart(l.text) != null) break
+            l.footnote = true
+            l.footnoteStart = PdfRules.footnoteMarkerStart(l.text) || (l.text.length <= 2 && l.size <= body - 2.5f)
+        }
+    }
+
+    private fun isSmall(l: Ln, body: Float): Boolean = l.size <= body - 1.2f && l.size <= body * 0.9f
+
+    // --- tables of contents and indexes ---
+
+    private fun listingOf(pg: Pg, previous: Listing): Listing {
+        var total = 0
+        var withRef = 0
+        var withIndex = 0
+        for (s in pg.streams) for (l in s.lines) {
+            if (l.isTable) return Listing.NONE
+            total++
+            if (PdfRules.endsWithPageReference(l.text)) {
+                withRef++
+                if (PdfRules.hasIndexEnding(l.text) && !PdfRules.hasLeaderEnding(l.text)) withIndex++
+            }
+        }
+        if (total < 8) return Listing.NONE
+        val ratio = withRef * 100 / total
+        val needed = if (previous != Listing.NONE) 40 else 58
+        if (ratio < needed) return Listing.NONE
+        if (previous == Listing.INDEX || withIndex * 100 >= withRef * 55) return Listing.INDEX
+        return Listing.TOC
+    }
+}

@@ -71,6 +71,17 @@ data class PdfTextLine(
 
 data class PdfPage(val number: Int, val width: Float, val height: Float, val lines: List<PdfTextLine>)
 
+/** One entry of a PDF's own table of contents (its bookmarks). Books and long reports usually have one. */
+data class PdfOutlineEntry(
+    val title: String,
+    /** Depth in the table of contents, 1 for the top level. */
+    val level: Int,
+    /** The page it points to, 1 based. */
+    val page: Int,
+    /** Distance from the top of that page in points, when the bookmark gives one. */
+    val top: Float? = null,
+)
+
 /**
  * The format readers, free of Android so that they run in plain JVM tests. Implemented in `:core:parsing`.
  * Every method throws [DocumentParseException] when the file cannot be read.
@@ -90,6 +101,13 @@ interface DocumentParsers {
 
     /** Turns the positioned lines of a PDF into headings, paragraphs and captions, dropping page numbers and running headers. */
     fun structurePdf(pages: List<PdfPage>, title: String?, author: String?): ParsedDocument
+
+    /**
+     * Like [structurePdf], with the PDF's own table of contents: when [outline] is not empty, its entries are the headings (title,
+     * level, page), far more reliable in a long book than guessing from font sizes. This default ignores the outline.
+     */
+    fun structurePdf(pages: List<PdfPage>, title: String?, author: String?, outline: List<PdfOutlineEntry>): ParsedDocument =
+        structurePdf(pages, title, author)
 }
 
 /** Works out the type and the figures of a document at import. Implemented in `:core:coach`. */

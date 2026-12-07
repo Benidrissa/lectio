@@ -1,0 +1,105 @@
+# Lectio
+
+**Comprendre et retenir plus en moins de temps, avec des méthodes de lecture appuyées par la recherche.**
+
+Lectio est une application Android de lecture. Elle ne promet pas de « lire 1 000 mots par minute » : elle propose trois
+techniques étudiées par la recherche — le **survol**, les **pré-questions** et le **rappel avec révisions espacées** — affiche
+pour chacune son **niveau de preuve** et ses limites, et laisse toujours le choix à la personne. Elle lit aussi les textes à
+voix haute, uniquement avec des **voix naturelles**, et fonctionne **hors ligne**.
+
+« Lectio » est un nom de travail provisoire. Application libre, sous licence GPL-3.0.
+
+## Installer
+
+Téléchargez l'APK depuis la page [Releases](../../releases) :
+
+- **`lectio-…-arm64-v8a.apk`** — pour presque tous les téléphones récents (c'est le bon choix si vous hésitez) ;
+- `lectio-…-universal.apk` — pour tous les téléphones, y compris anciens ; plus lourd.
+
+Android 8.0 ou plus récent. À la première installation, Android demande d'autoriser l'installation depuis votre navigateur ou
+votre gestionnaire de fichiers. Les versions suivantes se mettent à jour par-dessus la précédente : elles sont signées avec la
+même clé.
+
+## Ce que fait l'application
+
+**Ouvrir un document** — fichiers du téléphone ou de Google Drive (par le sélecteur du système, sans compte dans Lectio),
+« Ouvrir avec Lectio » depuis une autre application, lien vers un PDF, un EPUB ou un article web, ou DOI (recherche de la
+version en libre accès). Formats : EPUB 2 et 3, PDF texte, PDF scanné (reconnaissance de texte sur le téléphone), page web en
+mode lecture, texte et Markdown. Les livres protégés par DRM ne sont pas ouverts, et Lectio n'essaie pas de contourner la
+protection.
+
+**Recevoir une suggestion** — l'application reconnaît le type de document (article scientifique, manuel, rapport, essai, récit),
+sa longueur et sa structure. Vous indiquez votre objectif (*trier*, *comprendre*, *retenir*) et le temps disponible ; elle
+propose une méthode et explique pourquoi. Vous pouvez toujours la modifier. Pour un roman : aucune technique, car les études
+portent sur des textes informatifs.
+
+**Survol** *(preuve modérée, pour les idées principales)* — la première phrase de chaque paragraphe est mise en avant, le reste
+est atténué ; un toucher affiche un paragraphe en entier. Une barre montre les parties déjà parcourues, un minuteur répartit
+votre temps sur tout le document.
+
+**Pré-questions** *(preuve élevée, pour l'information visée)* — avant de lire, des questions vous sont **fournies** et vous
+essayez d'y répondre (au clavier, à la voix, ou dans votre tête). Chaque question est reliée au passage qui y répond ; une
+question dont le passage est introuvable est écartée. Pendant la lecture, le passage est discrètement signalé ; après, la bonne
+réponse s'affiche à côté de la vôtre.
+
+**Rappel et révisions espacées** *(preuve élevée)* — texte masqué, vous écrivez ou dictez ce que vous avez retenu ; les idées
+retrouvées apparaissent en vert, les idées oubliées en orange, avec un lien vers le passage. Des fiches de révision sont créées
+à partir des questions vérifiées et reviennent à J+1, J+7 et J+30, selon vos réussites.
+
+**Écouter** — uniquement avec des voix naturelles : une voix neuronale du téléphone si elle est assez bonne, sinon un modèle
+vocal téléchargé qui fonctionne hors ligne. Sans voix de qualité, l'audio reste désactivé : jamais de voix robotique. Phrase lue
+surlignée, vitesse de 0,8× à 2×, lecture en arrière-plan, minuterie de mise en veille, retour de 10 ou 30 secondes, dictionnaire
+de prononciation, survol audio.
+
+**Progrès** — résultats aux quiz, rappels, révisions, documents terminés, régularité. La vitesse en mots par minute n'est jamais
+affichée comme un score.
+
+## Vie privée
+
+Vos documents restent sur le téléphone. Pas de compte, pas de statistiques d'usage, pas de publicité. Le réseau ne sert que
+lorsque vous le demandez : importer un lien, télécharger une voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée
+vous-même (désactivée par défaut, avec votre propre clé).
+
+## Qui écrit les questions ?
+
+Trois possibilités, toujours indiquées à l'écran :
+
+1. **Règles automatiques, sans IA** — toujours disponibles, hors ligne : textes à compléter et questions construites à partir
+   des phrases du document.
+2. **IA sur le téléphone** — un modèle ouvert (Gemma) téléchargé une fois ; pour les téléphones récents.
+3. **IA cloud** — facultative, uniquement avec votre accord explicite.
+
+## Honnêteté scientifique
+
+Chaque technique porte un badge « niveau de preuve » qui ouvre ses sources. L'application dit aussi ce que les études ne
+montrent pas : le survol aide pour l'essentiel, pas pour les détails ; les pré-questions aident surtout à retenir ce sur quoi
+elles portent ; la combinaison des trois techniques n'a jamais été testée telle quelle ; les études portent surtout sur des
+étudiants et des textes courts, en anglais. Les durées et les intervalles affichés sont indicatifs.
+
+## Construire depuis les sources
+
+```bash
+./gradlew :app:assembleDebug        # APK de test dans app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest         # tests
+```
+
+Il faut le JDK 17 et le SDK Android (plateforme 37). Le projet est découpé en modules : `core/model` (modèle et contrats),
+`core/text`, `core/parsing` (EPUB, PDF, web), `core/coach` (suggestions, survol, preuves), `core/quiz` (questions, rappel),
+`core/data` (stockage), `core/importer`, `core/speech` (voix et lecteur audio), `core/ai`, `core/ui`, les écrans dans
+`feature/*`, et `app`. Voir [docs/decisions.md](docs/decisions.md) pour les choix de conception.
+
+L'intégration continue (GitHub Actions) lance les tests, construit l'APK et exécute l'application sur des émulateurs Android 8
+et Android 14.
+
+## Licence
+
+[GPL-3.0](LICENSE). Composants libres utilisés : sherpa-onnx et ONNX Runtime, espeak-ng, voix Piper et Kokoro (licences propres
+à chaque voix, affichées dans l'application), PdfBox-Android, Tesseract, LiteRT-LM, jsoup, OkHttp, Apache Commons Compress,
+AndroidX, Jetpack Compose, Media3, Kotlin.
+
+---
+
+*In English:* Lectio is an Android reading app (interface in French) built on evidence-based reading techniques — skimming,
+provided pre-questions, free recall and spaced reviews — each shown with its level of evidence and its limits. It reads EPUB,
+PDF (with on-device OCR), web articles and text, speaks with natural voices only (system neural voices or offline models via
+sherpa-onnx), works offline, and keeps documents on the phone. Free software under GPL-3.0.

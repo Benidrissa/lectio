@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="data_untitled_document">Document sans titre</string>
+
+    <string name="data_backup_empty_password">Choisissez un mot de passe pour protéger la sauvegarde.</string>
+    <string name="data_backup_empty_password_import">Saisissez le mot de passe de cette sauvegarde.</string>
+    <string name="data_backup_wrong_password">Mot de passe incorrect&#160;: cette sauvegarde ne s\'ouvre pas avec ce mot de passe.</string>
+    <string name="data_backup_truncated">Le fichier de sauvegarde est incomplet&#160;: la copie a peut-être été interrompue.</string>
+    <string name="data_backup_corrupted">Le fichier de sauvegarde est endommagé et ne peut pas être lu.</string>
+    <string name="data_backup_not_a_backup">Ce fichier n\'est pas une sauvegarde Lectio.</string>
+    <string name="data_backup_too_new">Cette sauvegarde a été créée par une version plus récente de Lectio. Mettez l\'application à jour pour la lire.</string>
+    <string name="data_backup_cannot_read">Le fichier de sauvegarde n\'a pas pu être ouvert.</string>
+    <string name="data_backup_cannot_write">La sauvegarde n\'a pas pu être écrite à l\'emplacement choisi.</string>
+    <string name="data_backup_storage_full">Il n\'y a plus assez de place sur le téléphone pour terminer l\'opération.</string>
+    <string name="data_backup_failed">L\'opération a échoué. Votre bibliothèque n\'a pas été modifiée.</string>
+</resources>

@@ -44,10 +44,15 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Shrinking is off for now: a shrunk build cannot be tried on a device from this machine, and an app that crashes at start
+            // because R8 removed something that a native library looks up by name would be worse than a bigger download. It comes back
+            // once a release build has been exercised on a device in CI.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
+            // Without the owner's key (a build on another machine), the checked-in debug key signs the release too, so that anyone can
+            // install it. The real key only exists on the owner's machine and in CI secrets.
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
@@ -78,6 +83,9 @@ android {
     }
 
     packaging {
+        // libsherpa-onnx-jni.so needs only libonnxruntime.so (checked with readelf on the 1.13.8 AAR, every ABI): the C and C++ API
+        // wrappers beside it are never loaded by the Kotlin classes, and weigh about 5 MB for each ABI.
+        jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         resources.excludes +=
             setOf(
                 "DebugProbesKt.bin",
@@ -94,6 +102,8 @@ android {
     lint {
         checkDependencies = true
         abortOnError = false
+        // Lint runs on its own (`:app:lintDebug`, also in CI); repeating it inside every release build costs many minutes.
+        checkReleaseBuilds = false
     }
 
     testOptions {
@@ -144,8 +154,12 @@ dependencies {
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
+    androidTestImplementation(libs.kotlinx.coroutines.android)
+    androidTestImplementation(project(":core:model"))
+    androidTestImplementation(project(":core:ui"))
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
 }

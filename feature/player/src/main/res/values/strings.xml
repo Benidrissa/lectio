@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mini bar -->
+    <string name="player_minibar_description">Lecteur audio</string>
+    <string name="player_play">Reprendre la lecture</string>
+    <string name="player_pause">Mettre en pause</string>
+    <string name="player_retry">Relancer la lecture</string>
+    <string name="player_back10_label">&#8722;10&#160;s</string>
+    <string name="player_back30_label">&#8722;30&#160;s</string>
+    <string name="player_forward10_label">+10&#160;s</string>
+    <string name="player_forward30_label">+30&#160;s</string>
+    <string name="player_back10">Reculer de 10 secondes</string>
+    <string name="player_back30">Reculer de 30 secondes</string>
+    <string name="player_forward10">Avancer de 10 secondes</string>
+    <string name="player_forward30">Avancer de 30 secondes</string>
+    <string name="player_repeat">Répéter la phrase</string>
+    <string name="player_stop">Arrêter</string>
+    <string name="player_stop_description">Arrêter la lecture</string>
+    <string name="player_open">Ouvrir le lecteur audio</string>
+    <string name="player_speed_button">Vitesse %1$s. Ouvrir le lecteur audio</string>
+    <string name="player_progress_state">Passage %1$s sur %2$s</string>
+
+    <!-- Status and errors -->
+    <string name="player_status_preparing">Préparation de la voix…</string>
+    <string name="player_status_buffering">La voix prépare la suite…</string>
+    <string name="player_error_no_voice">Aucune voix naturelle n\'est prête.</string>
+    <string name="player_error_voice_failed">La voix n\'a pas pu être générée.</string>
+    <string name="player_error_storage_full">Il n\'y a plus assez de place sur le téléphone pour préparer la suite.</string>
+    <string name="player_error_other">La lecture à voix haute s\'est interrompue.</string>
+
+    <!-- Sheet: header and sentence -->
+    <string name="player_sheet_title">Lecteur audio</string>
+    <string name="player_idle">Aucune lecture en cours.</string>
+    <string name="player_close">Fermer</string>
+    <string name="player_sentence_hint">La phrase lue s\'affichera ici.</string>
+    <string name="player_sentence_ended">La lecture est terminée. Le bouton de lecture la reprend depuis le début.</string>
+    <string name="player_position_label">Position dans le document</string>
+    <string name="player_skim_note">Survol audio&#160;: seuls les titres, les premières phrases et la conclusion sont lus, avec un signal entre les parties.</string>
+
+    <!-- Sheet: speed -->
+    <string name="player_section_speed">Vitesse</string>
+    <string name="player_speed_slider">Vitesse de lecture</string>
+    <string name="player_speed_spoken">%1$s fois la vitesse normale</string>
+    <string name="player_speed_reminder">Au-delà de 1,5×, la compréhension baisse&#160;: c\'est le même compromis que pour la lecture rapide.</string>
+
+    <!-- Sheet: sleep timer -->
+    <string name="player_section_sleep">Minuterie de mise en veille</string>
+    <string name="player_sleep_off">Désactivée</string>
+    <string name="player_sleep_off_description">La lecture continue jusqu\'à la fin du document.</string>
+    <string name="player_sleep_5">5 minutes</string>
+    <string name="player_sleep_5_description">Pour une courte écoute.</string>
+    <string name="player_sleep_15">15 minutes</string>
+    <string name="player_sleep_15_description">Pour un trajet court.</string>
+    <string name="player_sleep_30">30 minutes</string>
+    <string name="player_sleep_30_description">Pour s\'endormir en écoutant.</string>
+    <string name="player_sleep_60">60 minutes</string>
+    <string name="player_sleep_60_description">Pour une longue écoute.</string>
+    <string name="player_sleep_left">La lecture s\'arrêtera dans %1$s.</string>
+    <string name="player_sleep_left_soon">La lecture s\'arrêtera dans moins d\'une minute.</string>
+    <string name="player_sleep_cancel">Annuler la minuterie</string>
+
+    <!-- Sheet: voice -->
+    <string name="player_section_voice">Voix</string>
+    <string name="player_engine_system">Voix du téléphone</string>
+    <string name="player_engine_embedded">Modèle sur le téléphone</string>
+    <string name="player_ai_voice">Cette voix est générée par une IA.</string>
+    <string name="player_voice_change">Changer de voix</string>
+    <string name="player_voice_choose">Choisir une voix</string>
+    <string name="player_voice_none">Aucune voix n\'est choisie pour l\'instant.</string>
+
+    <!-- Sheet: prepare everything -->
+    <string name="player_section_prepare">Préparer tout l\'audio</string>
+    <string name="player_prepare_why">Utile sur un téléphone lent, ou pour écouter sans interruption&#160;: les phrases sont générées à l\'avance et gardées en mémoire.</string>
+    <string name="player_prepare_suggest">Sur ce téléphone, cette voix est générée plus lentement qu\'elle ne se prononce&#160;: préparer l\'audio à l\'avance évite les coupures.</string>
+    <string name="player_prepare_button">Préparer tout l\'audio</string>
+    <string name="player_prepare_running">Préparation en cours…</string>
+    <string name="player_prepare_progress">Préparé à l\'avance&#160;: %1$s sur %2$s</string>
+    <string name="player_prepare_done">Tout l\'audio est prêt.</string>
+
+    <!-- Sheet: evidence -->
+    <string name="player_section_evidence">Lire ou écouter&#160;?</string>
+    <string name="player_sources">Voir les sources</string>
+</resources>

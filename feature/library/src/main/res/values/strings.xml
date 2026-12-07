@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">Bibliothèque</string>
+    <plurals name="library_documents_count">
+        <item quantity="one">%1$d document</item>
+        <item quantity="other">%1$d documents</item>
+    </plurals>
+    <string name="library_documents_none">Aucun document</string>
+
+    <!-- Import button and welcome -->
+    <string name="library_import">Importer</string>
+    <string name="library_empty_title">Bienvenue dans Lectio</string>
+    <string name="library_empty_body">Lectio vous aide à comprendre et à retenir plus en moins de temps, avec des méthodes appuyées par la recherche.</string>
+    <string name="library_empty_honest">Aucune promesse de lecture ultra-rapide : les études ne la soutiennent pas. Lectio vous suggère une méthode, vous explique pourquoi, et vous gardez toujours le choix.</string>
+    <string name="library_empty_privacy">Vos documents restent sur votre téléphone.</string>
+    <string name="library_empty_hint">Touchez « Importer » pour ajouter un EPUB, un PDF, une page web ou un texte.</string>
+
+    <!-- Search and filters -->
+    <string name="library_search_label">Rechercher par titre</string>
+    <string name="library_search_clear">Effacer la recherche</string>
+    <string name="library_filters">Filtres</string>
+    <string name="library_filters_count">Filtres (%1$d)</string>
+    <string name="library_filters_show">Afficher les filtres</string>
+    <string name="library_filters_hide">Masquer les filtres</string>
+    <string name="library_filters_summary">Filtre actif : %1$s</string>
+    <string name="library_filter_type">Type de document</string>
+    <string name="library_filter_source">Source</string>
+    <string name="library_filter_all">Tous</string>
+    <string name="library_filter_all_types">Tous les types de document</string>
+    <string name="library_filter_all_sources">Toutes les sources</string>
+    <string name="library_filter_clear">Effacer les filtres</string>
+    <string name="library_no_match_title">Aucun document ne correspond</string>
+    <string name="library_no_match_body">Essayez une autre recherche ou d\'autres filtres.</string>
+
+    <!-- A document in the list -->
+    <string name="library_row_meta">%1$s · environ %2$s</string>
+    <string name="library_row_finished">Terminé</string>
+    <string name="library_row_not_started">Pas encore commencé</string>
+    <string name="library_row_progress">%1$d %%</string>
+    <string name="library_row_open">Ouvrir la fiche</string>
+    <string name="library_row_actions">Afficher les actions du document</string>
+    <string name="library_row_menu">Actions pour « %1$s »</string>
+    <string name="library_action_rename">Renommer</string>
+    <string name="library_action_mark_finished">Marquer comme terminé</string>
+    <string name="library_action_mark_unfinished">Marquer comme non terminé</string>
+    <string name="library_action_delete">Supprimer</string>
+    <string name="library_cancel">Annuler</string>
+    <string name="library_rename_title">Renommer le document</string>
+    <string name="library_rename_label">Titre</string>
+    <string name="library_rename_confirm">Renommer</string>
+    <string name="library_delete_title">Supprimer ce document ?</string>
+    <string name="library_delete_body">« %1$s » sera supprimé de ce téléphone, avec ses questions, ses cartes de révision et son audio. Cette action est définitive.</string>
+    <string name="library_delete_confirm">Supprimer</string>
+    <string name="library_deleted">Document supprimé.</string>
+    <string name="library_action_failed">L\'opération n\'a pas pu être effectuée.</string>
+
+    <!-- Import sheet -->
+    <string name="library_sheet_title">Importer un document</string>
+    <string name="library_sheet_back">Retour aux choix d\'import</string>
+    <string name="library_import_file_title">Fichier du téléphone ou Google Drive</string>
+    <string name="library_import_file_description">EPUB, PDF, page web ou texte. Google Drive apparaît dans le sélecteur s\'il est installé : Lectio n\'a besoin d\'aucun compte.</string>
+    <string name="library_import_link_title">Lien ou DOI</string>
+    <string name="library_import_link_description">L\'adresse d\'un PDF, d\'un EPUB ou d\'un article en ligne, ou un DOI.</string>
+    <string name="library_import_text_title">Coller du texte</string>
+    <string name="library_import_text_description">Un texte copié depuis une autre application.</string>
+    <string name="library_link_title">Importer depuis un lien</string>
+    <string name="library_link_label">Lien ou DOI</string>
+    <string name="library_link_placeholder">https://… ou 10.1000/xyz123</string>
+    <string name="library_link_paste">Coller</string>
+    <string name="library_link_invalid">Saisissez l\'adresse d\'une page ou d\'un fichier, ou un DOI (par exemple 10.1000/xyz123).</string>
+    <string name="library_link_note">Le document est téléchargé directement sur votre téléphone, sans passer par un serveur de Lectio.</string>
+    <string name="library_link_submit">Importer</string>
+    <string name="library_text_title">Importer un texte</string>
+    <string name="library_text_title_label">Titre (facultatif)</string>
+    <string name="library_text_label">Texte à importer</string>
+    <string name="library_text_submit">Importer</string>
+
+    <!-- Import in progress and failure -->
+    <string name="library_import_progress_title">Import en cours</string>
+    <string name="library_import_progress_percent">%1$d %%</string>
+    <string name="library_stage_downloading">Téléchargement…</string>
+    <string name="library_stage_reading">Lecture du fichier…</string>
+    <string name="library_stage_extracting">Extraction du texte…</string>
+    <string name="library_stage_ocr">Reconnaissance du texte (OCR)…</string>
+    <string name="library_stage_analyzing">Analyse…</string>
+    <string name="library_stage_saving">Enregistrement…</string>
+    <string name="library_import_cancel">Annuler</string>
+    <string name="library_import_failed_title">L\'import n\'a pas abouti</string>
+    <string name="library_import_detail">Détail : %1$s</string>
+    <string name="library_import_retry">Réessayer</string>
+    <string name="library_import_dismiss">Fermer</string>
+    <string name="library_import_busy">Un import est déjà en cours. Attendez qu\'il se termine ou annulez-le.</string>
+</resources>

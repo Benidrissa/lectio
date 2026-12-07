@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification and lock screen of the audio player. The notification names only the document (its title). -->
+    <string name="speech_notification_channel">Lecture audio</string>
+    <string name="speech_action_back_10">Reculer de 10&#160;secondes</string>
+    <string name="speech_action_forward_30">Avancer de 30&#160;secondes</string>
+
+    <!-- Names of the voices of the phone. %1$s is the language, %2$s the detail (gender and number). -->
+    <string name="speech_system_voice_google">Voix Google — %1$s (%2$s)</string>
+    <string name="speech_system_voice_samsung">Voix Samsung — %1$s (%2$s)</string>
+    <string name="speech_system_voice_other">%1$s — %2$s (%3$s)</string>
+    <string name="speech_system_voice_female">féminine %1$d</string>
+    <string name="speech_system_voice_male">masculine %1$d</string>
+    <string name="speech_system_voice_plain">voix %1$d</string>
+
+    <!-- What to know before choosing a voice of the phone. -->
+    <string name="speech_note_system_recommended">Voix neuronale du téléphone, reconnue d\'après des listes publiées. Écoutez un extrait avant de l\'adopter.</string>
+    <string name="speech_note_system_declared">Qualité annoncée par le moteur vocal du téléphone, une indication peu fiable&#160;: écoutez un extrait avant de l\'adopter.</string>
+    <string name="speech_note_system_not_installed">Voix à installer&#160;: ses données ne sont pas encore sur le téléphone.</string>
+
+    <!-- Voices that are downloaded and run on the phone. -->
+    <string name="speech_voice_kokoro_fr_siwis">Siwis — Kokoro (français, féminine)</string>
+    <string name="speech_voice_kokoro_en_heart">Heart — Kokoro (anglais américain, féminine)</string>
+    <string name="speech_voice_kokoro_en_bella">Bella — Kokoro (anglais américain, féminine)</string>
+    <string name="speech_voice_kokoro_en_michael">Michael — Kokoro (anglais américain, masculine)</string>
+    <string name="speech_voice_kokoro_en_emma">Emma — Kokoro (anglais britannique, féminine)</string>
+    <string name="speech_voice_kokoro_en_george">George — Kokoro (anglais britannique, masculine)</string>
+    <string name="speech_voice_piper_fr_siwis">Siwis — Piper (français, féminine)</string>
+    <string name="speech_voice_piper_fr_jessica">Jessica — Piper (français, féminine)</string>
+    <string name="speech_voice_piper_fr_pierre">Pierre — Piper (français, masculine)</string>
+    <string name="speech_voice_piper_fr_tom">Tom — Piper (français, masculine)</string>
+    <string name="speech_voice_piper_en_ljspeech">LJ Speech — Piper (anglais américain, féminine)</string>
+    <string name="speech_voice_piper_en_john">John — Piper (anglais américain, masculine)</string>
+
+    <string name="speech_note_kokoro_fr_siwis">Voix candidate&#160;: test d\'écoute à l\'aveugle non encore réalisé. Notée B- par l\'auteur du modèle (moins de 11&#160;heures d\'enregistrements). Plus lourde que Piper.</string>
+    <string name="speech_note_kokoro_en_heart">Meilleure note des voix Kokoro (A selon l\'auteur du modèle). Pas encore évaluée par un test d\'écoute de Lectio.</string>
+    <string name="speech_note_kokoro_en_bella">Notée A- par l\'auteur du modèle. Pas encore évaluée par un test d\'écoute de Lectio.</string>
+    <string name="speech_note_kokoro_en_michael">Notée C+ par l\'auteur du modèle. Pas encore évaluée par un test d\'écoute de Lectio.</string>
+    <string name="speech_note_kokoro_en_emma">Notée B- par l\'auteur du modèle. Pas encore évaluée par un test d\'écoute de Lectio.</string>
+    <string name="speech_note_kokoro_en_george">Notée C par l\'auteur du modèle. Pas encore évaluée par un test d\'écoute de Lectio.</string>
+    <string name="speech_note_piper_fr_siwis">Rapide mais moins naturel&#160;: à réserver aux appareils anciens après un test d\'écoute.</string>
+    <string name="speech_note_piper_fr_jessica">Rapide mais moins naturel&#160;: à réserver aux appareils anciens après un test d\'écoute. Licence CC BY-SA&#160;: attribution exigée.</string>
+    <string name="speech_note_piper_fr_pierre">Voix candidate&#160;: test d\'écoute à l\'aveugle non encore réalisé. Rapide, mais moins naturelle que Kokoro. Licence CC BY-SA&#160;: attribution exigée.</string>
+    <string name="speech_note_piper_fr_tom">Rapide mais moins naturel&#160;: à réserver aux appareils anciens après un test d\'écoute. Licence AGPL v3 (copyleft fort)&#160;: à vérifier avant toute redistribution.</string>
+    <string name="speech_note_piper_en_ljspeech">Rapide mais moins naturel&#160;: à réserver aux appareils anciens après un test d\'écoute. Enregistrements du domaine public.</string>
+    <string name="speech_note_piper_en_john">Rapide mais moins naturel&#160;: à réserver aux appareils anciens après un test d\'écoute. Enregistrements LibriVox du domaine public.</string>
+
+    <!-- Credits, shown in the application ("Afficher les crédits"). -->
+    <string name="speech_credits_kokoro_fr">Kokoro-82M (hexgrad), licence Apache 2.0. Voix française entraînée avec la base SIWIS de l\'Université d\'Édimbourg (CC BY 4.0). Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+    <string name="speech_credits_kokoro_en">Kokoro-82M (hexgrad), licence Apache 2.0. Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+    <string name="speech_credits_piper_siwis">Voix entraînée pour Piper (projet Rhasspy) avec la base SIWIS de l\'Université d\'Édimbourg (CC BY 4.0). Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+    <string name="speech_credits_piper_upmc">Voix entraînée pour Piper (projet Rhasspy) avec la base UPMC (marytts/upmc-pierre-data, CC BY-SA 4.0). Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+    <string name="speech_credits_piper_tom">Voix Tom du projet French-tts-model-piper de Tjiho (licence AGPL v3), entraînée pour Piper. Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+    <string name="speech_credits_piper_ljspeech">Voix entraînée pour Piper par Bryce Beattie avec LJ Speech (domaine public). Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+    <string name="speech_credits_piper_john">Voix entraînée pour Piper par Bryce Beattie avec des enregistrements LibriVox (domaine public). Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+
+    <!-- Why a download did not happen. They are added in front of the note of the voice. -->
+    <string name="speech_size_mb">%1$d&#160;Mo</string>
+    <string name="speech_failure_metered">Téléchargement refusé&#160;: la connexion est facturée à l\'usage. Connectez-vous au Wi-Fi ou autorisez les données mobiles.</string>
+    <string name="speech_failure_no_space">Espace insuffisant&#160;: libérez environ %1$s pour télécharger cette voix.</string>
+    <string name="speech_failure_network">Téléchargement interrompu. Il reprendra là où il s\'est arrêté.</string>
+    <string name="speech_failure_corrupt">Le fichier téléchargé est incomplet ou abîmé. Réessayez.</string>
+    <string name="speech_failure_other">La voix n\'a pas pu être installée. Réessayez.</string>
+</resources>

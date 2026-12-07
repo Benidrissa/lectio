@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared by the three screens -->
+    <string name="practice_loading">Préparation en cours…</string>
+    <string name="practice_part_line">Partie travaillée&#160;: %1$s</string>
+    <string name="practice_part_untitled">Cette session porte sur une partie du document.</string>
+    <string name="practice_kind_conceptual">Concept</string>
+    <string name="practice_kind_factual">Fait</string>
+    <string name="practice_kind_comparison">Comparaison</string>
+    <string name="practice_kind_cloze">Texte à compléter</string>
+    <string name="practice_kind_description">Type de question&#160;: %1$s</string>
+    <string name="practice_flag">Question incorrecte</string>
+    <string name="practice_flag_done">Question signalée comme incorrecte. Elle ne sera plus proposée.</string>
+    <string name="practice_save_failed">La réponse n\'a pas pu être enregistrée. Réessayez.</string>
+    <string name="practice_show_passage">Voir le passage</string>
+    <string name="practice_show_passage_of">Voir le passage&#160;: %1$s</string>
+    <string name="practice_sources_open">Voir les sources</string>
+    <string name="practice_progress">Progression</string>
+
+    <!-- Writing the answer: typing, dictating -->
+    <string name="practice_answer_label">Votre réponse</string>
+    <string name="practice_dictate">Dicter</string>
+    <string name="practice_dictate_description">Dicter ma réponse au micro</string>
+    <string name="practice_dictate_stop">Arrêter</string>
+    <string name="practice_dictate_stop_description">Arrêter la dictée</string>
+    <string name="practice_listening">J\'écoute…</string>
+    <string name="practice_listening_wait">Parlez maintenant.</string>
+    <string name="practice_dictation_offline">La reconnaissance vocale hors connexion n\'est pas installée pour cette langue. Écrivez votre réponse, ou installez le paquet de langue dans les réglages du téléphone.</string>
+    <string name="practice_dictation_failed">La dictée n\'a pas fonctionné. Vous pouvez écrire votre réponse.</string>
+    <string name="practice_dictation_silent">Rien n\'a été entendu. Réessayez, ou écrivez votre réponse.</string>
+    <string name="practice_dictation_denied">Le micro n\'est pas autorisé. Vous pouvez écrire votre réponse, ou autoriser le micro dans les réglages du téléphone.</string>
+    <string name="practice_dictation_unavailable">La dictée n\'est pas disponible sur ce téléphone. Écrivez votre réponse.</string>
+
+    <!-- Who writes the questions -->
+    <string name="practice_engine_by">Qui les écrit&#160;: %1$s</string>
+    <string name="practice_engine_rules_note">Des règles automatiques tirent les questions du texte&#160;: elles sont plus simples, mais restent liées à un passage.</string>
+    <string name="practice_engine_local_note">Une IA installée sur ce téléphone écrit les questions. Le document ne quitte pas le téléphone.</string>
+    <string name="practice_engine_cloud_note">Une IA cloud écrit les questions&#160;: le texte est envoyé au service.</string>
+
+    <!-- Pre-questions (module B) -->
+    <string name="practice_pre_title">Pré-questions</string>
+    <string name="practice_pre_why">Essayer de répondre avant de lire aide à retenir, même quand on se trompe.</string>
+    <string name="practice_pre_warning">Les pré-questions aident surtout à retenir ce sur quoi elles portent.</string>
+    <string name="practice_pre_start">Commencer la lecture</string>
+    <string name="practice_pre_read_without">Lire sans questions</string>
+    <string name="practice_pre_progress">Question %1$d sur %2$d</string>
+    <string name="practice_pre_answer_later">La bonne réponse viendra après la lecture, à côté de la vôtre.</string>
+    <string name="practice_pre_save">Valider ma réponse</string>
+    <string name="practice_pre_think">Je réfléchis dans ma tête</string>
+    <string name="practice_pre_think_note">Variante dont l\'effet est encore à l\'étude. Cherchez vraiment la réponse, sans l\'écrire.</string>
+    <string name="practice_pre_skip">Passer</string>
+
+    <string name="practice_pre_generating_title">Écriture des questions</string>
+    <string name="practice_pre_generating_sections">Parties du texte traitées&#160;: %1$d sur %2$d</string>
+    <string name="practice_pre_generating_local">Cela peut prendre quelques minutes avec une IA sur le téléphone.</string>
+    <string name="practice_pre_generating_leave">Vous pouvez revenir en arrière, ou lire sans attendre.</string>
+
+    <string name="practice_pre_cloud_title">Écriture par une IA cloud</string>
+    <string name="practice_pre_cloud_document">Pour écrire les questions, le texte de ce document sera envoyé au service cloud, comme vous l\'avez accepté dans les réglages.</string>
+    <string name="practice_pre_cloud_part">Pour écrire les questions, le texte de cette partie du document sera envoyé au service cloud, comme vous l\'avez accepté dans les réglages.</string>
+    <string name="practice_pre_cloud_go">Écrire les questions</string>
+
+    <string name="practice_pre_failed_title">Les questions n\'ont pas pu être écrites.</string>
+    <string name="practice_pre_failed_hint">Vous pouvez réessayer, ou lire sans questions.</string>
+    <string name="practice_pre_retry">Réessayer</string>
+    <string name="practice_pre_empty">Aucune question n\'est disponible pour cette lecture. Vous pouvez lire sans questions.</string>
+
+    <plurals name="practice_pre_kept">
+        <item quantity="one">%1$d question gardée</item>
+        <item quantity="other">%1$d questions gardées</item>
+    </plurals>
+    <plurals name="practice_pre_rejected">
+        <item quantity="one">%1$d question a été écartée car son passage source était introuvable. L\'application vérifie les sources.</item>
+        <item quantity="other">%1$d questions ont été écartées car leur passage source était introuvable. L\'application vérifie les sources.</item>
+    </plurals>
+
+    <string name="practice_pre_overview_title">Vos questions</string>
+    <plurals name="practice_pre_overview_summary">
+        <item quantity="one">%1$d réponse sur %2$d</item>
+        <item quantity="other">%1$d réponses sur %2$d</item>
+    </plurals>
+    <string name="practice_pre_overview_hint">Vous pouvez commencer la lecture dès maintenant&#160;: vos réponses seront comparées aux bonnes réponses à la fin de la session.</string>
+    <string name="practice_pre_status_answered">Répondu</string>
+    <string name="practice_pre_status_thought">Réfléchi dans ma tête</string>
+    <string name="practice_pre_status_todo">À répondre</string>
+    <string name="practice_pre_row_number">Question %1$d</string>
+    <string name="practice_pre_row_answer">Répondre</string>
+    <string name="practice_pre_row_edit">Modifier</string>
+
+    <!-- Recall (module C) -->
+    <string name="practice_recall_title">Rappel</string>
+    <string name="practice_recall_question">Qu\'avez-vous retenu&#160;?</string>
+    <string name="practice_recall_question_part">Qu\'avez-vous retenu de cette partie&#160;?</string>
+    <string name="practice_recall_instruction">Écrivez ou dictez les idées principales, de mémoire.</string>
+    <string name="practice_recall_hidden">Le texte est masqué&#160;: répondez de mémoire.</string>
+    <string name="practice_recall_why">Se rappeler de mémoire est l\'une des techniques les plus efficaces&#160;; relire l\'est beaucoup moins.</string>
+    <string name="practice_recall_field">Ce dont je me souviens</string>
+    <string name="practice_recall_compare">Comparer</string>
+    <string name="practice_recall_skip">Passer le rappel</string>
+    <string name="practice_recall_comparing">Comparaison en cours…</string>
+    <string name="practice_recall_comparing_hint">Avec une IA sur le téléphone, cela peut prendre un moment.</string>
+    <string name="practice_recall_cloud">Votre rappel et le texte du document seront envoyés au service cloud, comme vous l\'avez accepté dans les réglages.</string>
+    <string name="practice_recall_failed">La comparaison n\'a pas pu être faite. Votre texte est conservé&#160;: vous pouvez réessayer.</string>
+    <string name="practice_recall_retry">Réessayer</string>
+    <plurals name="practice_recall_summary">
+        <item quantity="one">%1$d idée sur %2$d retrouvée</item>
+        <item quantity="other">%1$d idées sur %2$d retrouvées</item>
+    </plurals>
+    <string name="practice_recall_none">Aucune idée principale n\'a pu être repérée dans ce texte.</string>
+    <string name="practice_recall_ideas_title">Les idées principales du texte</string>
+    <string name="practice_recall_found">Retrouvée</string>
+    <string name="practice_recall_missed">Oubliée</string>
+    <string name="practice_recall_by">Comparaison faite par&#160;: %1$s</string>
+    <string name="practice_recall_approx">Comparaison par mots-clés&#160;: elle est approximative.</string>
+    <string name="practice_recall_continue">Continuer</string>
+
+    <!-- End of session -->
+    <string name="practice_wrap_title">Fin de session</string>
+    <string name="practice_wrap_done">Session terminée.</string>
+    <string name="practice_wrap_answers_title">Vos réponses et les bonnes réponses</string>
+    <string name="practice_wrap_your_answer">Votre réponse</string>
+    <string name="practice_wrap_right_answer">Bonne réponse</string>
+    <string name="practice_wrap_thought">Vous avez réfléchi dans votre tête, sans écrire.</string>
+    <string name="practice_wrap_unanswered">Vous n\'aviez pas répondu à cette question.</string>
+    <string name="practice_wrap_passage">Passage du texte</string>
+    <string name="practice_wrap_judge_prompt">Votre réponse était-elle juste&#160;?</string>
+    <string name="practice_wrap_judge_right">J\'avais bon</string>
+    <string name="practice_wrap_judge_wrong">Je m\'étais trompé</string>
+    <string name="practice_wrap_chosen">Choisi</string>
+    <plurals name="practice_wrap_tally">
+        <item quantity="one">%1$d réponse juste sur %2$d</item>
+        <item quantity="other">%1$d réponses justes sur %2$d</item>
+    </plurals>
+    <string name="practice_wrap_no_questions">Aucune question n\'a été posée pendant cette session.</string>
+
+    <string name="practice_wrap_mini_title">Vérifier ce que vous avez retenu</string>
+    <string name="practice_wrap_mini_button">Vérifier ce que j\'ai retenu (facultatif)</string>
+    <string name="practice_wrap_mini_description">Trois questions auxquelles vous répondez de mémoire, puis la correction.</string>
+    <string name="practice_wrap_mini_cloud">Pour écrire ces questions, le texte sera envoyé au service cloud, comme vous l\'avez accepté dans les réglages.</string>
+    <string name="practice_wrap_mini_generating">Écriture des questions…</string>
+    <string name="practice_wrap_mini_failed">Les questions n\'ont pas pu être écrites.</string>
+    <string name="practice_wrap_mini_none">Aucune question n\'a pu être écrite pour ce texte.</string>
+    <string name="practice_wrap_mini_retry">Réessayer</string>
+    <string name="practice_wrap_mini_why">Répondre de mémoire avant de voir la correction aide à retenir.</string>
+    <string name="practice_wrap_mini_later">La bonne réponse sera montrée après la dernière question.</string>
+    <string name="practice_wrap_mini_done">Vérification faite&#160;: les réponses sont affichées ci-dessous, à côté des vôtres.</string>
+
+    <string name="practice_wrap_reviews_title">Révisions espacées</string>
+    <plurals name="practice_wrap_cards_created">
+        <item quantity="one">%1$d fiche créée à partir des questions vérifiées.</item>
+        <item quantity="other">%1$d fiches créées à partir des questions vérifiées.</item>
+    </plurals>
+    <string name="practice_wrap_cards_none">Aucune fiche n\'a été créée pour le moment&#160;: les fiches viennent des questions vérifiées du document.</string>
+    <string name="practice_wrap_cards_schedule">Prochaine révision demain, puis dans 7 jours et dans 30 jours&#160;— des intervalles indicatifs, qui s\'ajustent selon vos réussites.</string>
+    <string name="practice_wrap_reviews_offer">Des fiches de révision peuvent être créées à partir des questions vérifiées de ce document. Elles ne viennent jamais de questions inventées.</string>
+    <string name="practice_wrap_reviews_enable">Programmer des révisions</string>
+
+    <string name="practice_wrap_rating_title">Cette session vous a-t-elle été utile&#160;?</string>
+    <string name="practice_wrap_useful">Utile</string>
+    <string name="practice_wrap_not_useful">Pas utile</string>
+    <string name="practice_wrap_rating_note">Vos réponses restent sur ce téléphone et servent à ajuster les suggestions.</string>
+    <string name="practice_wrap_routine_note">Cette combinaison de techniques n\'a pas été testée telle quelle par la recherche.</string>
+    <string name="practice_wrap_finish">Terminer</string>
+</resources>

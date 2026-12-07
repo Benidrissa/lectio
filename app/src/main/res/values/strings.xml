@@ -1,4 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lectio</string>
+    <!-- The name under the launcher icon. The debug build overrides it so that both can sit side by side. -->
+    <string name="app_launcher_label">Lectio</string>
+
+    <!-- Bottom navigation -->
+    <string name="app_nav_label">Navigation principale</string>
+    <string name="app_tab_library">Bibliothèque</string>
+    <string name="app_tab_reviews">Révisions</string>
+    <string name="app_tab_progress">Progrès</string>
+    <string name="app_tab_settings">Réglages</string>
+    <plurals name="app_tab_reviews_due">
+        <item quantity="one">%d fiche à revoir</item>
+        <item quantity="other">%d fiches à revoir</item>
+    </plurals>
+
+    <!-- Review reminder -->
+    <string name="app_reminder_channel_name">Révisions</string>
+    <string name="app_reminder_channel_description">Un rappel discret par jour au plus, seulement quand des fiches sont à revoir.</string>
+    <string name="app_reminder_title">Révisions du jour</string>
+    <plurals name="app_reminder_text">
+        <item quantity="one">%d fiche à revoir</item>
+        <item quantity="other">%d fiches à revoir</item>
+    </plurals>
+
+    <!-- Explanation shown before the system asks for the notification permission -->
+    <string name="app_permission_notifications_title">Autoriser les notifications ?</string>
+    <string name="app_permission_notifications_reviews">Lectio peut vous prévenir, une fois par jour au plus, quand des fiches sont à revoir. Rien ne quitte votre téléphone. Vous pouvez changer cela à tout moment dans les réglages.</string>
+    <string name="app_permission_notifications_voice">Pendant la lecture à voix haute, Android affiche une notification avec les commandes de lecture, y compris sur l\'écran verrouillé. La lecture fonctionne aussi sans elle.</string>
+    <string name="app_permission_notifications_allow">Autoriser</string>
+    <string name="app_permission_notifications_later">Pas maintenant</string>
 </resources>

@@ -59,7 +59,24 @@ data class ReadingPlan(
     /** Start with the voice rather than the eyes. */
     val listen: Boolean = false,
     val focus: PlanFocus = PlanFocus.WHOLE_DOCUMENT,
+    /**
+     * The part of the document this session works on (a chapter of a long book), as first and last block, both inclusive.
+     * Null for the whole document. See [DocumentPart].
+     */
+    val firstBlock: Int? = null,
+    val lastBlock: Int? = null,
 ) {
+    /** True when the session covers only a part of the document. */
+    val hasPart: Boolean
+        get() = firstBlock != null && lastBlock != null
+
+    /** True when [block] belongs to what this session covers. */
+    fun covers(block: Int): Boolean {
+        val first = firstBlock ?: return true
+        val last = lastBlock ?: return true
+        return block in first..last
+    }
+
     /** True when the plan uses no technique at all: plain reading or listening, as for a novel. */
     val isPlainReading: Boolean
         get() = !prequestions && reading == ReadingMode.FULL && !recall && !spacedReviews
@@ -142,6 +159,25 @@ interface Coach : DocumentAnalyzer {
      */
     fun suggest(document: DocumentInfo, goal: Goal, minutes: Int, history: List<SessionRecord>, wordsPerMinute: Int): Suggestion
 
+    /**
+     * The suggestion for one [part] of a long document (a chapter), or for the whole document when [part] is null. The plan
+     * returned covers the part ([ReadingPlan.firstBlock], [ReadingPlan.lastBlock]). Implementations word the explanation for a
+     * part ("Ce chapitre fait…"); this default reasons on the part's length with the whole-document wording.
+     */
+    fun suggest(
+        document: DocumentInfo,
+        part: DocumentPart?,
+        goal: Goal,
+        minutes: Int,
+        history: List<SessionRecord>,
+        wordsPerMinute: Int,
+    ): Suggestion {
+        if (part == null) return suggest(document, goal, minutes, history, wordsPerMinute)
+        val scaled = document.copy(stats = document.stats.copy(wordCount = part.wordCount))
+        val suggestion = suggest(scaled, goal, minutes, history, wordsPerMinute)
+        return suggestion.copy(plan = suggestion.plan.copy(firstBlock = part.firstBlock, lastBlock = part.lastBlock))
+    }
+
     /** Indicative minutes for [plan] on [document]. */
     fun estimateMinutes(document: DocumentInfo, plan: ReadingPlan, wordsPerMinute: Int): Int
 
@@ -149,6 +185,22 @@ interface Coach : DocumentAnalyzer {
 
     /** Spreads [minutes] over the sections in proportion to what [skeleton] leaves to read (or the full text when it is null). */
     fun timeBudget(content: DocumentContent, skeleton: Skeleton?, minutes: Int): TimeBudget
+
+    /** Like [timeBudget], spreading the time over the part that [plan] covers only: sections outside it get nothing. */
+    fun timeBudget(content: DocumentContent, skeleton: Skeleton?, minutes: Int, plan: ReadingPlan): TimeBudget {
+        val base = timeBudget(content, skeleton, minutes)
+        val first = plan.firstBlock ?: return base
+        val last = plan.lastBlock ?: return base
+        val inside = content.sections.map { it.lastBlock >= first && it.firstBlock <= last }
+        var sum = 0L
+        base.secondsBySection.forEachIndexed { i, seconds -> if (inside.getOrElse(i) { false }) sum += seconds }
+        if (sum <= 0L) return base
+        val total = minutes * 60
+        return TimeBudget(
+            total,
+            base.secondsBySection.mapIndexed { i, seconds -> if (inside.getOrElse(i) { false }) (seconds.toLong() * total / sum).toInt() else 0 },
+        )
+    }
 
     /**
      * What the voice says, in order, starting at [fromBlock]: cleaned text (no page numbers, footnotes or bracketed references,

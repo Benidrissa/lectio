@@ -49,6 +49,7 @@ include(
     ":core:speech",
     ":core:ai",
     ":core:ui",
+    ":core:lab",
     ":feature:library",
     ":feature:document",
     ":feature:reader",

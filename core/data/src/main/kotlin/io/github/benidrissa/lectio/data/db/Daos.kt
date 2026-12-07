@@ -1,0 +1,284 @@
+package io.github.benidrissa.lectio.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+internal data class ReadingBase(val id: String, val blockCount: Int, val lastBlock: Int)
+
+internal data class DocumentCounts(val total: Int, val finished: Int)
+
+internal data class SessionAggregate(
+    val total: Int,
+    val rated: Int,
+    val useful: Int,
+    val quizCorrect: Int,
+    val quizTotal: Int,
+    val recallFound: Int,
+    val recallTotal: Int,
+    val activeSeconds: Long,
+)
+
+internal data class ReviewAggregate(val done: Int, val remembered: Int)
+
+internal data class RecallAggregate(val found: Int, val total: Int)
+
+@Dao
+internal interface DocumentDao {
+    // Most recently opened or added first. The two-argument MAX is SQLite's scalar maximum.
+    @Query("SELECT * FROM documents ORDER BY MAX(addedAt, COALESCE(lastOpenedAt, 0)) DESC, addedAt DESC, id")
+    fun observeAll(): Flow<List<DocumentEntity>>
+
+    @Query("SELECT * FROM documents WHERE id = :id")
+    fun observe(id: String): Flow<DocumentEntity?>
+
+    @Query("SELECT * FROM documents WHERE id = :id")
+    suspend fun get(id: String): DocumentEntity?
+
+    @Query("SELECT * FROM documents ORDER BY addedAt, id")
+    suspend fun all(): List<DocumentEntity>
+
+    @Query("SELECT id FROM documents")
+    suspend fun ids(): List<String>
+
+    @Insert
+    suspend fun insert(entity: DocumentEntity)
+
+    @Query("DELETE FROM documents WHERE id = :id")
+    suspend fun delete(id: String): Int
+
+    @Query("SELECT id, blockCount, lastBlock FROM documents WHERE id = :id")
+    suspend fun readingBase(id: String): ReadingBase?
+
+    @Query("UPDATE documents SET lastBlock = :block, progress = :progress, lastOpenedAt = :openedAt WHERE id = :id")
+    suspend fun updatePosition(id: String, block: Int, progress: Float, openedAt: Long)
+
+    @Query("UPDATE documents SET coverage = :coverage WHERE id = :id")
+    suspend fun updateCoverage(id: String, coverage: Float)
+
+    @Query("UPDATE documents SET docTypeOverride = :type WHERE id = :id")
+    suspend fun setTypeOverride(id: String, type: String?)
+
+    @Query("UPDATE documents SET finishedAt = CASE WHEN :finished THEN COALESCE(finishedAt, :now) ELSE NULL END WHERE id = :id")
+    suspend fun setFinished(id: String, finished: Boolean, now: Long)
+
+    @Query("UPDATE documents SET title = :title WHERE id = :id")
+    suspend fun setTitle(id: String, title: String)
+
+    @Query("SELECT bits FROM document_seen WHERE documentId = :id")
+    suspend fun seenBits(id: String): ByteArray?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSeen(entity: SeenEntity)
+
+    @Query("SELECT * FROM document_seen")
+    suspend fun allSeen(): List<SeenEntity>
+}
+
+@Dao
+internal interface SessionDao {
+    @Insert
+    suspend fun insert(entity: SessionEntity): Long
+
+    @Query("SELECT * FROM sessions WHERE id = :id")
+    suspend fun get(id: Long): SessionEntity?
+
+    @Query("SELECT * FROM sessions ORDER BY startedAt DESC, id DESC")
+    fun observeAll(): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions ORDER BY startedAt DESC, id DESC")
+    suspend fun all(): List<SessionEntity>
+
+    @Query("SELECT * FROM sessions WHERE documentId = :documentId AND endedAt IS NULL ORDER BY startedAt DESC, id DESC LIMIT 1")
+    suspend fun unfinished(documentId: String): SessionEntity?
+
+    // An abandoned session ended when its last activity did, not when the next one started.
+    @Query(
+        "UPDATE sessions SET endedAt = MAX(startedAt, MIN(:now, startedAt + activeSeconds * 1000)) " +
+            "WHERE documentId = :documentId AND endedAt IS NULL",
+    )
+    suspend fun closeUnfinished(documentId: String, now: Long)
+
+    @Query("UPDATE sessions SET activeSeconds = activeSeconds + :seconds WHERE id = :id")
+    suspend fun addActiveSeconds(id: Long, seconds: Int)
+
+    @Query("UPDATE sessions SET endedAt = :now WHERE id = :id AND endedAt IS NULL")
+    suspend fun finish(id: Long, now: Long)
+
+    @Query("UPDATE sessions SET rating = :rating WHERE id = :id")
+    suspend fun rate(id: Long, rating: String)
+
+    @Query("UPDATE sessions SET quizCorrect = :correct, quizTotal = :total WHERE id = :id")
+    suspend fun setQuiz(id: Long, correct: Int, total: Int)
+
+    @Query("UPDATE sessions SET recallFound = :found, recallTotal = :total WHERE id = :id")
+    suspend fun setRecall(id: Long, found: Int, total: Int)
+}
+
+@Dao
+internal interface QuestionDao {
+    @Query("SELECT * FROM questions WHERE documentId = :documentId ORDER BY id")
+    fun observe(documentId: String): Flow<List<QuestionEntity>>
+
+    @Query("SELECT * FROM questions WHERE documentId = :documentId ORDER BY id")
+    suspend fun list(documentId: String): List<QuestionEntity>
+
+    @Query("SELECT * FROM questions WHERE id = :id")
+    suspend fun get(id: Long): QuestionEntity?
+
+    @Insert
+    suspend fun insertAll(entities: List<QuestionEntity>): List<Long>
+
+    @Insert
+    suspend fun insert(entity: QuestionEntity): Long
+
+    @Update
+    suspend fun update(entity: QuestionEntity)
+
+    @Query("DELETE FROM questions WHERE documentId = :documentId")
+    suspend fun deleteForDocument(documentId: String)
+
+    @Query("SELECT * FROM questions ORDER BY id")
+    suspend fun all(): List<QuestionEntity>
+}
+
+@Dao
+internal interface RecallDao {
+    @Insert
+    suspend fun insert(entity: RecallEntity): Long
+
+    @Query("SELECT * FROM recalls WHERE documentId = :documentId ORDER BY createdAt DESC, id DESC")
+    fun observe(documentId: String): Flow<List<RecallEntity>>
+
+    @Query("SELECT * FROM recalls WHERE documentId = :documentId ORDER BY createdAt DESC, id DESC LIMIT 1")
+    suspend fun latest(documentId: String): RecallEntity?
+
+    @Query("SELECT * FROM recalls ORDER BY id")
+    suspend fun all(): List<RecallEntity>
+}
+
+@Dao
+internal interface ReviewDao {
+    // Cards of flagged questions are never shown, even if the flag was set without going through the question store.
+    @Query(
+        "SELECT c.* FROM review_cards c LEFT JOIN questions q ON q.id = c.questionId " +
+            "WHERE COALESCE(q.flagged, 0) = 0 ORDER BY c.dueAt, c.id",
+    )
+    fun observeAll(): Flow<List<ReviewCardEntity>>
+
+    @Query(
+        "SELECT c.* FROM review_cards c LEFT JOIN questions q ON q.id = c.questionId " +
+            "WHERE COALESCE(q.flagged, 0) = 0 AND c.dueAt <= :now ORDER BY c.dueAt, c.id",
+    )
+    suspend fun due(now: Long): List<ReviewCardEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM review_cards c LEFT JOIN questions q ON q.id = c.questionId " +
+            "WHERE COALESCE(q.flagged, 0) = 0 AND c.dueAt <= :now",
+    )
+    suspend fun dueCount(now: Long): Int
+
+    @Query(
+        "SELECT MIN(c.dueAt) FROM review_cards c LEFT JOIN questions q ON q.id = c.questionId WHERE COALESCE(q.flagged, 0) = 0",
+    )
+    suspend fun nextDueAt(): Long?
+
+    @Query("SELECT * FROM review_cards WHERE id = :id")
+    suspend fun get(id: Long): ReviewCardEntity?
+
+    @Query(
+        "SELECT * FROM questions q WHERE q.documentId = :documentId AND q.flagged = 0 " +
+            "AND NOT EXISTS (SELECT 1 FROM review_cards c WHERE c.questionId = q.id) ORDER BY q.id",
+    )
+    suspend fun questionsWithoutCard(documentId: String): List<QuestionEntity>
+
+    @Query("SELECT title FROM documents WHERE id = :documentId")
+    suspend fun documentTitle(documentId: String): String?
+
+    @Insert
+    suspend fun insertAll(entities: List<ReviewCardEntity>): List<Long>
+
+    @Insert
+    suspend fun insert(entity: ReviewCardEntity): Long
+
+    @Update
+    suspend fun update(entity: ReviewCardEntity)
+
+    @Query("DELETE FROM review_cards WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM review_cards WHERE questionId = :questionId")
+    suspend fun deleteForQuestion(questionId: Long)
+
+    @Query("UPDATE review_cards SET documentTitle = :title WHERE documentId = :documentId")
+    suspend fun setDocumentTitle(documentId: String, title: String)
+
+    @Insert
+    suspend fun insertLog(entity: ReviewLogEntity): Long
+
+    @Query("SELECT * FROM review_cards ORDER BY id")
+    suspend fun all(): List<ReviewCardEntity>
+
+    @Query("SELECT * FROM review_log ORDER BY id")
+    suspend fun allLog(): List<ReviewLogEntity>
+}
+
+@Dao
+internal interface PronunciationDao {
+    @Query("SELECT * FROM pronunciations ORDER BY written COLLATE NOCASE, id")
+    fun observe(): Flow<List<PronunciationEntity>>
+
+    @Query("SELECT * FROM pronunciations ORDER BY written COLLATE NOCASE, id")
+    suspend fun all(): List<PronunciationEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(entity: PronunciationEntity): Long
+
+    @Query("DELETE FROM pronunciations WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+/** Aggregates for the progress screen. Each is a flow so that the figures follow the data. */
+@Dao
+internal interface ProgressDao {
+    @Query(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN finishedAt IS NOT NULL THEN 1 ELSE 0 END), 0) AS finished FROM documents",
+    )
+    fun observeDocumentCounts(): Flow<DocumentCounts>
+
+    @Query(
+        "SELECT COUNT(*) AS total, " +
+            "COALESCE(SUM(CASE WHEN rating IS NOT NULL THEN 1 ELSE 0 END), 0) AS rated, " +
+            "COALESCE(SUM(CASE WHEN rating = 'USEFUL' THEN 1 ELSE 0 END), 0) AS useful, " +
+            "COALESCE(SUM(quizCorrect), 0) AS quizCorrect, COALESCE(SUM(quizTotal), 0) AS quizTotal, " +
+            "COALESCE(SUM(recallFound), 0) AS recallFound, COALESCE(SUM(recallTotal), 0) AS recallTotal, " +
+            "COALESCE(SUM(activeSeconds), 0) AS activeSeconds FROM sessions",
+    )
+    fun observeSessionAggregate(): Flow<SessionAggregate>
+
+    // Recalls already counted through their session's own figures are left out, so that nothing is counted twice.
+    @Query(
+        "SELECT COALESCE(SUM(r.ideasFound), 0) AS found, COALESCE(SUM(r.ideasTotal), 0) AS total FROM recalls r " +
+            "LEFT JOIN sessions s ON s.id = r.sessionId WHERE s.id IS NULL OR s.recallTotal IS NULL",
+    )
+    fun observeLooseRecalls(): Flow<RecallAggregate>
+
+    @Query(
+        "SELECT COUNT(*) AS done, COALESCE(SUM(CASE WHEN grade != 'FORGOT' THEN 1 ELSE 0 END), 0) AS remembered FROM review_log",
+    )
+    fun observeReviewAggregate(): Flow<ReviewAggregate>
+
+    @Query(
+        "SELECT c.dueAt FROM review_cards c LEFT JOIN questions q ON q.id = c.questionId WHERE COALESCE(q.flagged, 0) = 0 ORDER BY c.dueAt",
+    )
+    fun observeCardDueDates(): Flow<List<Long>>
+
+    @Query("SELECT startedAt FROM sessions")
+    fun observeSessionStarts(): Flow<List<Long>>
+
+    @Query("SELECT reviewedAt FROM review_log")
+    fun observeReviewTimes(): Flow<List<Long>>
+}

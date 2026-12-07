@@ -1,0 +1,184 @@
+package io.github.benidrissa.lectio.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import io.github.benidrissa.lectio.data.backup.BackupCrypto
+import io.github.benidrissa.lectio.data.backup.BackupServiceImpl
+import io.github.benidrissa.lectio.data.db.LectioDatabase
+import io.github.benidrissa.lectio.model.BackupService
+import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.PronunciationRepository
+import io.github.benidrissa.lectio.model.ProgressRepository
+import io.github.benidrissa.lectio.model.QuestionStore
+import io.github.benidrissa.lectio.model.RecallStore
+import io.github.benidrissa.lectio.model.ReviewRepository
+import io.github.benidrissa.lectio.model.SessionRepository
+import io.github.benidrissa.lectio.model.SettingsRepository
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Everything the app keeps on the phone: a Room database (`lectio.db`) for the library, sessions, questions, recalls, review cards
+ * and the pronunciation dictionary; a Preferences DataStore for the settings; and the documents' text and pictures in the app's
+ * private files (`filesDir/documents/<id>/`). Nothing here uses the network.
+ *
+ * Build it once, off nothing heavy: [create] does no disk access, the database opens on the first query.
+ */
+class LectioData private constructor(
+    val documents: DocumentRepository,
+    val sessions: SessionRepository,
+    val questionStore: QuestionStore,
+    val recallStore: RecallStore,
+    val reviews: ReviewRepository,
+    val settings: SettingsRepository,
+    val pronunciation: PronunciationRepository,
+    val progress: ProgressRepository,
+    val backup: BackupService,
+    internal val database: LectioDatabase,
+    private val scope: CoroutineScope,
+    private val tracker: ReadingStateTracker,
+    private val instanceKey: String?,
+    private val settingsFile: File,
+    internal val documentsImpl: DocumentRepositoryImpl,
+    internal val settingsImpl: SettingsRepositoryImpl,
+) {
+    /**
+     * Writes the reading positions and seen blocks that are still waiting (they are written about a quarter of a second after the last
+     * change). Call it when the app goes to the background; losing them in a crash would only cost the last moments of reading.
+     */
+    suspend fun flush() = tracker.flush()
+
+    private val closed = AtomicBoolean(false)
+
+    /**
+     * Writes what is pending and closes the database and the settings file. The app never needs it; tests do, before opening the same
+     * files again. Calling it twice does nothing the second time.
+     */
+    suspend fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        tracker.flush()
+        scope.cancel()
+        database.close()
+        SettingsStores.release(settingsFile)
+        instanceKey?.let { instances.remove(it, this) }
+    }
+
+    companion object {
+        private val instances = ConcurrentHashMap<String, LectioData>()
+
+        /**
+         * The real storage. Calling it again for the same app returns the same object: two databases and two DataStores on the same
+         * files would fight, so there is only ever one.
+         */
+        fun create(context: Context): LectioData {
+            val app = context.applicationContext
+            val key = app.filesDir.absolutePath
+            return synchronized(instances) {
+                instances[key] ?: assemble(
+                    context = app,
+                    database =
+                        Room.databaseBuilder(app, LectioDatabase::class.java, LectioDatabase.FILE_NAME)
+                            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+                            .addMigrations(*LectioDatabase.MIGRATIONS)
+                            .build(),
+                    root = app.filesDir,
+                    audioRoot = File(app.cacheDir, "audio"),
+                    clock = System::currentTimeMillis,
+                    zone = TimeZone::getDefault,
+                    backupIterations = BackupCrypto.DEFAULT_ITERATIONS,
+                    instanceKey = key,
+                    sweepOrphans = true,
+                ).also { instances[key] = it }
+            }
+        }
+
+        /**
+         * An in-memory database, and every file under [directory]. Cached audio is looked for in `context.cacheDir/audio`, as in the
+         * app. Directories that hold no document of this (always empty) database are left alone, unlike in the app.
+         */
+        fun createForTest(context: Context, directory: File): LectioData =
+            createForTest(context, directory, System::currentTimeMillis, TimeZone::getDefault)
+
+        internal fun createForTest(
+            context: Context,
+            directory: File,
+            clock: Clock,
+            zone: () -> TimeZone,
+            backupIterations: Int = BackupCrypto.DEFAULT_ITERATIONS,
+            sweepOrphans: Boolean = false,
+        ): LectioData {
+            val app = context.applicationContext
+            return assemble(
+                context = app,
+                database = Room.inMemoryDatabaseBuilder(app, LectioDatabase::class.java).build(),
+                root = directory,
+                audioRoot = File(app.cacheDir, "audio"),
+                clock = clock,
+                zone = zone,
+                backupIterations = backupIterations,
+                instanceKey = null,
+                sweepOrphans = sweepOrphans,
+            )
+        }
+
+        private fun assemble(
+            context: Context,
+            database: LectioDatabase,
+            root: File,
+            audioRoot: File,
+            clock: Clock,
+            zone: () -> TimeZone,
+            backupIterations: Int,
+            instanceKey: String?,
+            sweepOrphans: Boolean,
+        ): LectioData {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("lectio-data"))
+            val files = DocumentFiles(root, audioRoot)
+
+            // Directories left by an add or a delete that the process did not survive. An add waits for this to be over, so that the
+            // sweep can never meet the directory of an add that is in progress.
+            val sweep =
+                scope.launch {
+                    if (!sweepOrphans) return@launch
+                    try {
+                        files.sweepOrphans(database.documents().ids().toSet())
+                    } catch (_: Exception) {
+                        // Nothing is lost by not sweeping: the next start will.
+                    }
+                }
+
+            val tracker = ReadingStateTracker(database, scope, clock)
+            val documents = DocumentRepositoryImpl(database, files, tracker, context.resources, clock, sweep)
+            val settingsFile = File(root, "datastore/lectio_settings.preferences_pb")
+            val store = SettingsStores.acquire(settingsFile)
+            val settings = SettingsRepositoryImpl(store)
+            return LectioData(
+                documents = documents,
+                sessions = SessionRepositoryImpl(database, clock),
+                questionStore = QuestionStoreImpl(database, clock),
+                recallStore = RecallStoreImpl(database, clock),
+                reviews = ReviewRepositoryImpl(database),
+                settings = settings,
+                pronunciation = PronunciationRepositoryImpl(database),
+                progress = ProgressRepositoryImpl(database, clock, zone),
+                backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations),
+                database = database,
+                scope = scope,
+                tracker = tracker,
+                instanceKey = instanceKey,
+                settingsFile = settingsFile,
+                documentsImpl = documents,
+                settingsImpl = settings,
+            )
+        }
+    }
+}

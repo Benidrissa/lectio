@@ -1,0 +1,143 @@
+package io.github.benidrissa.lectio.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.SettingsRepository
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.File
+import java.io.IOException
+
+/**
+ * The preferences: one [AppSettings] value, as JSON in a single DataStore key. JSON rather than one key per field so that a new
+ * setting needs no migration, and so that a damaged or too-new value reads as defaults instead of failing.
+ */
+internal class SettingsRepositoryImpl(val store: DataStore<Preferences>) : SettingsRepository {
+    override val settings: Flow<AppSettings> =
+        store.data
+            .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+            .map { decodeSettings(it[KEY]) }
+            .distinctUntilChanged()
+
+    override suspend fun current(): AppSettings = settings.first()
+
+    /** Atomic: [transform] sees the stored value and its result is stored before the next update starts. */
+    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+        try {
+            store.edit { preferences -> preferences[KEY] = encodeSettings(transform(decodeSettings(preferences[KEY])).sanitized()) }
+        } catch (_: IOException) {
+            // The disk refused the write: the value stays as it was, and so does what the screens show.
+        }
+    }
+
+    /**
+     * Takes the settings of a backup, but only when this phone's own are still the defaults (a phone that is being set up), and
+     * never the voices, which belong to the phone's own engines and downloaded models.
+     */
+    suspend fun applyBackup(imported: AppSettings) {
+        try {
+            store.edit { preferences ->
+                val local = decodeSettings(preferences[KEY])
+                val untouched = local.copy(onboardingDone = false, selectedVoices = emptyMap(), validatedVoices = emptySet()) == AppSettings()
+                if (untouched) {
+                    val merged =
+                        imported.copy(
+                            onboardingDone = local.onboardingDone || imported.onboardingDone,
+                            selectedVoices = local.selectedVoices,
+                            validatedVoices = local.validatedVoices,
+                        )
+                    preferences[KEY] = encodeSettings(merged.sanitized())
+                }
+            }
+        } catch (_: IOException) {
+            // see update
+        }
+    }
+
+    companion object {
+        val KEY = stringPreferencesKey("app_settings_json")
+    }
+}
+
+/**
+ * One DataStore per settings file in the process. A second DataStore on a file that is already open is an error in the library, and
+ * the storage may be built more than once for the same files (tests, a restart of the activity's graph): the instances share the
+ * store, and the last one to close releases the file, deterministically, so that the same file can be opened again at once.
+ */
+internal object SettingsStores {
+    private class Handle(val scope: CoroutineScope, val store: DataStore<Preferences>) {
+        var users = 0
+    }
+
+    private val handles = HashMap<String, Handle>()
+
+    @Synchronized
+    fun acquire(file: File): DataStore<Preferences> {
+        val handle =
+            handles.getOrPut(file.absoluteFile.normalize().path) {
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineName("lectio-settings"))
+                Handle(
+                    scope,
+                    PreferenceDataStoreFactory.create(corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }, scope = scope) { file },
+                )
+            }
+        handle.users++
+        return handle.store
+    }
+
+    suspend fun release(file: File) {
+        val handle =
+            synchronized(this) {
+                val key = file.absoluteFile.normalize().path
+                val found = handles[key] ?: return
+                found.users--
+                if (found.users > 0) return
+                handles.remove(key)
+                found
+            }
+        handle.scope.coroutineContext[Job]?.cancelAndJoin()
+    }
+}
+
+internal fun encodeSettings(settings: AppSettings): String = LectioJson.encodeToString(AppSettings.serializer(), settings)
+
+/** Missing, damaged or unreadable settings are the defaults. */
+internal fun decodeSettings(json: String?): AppSettings {
+    if (json.isNullOrBlank()) return AppSettings()
+    return try {
+        LectioJson.decodeFromString(AppSettings.serializer(), json).sanitized()
+    } catch (_: Exception) {
+        AppSettings()
+    }
+}
+
+private fun Float.finiteOr(fallback: Float): Float = if (isNaN() || isInfinite()) fallback else this
+
+/** Keeps every value inside the range its screen offers, so that a hand-edited or damaged value cannot break a screen. */
+internal fun AppSettings.sanitized(): AppSettings =
+    copy(
+        reader =
+            reader.copy(
+                fontScale = reader.fontScale.finiteOr(1f).coerceIn(0.8f, 2f),
+                lineSpacing = reader.lineSpacing.finiteOr(1.5f).coerceIn(1.2f, 2f),
+            ),
+        wordsPerMinute = wordsPerMinute.coerceIn(60, 2000),
+        reminderHour = reminderHour.coerceIn(0, 23),
+        audioSpeed = audioSpeed.finiteOr(1f).coerceIn(0.8f, 2f),
+        lastMinutes = lastMinutes.coerceIn(1, 24 * 60),
+    )

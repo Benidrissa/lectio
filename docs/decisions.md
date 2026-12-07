@@ -1,0 +1,88 @@
+# Décisions de conception
+
+Ce journal note les choix faits en construisant Lectio à partir du document de conception, surtout là où la réalisation s'en
+écarte, et pourquoi. Chaque écart est assumé et révisable.
+
+## 1. Un lecteur « redistribué » sur un modèle de texte unique, sans Readium pour l'instant
+
+La conception recommande Readium Mobile. Lectio n'affiche pourtant pas les pages d'origine : à l'import, chaque document (EPUB,
+PDF, page web, texte) est converti en une suite de **blocs** (titres, paragraphes, légendes, images…) découpés en **phrases**
+(`core/model/Document.kt`). Tout ce que font les techniques s'adresse par numéro de bloc et de phrase : le survol met en avant la
+première phrase de chaque paragraphe, la voix lit phrase par phrase et l'écran la surligne, une question pointe vers le passage
+qui y répond, la barre de couverture compte les blocs vus.
+
+Le navigateur de Readium affiche les EPUB dans une vue web et les PDF en images de pages : y greffer le survol, la couverture et
+le surlignage synchronisé aurait demandé deux implémentations distinctes, et aucune pour le texte d'un PDF. Le modèle unique donne
+le même comportement à tous les formats. Pour un PDF, l'application garde le fichier d'origine et sait montrer les **pages
+d'origine** (figures, tableaux, formules).
+
+Ce que l'on perd : la mise en page fidèle de l'éditeur (feuilles de style, mises en page fixes). À réévaluer si le besoin
+apparaît ; l'analyse EPUB (`core/parsing`) pourrait alors s'appuyer sur le « streamer » de Readium.
+
+## 2. IA sur le téléphone : LiteRT-LM et Gemma, pas l'API Prompt de ML Kit
+
+La conception cite d'abord l'API Prompt de ML Kit (Gemini Nano), « encore en version alpha » et limitée à quelques téléphones,
+puis, pour les autres, « un petit modèle ouvert exécuté localement (de type Gemma 3n) ». Lectio prend directement la seconde
+voie : LiteRT-LM (Apache-2.0) avec Gemma 4 E2B, téléchargeable librement. Raisons : ML Kit est une bibliothèque propriétaire,
+incompatible avec la licence GPL de l'application (voir 6) ; la voie ouverte couvre bien plus de téléphones.
+
+## 3. Des règles sans modèle, toujours disponibles
+
+La plupart des téléphones n'auront ni modèle local (2,6 Go à télécharger, 8 Go de mémoire conseillés) ni IA cloud. Les
+pré-questions et la comparaison du rappel reposent donc sur un **moteur de règles** qui fonctionne partout, hors ligne : textes à
+compléter, questions de définition et de comparaison construites à partir des phrases du document, comparaison du rappel par
+mots-clés. L'interface dit toujours qui a écrit les questions (« Règles automatiques, sans IA », « IA sur le téléphone », « IA
+cloud ») et signale qu'une comparaison par mots-clés est approximative. Dans tous les cas, une question dont le passage source
+est introuvable est rejetée.
+
+## 4. IA cloud : facultative, désactivée par défaut, avec la clé de la personne
+
+« Le document n'est jamais envoyé au cloud sans accord explicite. » L'option cloud (Claude, d'Anthropic) demande à la fois un
+interrupteur de consentement et une clé d'API fournie par la personne, conservée chiffrée sur le téléphone. Sans les deux, aucun
+appel réseau n'est possible.
+
+## 5. Reconnaissance de texte : Tesseract, embarqué
+
+Pour les PDF scannés, Lectio utilise Tesseract (Apache-2.0) avec les données françaises et anglaises incluses dans l'application :
+l'OCR fonctionne hors ligne dès l'installation, sans service Google.
+
+## 6. Licence GPL-3.0
+
+Le moteur vocal sherpa-onnx intègre espeak-ng (GPL-3.0) pour les voix Piper. Publier Lectio sous GPL-3.0 rend l'ensemble
+cohérent ; toutes les autres briques (Apache-2.0, MIT, BSD) sont compatibles. Conséquence : pas de bibliothèque propriétaire
+liée à l'application.
+
+## 7. Voix : chaque phrase est synthétisée dans un fichier, puis jouée
+
+Voix du téléphone et modèles embarqués passent par le même chemin : une phrase → un fichier audio en cache → le lecteur
+(Media3). Cela donne à toutes les voix les mêmes fonctions (retour de 10 ou 30 secondes réel, répétition de la phrase, vitesse,
+génération anticipée, lecture en arrière-plan) et le surlignage synchronisé phrase par phrase.
+
+Non inclus : les voix cloud (niveau 3 de la conception, « facultatif »). Elles demanderaient un service payant et l'envoi du
+texte à un serveur.
+
+Le test d'écoute à l'aveugle recommandé par la conception (20 auditeurs, note d'au moins 4 sur 5) n'a pas été réalisé : les voix
+embarquées proposées sont des **candidates**, et l'application le dit. C'est la personne qui valide une voix à l'oreille.
+
+## 8. Google Drive : par le sélecteur du système
+
+C'est l'« option simple » de la conception : Drive apparaît dans le sélecteur de fichiers, sans compte dans Lectio. L'« option
+intégrée » (connexion Google, dossiers favoris) n'est pas réalisée.
+
+## 9. Sauvegarde chiffrée à la place de la synchronisation
+
+La synchronisation entre appareils (feuille de route, version 3) supposerait un serveur. À la place : un export chiffré par mot
+de passe (AES-256-GCM, clé dérivée par PBKDF2), que l'on peut déposer dans Drive et réimporter sur un autre téléphone.
+
+## 10. Une seule clé de signature, deux APK
+
+Toutes les versions publiées sont signées avec la même clé, gardée hors du dépôt (secrets du dépôt pour la CI) : une version peut
+toujours mettre à jour la précédente. Les versions de test (`.debug`) sont une application distincte, signée avec la clé de test
+du dépôt. Deux fichiers sont publiés : `arm64-v8a` (téléphones récents, le bon choix dans presque tous les cas) et `universal`
+(tous les téléphones, plus lourd).
+
+## 11. Ce que cette version ne fait pas
+
+- Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
+- Version iOS.
+- Voix cloud, connexion Google intégrée, synchronisation (voir 7, 8, 9).

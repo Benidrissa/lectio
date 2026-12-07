@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_title">Fiche du document</string>
+    <string name="document_loading">Chargement du document</string>
+    <string name="document_missing">Ce document n\'existe plus dans la bibliothèque.</string>
+
+    <!-- What was detected -->
+    <string name="document_type_detected">Type détecté</string>
+    <string name="document_type_chosen">Type choisi par vous</string>
+    <string name="document_type_wrong">Ce n\'est pas le bon type ? Choisissez-en un autre : la méthode suggérée sera recalculée.</string>
+    <string name="document_type_article_description">Résumé, méthode, résultats, bibliographie</string>
+    <string name="document_type_textbook_description">Chapitres numérotés, définitions, exercices</string>
+    <string name="document_type_report_description">Synthèse, recommandations, annexes</string>
+    <string name="document_type_essay_description">Chapitres avec peu d\'intertitres</string>
+    <string name="document_type_narrative_description">Récit et dialogues, sans structure d\'idées</string>
+    <string name="document_type_unknown_description">Aucun indice net : traité comme un texte informatif</string>
+    <string name="document_facts_length">%1$s · lecture d\'environ %2$s (indicatif)</string>
+    <string name="document_facts_length_unknown">Longueur inconnue</string>
+    <string name="document_facts_source">Source : %1$s</string>
+    <string name="document_facts_source_label">Source : %1$s · %2$s</string>
+    <plurals name="document_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <plurals name="document_cards">
+        <item quantity="one">%1$d carte de révision pour ce document</item>
+        <item quantity="other">%1$d cartes de révision pour ce document</item>
+    </plurals>
+
+    <!-- Goal and time -->
+    <string name="document_goal_heading">Votre objectif</string>
+    <string name="document_goal_label">Que voulez-vous faire de ce document ?</string>
+    <string name="document_time_heading">Temps disponible</string>
+    <string name="document_time_hour_or_more">1 h ou plus</string>
+    <string name="document_time_note">Le temps sert seulement à choisir la méthode : personne ne vous chronomètre.</string>
+
+    <!-- The part to work on (long documents) -->
+    <string name="document_part_heading">Partie à travailler</string>
+    <string name="document_part_whole">Tout le document</string>
+    <string name="document_part_size">%1$s · environ %2$s (indicatif)</string>
+    <string name="document_part_change">Changer</string>
+    <string name="document_part_hint">Ce document est long : une séance porte sur un chapitre ou une section. La partie proposée tient compte du temps disponible et de votre position de lecture.</string>
+    <string name="document_part_hint_whole">Ce document est long. Vous pouvez travailler sur un seul chapitre ou une seule section à la fois.</string>
+    <string name="document_part_follow">Revenir à la partie proposée</string>
+    <string name="document_part_intro">Choisissez le chapitre ou la section de cette séance. Les mots comptent aussi les sous-sections.</string>
+    <string name="document_part_filter">Chercher un titre</string>
+    <string name="document_part_filter_clear">Effacer la recherche</string>
+    <string name="document_part_none">Aucun titre ne correspond.</string>
+
+    <!-- Suggestion -->
+    <string name="document_suggestion_heading">Méthode suggérée</string>
+    <string name="document_suggestion_personalized">Adaptée à vos sessions précédentes</string>
+    <string name="document_suggestion_duration">Durée indicative : environ %1$s</string>
+    <string name="document_suggestion_plan_the_rest">Ce document est long pour le temps dont vous disposez. Lisez-en une partie maintenant : le reste pourra être lu plus tard, votre position de lecture est conservée.</string>
+    <string name="document_suggestion_key_sections">Le plan porte sur les parties qui résument le document : résumé, conclusion, recommandations.</string>
+    <string name="document_suggestion_none">Aucune technique : lecture normale, ou écoute si vous préférez.</string>
+    <string name="document_suggestion_none_narrative">Les études sur ces techniques portent sur des textes informatifs, pas sur des récits. Mieux vaut lire ce texte simplement.</string>
+    <string name="document_suggestion_modified">Vous avez modifié le plan : les techniques ci-dessous sont les vôtres.</string>
+    <string name="document_suggestion_revert">Revenir à la suggestion</string>
+
+    <!-- Changing the plan -->
+    <string name="document_modify">Modifier</string>
+    <string name="document_modify_hint">Accepter, modifier ou combiner les techniques</string>
+    <string name="document_modify_open">Choix affichés</string>
+    <string name="document_modify_closed">Choix masqués</string>
+    <string name="document_modify_intro">L\'application suggère, vous décidez.</string>
+    <string name="document_prequestions">Pré-questions</string>
+    <string name="document_prequestions_description">Quelques questions avant de lire : vous essayez d\'y répondre, même au hasard.</string>
+    <string name="document_reading_label">Mode de lecture</string>
+    <string name="document_reading_skim">Survol</string>
+    <string name="document_reading_skim_description">Titres, résumé, conclusion et première phrase de chaque paragraphe.</string>
+    <string name="document_reading_targeted">Survol puis lecture ciblée</string>
+    <string name="document_reading_targeted_description">Un survol d\'abord, puis la lecture complète des passages qui comptent.</string>
+    <string name="document_reading_full">Lecture complète</string>
+    <string name="document_reading_full_description">Tout le texte, sans technique de survol.</string>
+    <string name="document_recall">Rappel</string>
+    <string name="document_recall_description">En fin de lecture, vous écrivez de mémoire ce que vous avez retenu.</string>
+    <string name="document_spaced">Révisions espacées</string>
+    <string name="document_spaced_description">Des cartes à revoir quelques jours plus tard (intervalles indicatifs).</string>
+    <string name="document_spaced_needs_prequestions">Il faut d\'abord activer les pré-questions : les cartes de révision viennent de questions vérifiées, pas de questions inventées.</string>
+    <string name="document_listen">Écoute</string>
+    <string name="document_listen_description">Commencer par la voix plutôt que par la lecture.</string>
+    <string name="document_routine_note">Cette combinaison n\'a pas été testée telle quelle par la recherche : chaque technique l\'a été séparément.</string>
+
+    <!-- Starting -->
+    <string name="document_start">Commencer</string>
+    <string name="document_resume">Reprendre</string>
+    <string name="document_restart">Recommencer</string>
+    <string name="document_session_in_progress">Une session est en cours pour ce document.</string>
+    <string name="document_session_in_progress_part">Une session est en cours pour cette partie.</string>
+    <string name="document_start_failed">La session n\'a pas pu être démarrée. Réessayez.</string>
+</resources>

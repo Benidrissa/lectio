@@ -101,24 +101,39 @@ jobs:
           retention-days: 7
 
   release:
-    # Only tags build a release. The signing key comes from repository secrets and never enters the repository.
+    # Only tags build a release. The signing key comes from repository secrets and never enters the repository. Without the
+    # secrets this job does nothing: an APK signed with any other key could not update an installed one.
     name: Signed release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, acceptance]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      signed: ${{ steps.key.outputs.present }}
     steps:
+      - name: Look for the signing key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LECTIO_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The signing secrets are not set: no release was built by CI."
+          fi
       - uses: actions/checkout@v7
+        if: steps.key.outputs.present == 'true'
       - uses: actions/setup-java@v6
+        if: steps.key.outputs.present == 'true'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Restore the signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.LECTIO_KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+        if: steps.key.outputs.present == 'true'
       - name: Build the signed APKs
+        if: steps.key.outputs.present == 'true'
         env:
           LECTIO_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           LECTIO_KEYSTORE_PASSWORD: ${{ secrets.LECTIO_KEYSTORE_PASSWORD }}
@@ -126,12 +141,14 @@ jobs:
           LECTIO_KEY_PASSWORD: ${{ secrets.LECTIO_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease
       - name: Name the APKs
+        if: steps.key.outputs.present == 'true'
         run: |
           mkdir dist
           version="${GITHUB_REF_NAME#v}"
           cp app/build/outputs/apk/release/*arm64-v8a*.apk "dist/lectio-$version-arm64-v8a.apk"
           cp app/build/outputs/apk/release/*universal*.apk "dist/lectio-$version-universal.apk"
       - name: Upload the release
+        if: steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release
@@ -139,9 +156,10 @@ jobs:
 
   publish:
     # A job of its own, because it alone can write to the repository, so it runs nothing from the repository: no checkout and no
-    # Gradle. It only goes ahead once a tag has passed every job above.
+    # Gradle. It only goes ahead once a tag has passed every job above and a signed release was built.
     name: Publish to Releases
     needs: release
+    if: needs.release.outputs.signed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

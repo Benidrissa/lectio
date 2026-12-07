@@ -1,0 +1,513 @@
+package io.github.benidrissa.lectio.parsing
+
+import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.RawBlock
+import io.github.benidrissa.lectio.model.SpanKind
+import io.github.benidrissa.lectio.model.TextSpan
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
+
+/** What the walker needs from its caller: how pictures and links are named. */
+internal class WalkOptions(
+    /** The name to put in [RawBlock.image] for an `img` (or SVG `image`) element, or null to skip the picture. */
+    val imageFor: (Element) -> String?,
+    /** The `href` to keep on a link span, or null when the link is not worth keeping (internal anchors, scripts). */
+    val linkFor: (String) -> String?,
+)
+
+internal class TakenRun(val text: String, val spans: List<TextSpan>, val linkChars: Int)
+
+/**
+ * The text of one block under construction: whitespace collapsed as it goes, inline formatting recorded as spans whose offsets
+ * are those of the final text.
+ */
+internal class InlineRun {
+    private val sb = StringBuilder()
+
+    private class Open(val kind: SpanKind, val href: String?, var start: Int)
+
+    private val open = ArrayList<Open>()
+    private val done = ArrayList<TextSpan>()
+    private var linkChars = 0
+    var linkDepth = 0
+    var lastWasBreak = false
+        private set
+
+    val length: Int get() = sb.length
+
+    fun isBlank(): Boolean = TextUtil.isBlankText(sb)
+
+    fun text(raw: String) {
+        for (c in raw) {
+            when {
+                TextUtil.isInvisible(c) -> Unit
+                TextUtil.isPlainSpace(c) -> {
+                    if (sb.isNotEmpty()) {
+                        val last = sb[sb.length - 1]
+                        if (last != ' ' && last != '\n' && !TextUtil.isNoBreakSpace(last)) sb.append(' ')
+                    }
+                }
+                TextUtil.isNoBreakSpace(c) -> if (sb.isNotEmpty()) {
+                    if (sb[sb.length - 1] == ' ') sb.setLength(sb.length - 1)
+                    sb.append(c)
+                }
+                c.isISOControl() -> Unit
+                else -> {
+                    sb.append(c)
+                    lastWasBreak = false
+                    if (linkDepth > 0) linkChars++
+                }
+            }
+        }
+    }
+
+    fun space() {
+        if (sb.isNotEmpty() && sb[sb.length - 1] != ' ' && sb[sb.length - 1] != '\n') sb.append(' ')
+    }
+
+    /** A `<br>`: a line break after a short line (verse, addresses), a plain space after a long one. */
+    fun lineBreak() {
+        if (sb.isEmpty()) return
+        while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.setLength(sb.length - 1)
+        if (sb.isEmpty() || sb[sb.length - 1] == '\n') return
+        val lineStart = sb.lastIndexOf("\n") + 1
+        if (sb.length - lineStart <= 80) sb.append('\n') else sb.append(' ')
+        lastWasBreak = true
+    }
+
+    fun open(kind: SpanKind, href: String? = null) {
+        open.add(Open(kind, href, sb.length))
+    }
+
+    fun close() {
+        if (open.isEmpty()) return
+        val o = open.removeAt(open.size - 1)
+        if (sb.length > o.start) done.add(TextSpan(o.start, sb.length, o.kind, o.href))
+    }
+
+    /** The finished block, or null when it holds no text. The run starts over, with the spans still open re-opened at 0. */
+    fun take(): TakenRun? {
+        var end = sb.length
+        while (end > 0 && (TextUtil.isPlainSpace(sb[end - 1]) || TextUtil.isNoBreakSpace(sb[end - 1]))) end--
+        val text = sb.substring(0, end)
+        val spans = ArrayList<TextSpan>()
+        for (s in done) addSpan(spans, text, s.start, s.end, s.kind, s.href)
+        for (o in open) addSpan(spans, text, o.start, end, o.kind, o.href)
+        val links = linkChars
+        sb.setLength(0)
+        done.clear()
+        for (o in open) o.start = 0
+        linkChars = 0
+        lastWasBreak = false
+        if (TextUtil.isBlankText(text)) return null
+        spans.sortWith(compareBy<TextSpan> { it.start }.thenByDescending { it.end })
+        return TakenRun(text, spans, links)
+    }
+
+    private fun addSpan(out: MutableList<TextSpan>, text: String, from: Int, to: Int, kind: SpanKind, href: String?) {
+        var start = from.coerceAtLeast(0)
+        var end = to.coerceAtMost(text.length)
+        while (start < end && (TextUtil.isPlainSpace(text[start]) || TextUtil.isNoBreakSpace(text[start]))) start++
+        while (end > start && (TextUtil.isPlainSpace(text[end - 1]) || TextUtil.isNoBreakSpace(text[end - 1]))) end--
+        if (start < end) out.add(TextSpan(start, end, kind, href))
+    }
+}
+
+/**
+ * Turns the DOM of an XHTML or HTML document into [RawBlock]s in reading order. Shared by the EPUB reader and the web page reader.
+ *
+ * Inline content is gathered into a run; a block-level element flushes the run (so text sitting beside blocks, or a `div` holding
+ * only text, becomes a paragraph) and starts its own. Badly nested markup (an unclosed `p`, a `br` that swallowed what follows)
+ * therefore still comes out in order.
+ */
+internal class BlockWalker(private val options: WalkOptions) {
+    val blocks = ArrayList<RawBlock>()
+
+    /** Element id (or anchor name) to the index of the block that starts there. */
+    val anchors = HashMap<String, Int>()
+    var textChars = 0
+        private set
+    var linkChars = 0
+        private set
+
+    private data class Ctx(val kind: BlockKind, val level: Int, val listDepth: Int)
+
+    /** Reads the children of [root] (a `body`, usually). */
+    fun walk(root: Element) {
+        container(root, Ctx(BlockKind.PARAGRAPH, 0, 0))
+    }
+
+    /** Reads [el] itself as well as what it holds: for a block picked out of a page, whatever its tag. */
+    fun walkElement(el: Element) {
+        val ctx = Ctx(BlockKind.PARAGRAPH, 0, 0)
+        val run = InlineRun()
+        element(el, ctx, run)
+        flush(run, ctx)
+    }
+
+    private fun container(el: Element, ctx: Ctx) {
+        val run = InlineRun()
+        children(el, ctx, run)
+        flush(run, ctx)
+    }
+
+    private fun children(el: Element, ctx: Ctx, run: InlineRun) {
+        for (node in el.childNodes()) {
+            when (node) {
+                is TextNode -> run.text(node.wholeText)
+                is Element -> element(node, ctx, run)
+                else -> Unit
+            }
+        }
+    }
+
+    private fun flush(run: InlineRun, ctx: Ctx) {
+        val taken = run.take() ?: return
+        textChars += taken.text.length
+        linkChars += taken.linkChars
+        val level = if (ctx.kind == BlockKind.HEADING || ctx.kind == BlockKind.LIST_ITEM) ctx.level else 0
+        blocks.add(RawBlock(ctx.kind, taken.text, level = level, spans = taken.spans))
+    }
+
+    private fun registerAnchor(el: Element) {
+        val id = el.attr("id")
+        if (id.isNotEmpty()) anchors.putIfAbsent(id, blocks.size)
+        if (el.normalName() == "a") {
+            val name = el.attr("name")
+            if (name.isNotEmpty()) anchors.putIfAbsent(name, blocks.size)
+        }
+    }
+
+    private var depth = 0
+
+    private fun element(el: Element, ctx: Ctx, run: InlineRun) {
+        // Markup nested absurdly deep is cut off rather than allowed to exhaust the stack.
+        if (depth >= MAX_DEPTH) return
+        depth++
+        try {
+            visit(el, ctx, run)
+        } finally {
+            depth--
+        }
+    }
+
+    private fun visit(el: Element, ctx: Ctx, run: InlineRun) {
+        val tag = el.normalName()
+        if (tag in SKIP_TAGS || isHidden(el) || isSkippedType(el)) {
+            registerAnchor(el)
+            return
+        }
+        when {
+            tag == "br" -> {
+                if (ctx.kind == BlockKind.HEADING) {
+                    run.space()
+                } else if (run.lastWasBreak && !run.isBlank()) {
+                    flush(run, ctx)
+                } else {
+                    run.lineBreak()
+                }
+                // An unclosed `<br>` in sloppy markup swallows what follows: keep reading its children as siblings.
+                if (el.childNodeSize() > 0) children(el, ctx, run)
+            }
+            tag == "hr" -> {
+                flush(run, ctx)
+                if (el.childNodeSize() > 0) children(el, ctx, run)
+            }
+            tag == "wbr" -> Unit
+            tag == "img" -> image(el, ctx, run)
+            tag == "svg" -> svg(el, ctx, run)
+            tag == "math" -> math(el, ctx, run)
+            tag == "table" -> table(el, ctx, run)
+            tag == "pre" -> pre(el, ctx, run)
+            tag in BLOCK_TAGS -> block(el, tag, ctx, run)
+            else -> inline(el, tag, ctx, run)
+        }
+    }
+
+    private fun block(el: Element, tag: String, ctx: Ctx, run: InlineRun) {
+        flush(run, ctx)
+        registerAnchor(el)
+        container(el, childContext(el, tag, ctx))
+    }
+
+    private fun childContext(el: Element, tag: String, ctx: Ctx): Ctx {
+        val footnote = ctx.kind != BlockKind.HEADING && (tag == "aside" || hasType(el, FOOTNOTE_TYPES))
+        return when {
+            tag.length == 2 && tag[0] == 'h' && tag[1] in '1'..'6' -> Ctx(BlockKind.HEADING, tag[1] - '0', ctx.listDepth)
+            tag == "ul" || tag == "ol" || tag == "menu" || tag == "dir" || tag == "dl" ->
+                Ctx(if (footnote) BlockKind.FOOTNOTE else ctx.kind, ctx.level, ctx.listDepth + 1)
+            tag == "li" || tag == "dt" ->
+                when {
+                    footnote || ctx.kind == BlockKind.FOOTNOTE -> Ctx(BlockKind.FOOTNOTE, 0, ctx.listDepth)
+                    ctx.kind == BlockKind.HEADING || ctx.kind == BlockKind.CAPTION -> ctx
+                    else -> Ctx(BlockKind.LIST_ITEM, (ctx.listDepth - 1).coerceAtLeast(0), ctx.listDepth)
+                }
+            tag == "dd" ->
+                when {
+                    footnote || ctx.kind == BlockKind.FOOTNOTE -> Ctx(BlockKind.FOOTNOTE, 0, ctx.listDepth)
+                    ctx.kind == BlockKind.HEADING || ctx.kind == BlockKind.CAPTION -> ctx
+                    else -> Ctx(BlockKind.LIST_ITEM, ctx.listDepth.coerceAtLeast(0), ctx.listDepth)
+                }
+            tag == "blockquote" ->
+                if (footnote) Ctx(BlockKind.FOOTNOTE, 0, ctx.listDepth)
+                else if (ctx.kind == BlockKind.PARAGRAPH || ctx.kind == BlockKind.LIST_ITEM || ctx.kind == BlockKind.QUOTE) Ctx(BlockKind.QUOTE, 0, ctx.listDepth)
+                else ctx
+            tag == "figcaption" || tag == "caption" -> if (footnote) Ctx(BlockKind.FOOTNOTE, 0, ctx.listDepth) else Ctx(BlockKind.CAPTION, 0, ctx.listDepth)
+            footnote -> Ctx(BlockKind.FOOTNOTE, 0, ctx.listDepth)
+            else -> ctx
+        }
+    }
+
+    private fun inline(el: Element, tag: String, ctx: Ctx, run: InlineRun) {
+        registerAnchor(el)
+        val isLink = tag == "a" && el.hasAttr("href")
+        if (tag == "a" && ctx.kind == BlockKind.FOOTNOTE && isBacklink(el)) return
+        var kind: SpanKind? = null
+        var href: String? = null
+        when {
+            tag == "a" && hasType(el, NOTEREF_TYPES) -> kind = SpanKind.SUPERSCRIPT
+            tag == "a" -> {
+                href = if (isLink) options.linkFor(el.attr("href")) else null
+                if (href != null) kind = SpanKind.LINK
+            }
+            else -> kind = spanKindOf(el, tag)
+        }
+        if (kind != null) run.open(kind, href)
+        if (isLink) run.linkDepth++
+        children(el, ctx, run)
+        if (isLink) run.linkDepth--
+        if (kind != null) run.close()
+    }
+
+    private fun spanKindOf(el: Element, tag: String): SpanKind? =
+        when (tag) {
+            "b", "strong" -> SpanKind.BOLD
+            "i", "em", "cite", "dfn", "var" -> SpanKind.ITALIC
+            "sup" -> SpanKind.SUPERSCRIPT
+            "sub" -> SpanKind.SUBSCRIPT
+            "code", "kbd", "samp", "tt" -> SpanKind.CODE
+            "span", "font", "u", "small", "mark", "abbr", "q", "time", "label", "bdi", "bdo", "data", "s", "strike", "del", "ins" -> styleKind(el)
+            else -> null
+        }
+
+    private fun styleKind(el: Element): SpanKind? {
+        val style = el.attr("style")
+        if (style.isEmpty()) return null
+        val s = style.lowercase().replace(" ", "")
+        return when {
+            "font-weight:bold" in s || "font-weight:700" in s || "font-weight:800" in s || "font-weight:900" in s -> SpanKind.BOLD
+            "font-style:italic" in s || "font-style:oblique" in s -> SpanKind.ITALIC
+            else -> null
+        }
+    }
+
+    private fun isBacklink(el: Element): Boolean {
+        if (hasType(el, BACKLINK_TYPES)) return true
+        // Variation selectors (text or emoji presentation of the arrow) are invisible and not part of the label.
+        val label = TextUtil.collapse(el.text()).filter { it.code != 0xFE0E && it.code != 0xFE0F }
+        return label in BACKLINK_LABELS
+    }
+
+    // --- pictures, formulas, tables, code ---
+
+    private fun image(el: Element, ctx: Ctx, run: InlineRun) {
+        val alt = TextUtil.collapse(el.attr("alt"))
+        if (isSmallImage(el)) {
+            // A drop-cap, a glyph or an inline formula picture: its alternative text belongs to the sentence.
+            if (alt.isNotEmpty() && ctx.kind != BlockKind.HEADING) run.text(alt)
+            return
+        }
+        flush(run, ctx)
+        registerAnchor(el)
+        val name = options.imageFor(el) ?: return
+        blocks.add(RawBlock(BlockKind.IMAGE, alt, image = name))
+    }
+
+    private fun svg(el: Element, ctx: Ctx, run: InlineRun) {
+        var flushed = false
+        for (candidate in el.allElements) {
+            if (candidate.normalName().substringAfter(':') != "image") continue
+            if (!flushed) {
+                flush(run, ctx)
+                flushed = true
+            }
+            val name = options.imageFor(candidate) ?: continue
+            val alt = TextUtil.collapse(candidate.attr("alt").ifEmpty { el.attr("aria-label") })
+            blocks.add(RawBlock(BlockKind.IMAGE, alt, image = name))
+        }
+        registerAnchor(el)
+    }
+
+    private fun isSmallImage(el: Element): Boolean {
+        val w = dimension(el.attr("width"))
+        val h = dimension(el.attr("height"))
+        if ((w != null && w <= 48) || (h != null && h <= 48)) return true
+        val cls = el.attr("class").lowercase()
+        return INLINE_IMAGE_CLASS.containsMatchIn(cls)
+    }
+
+    private fun dimension(value: String): Int? {
+        if (value.isBlank() || value.contains('%')) return null
+        return Regex("""^\s*(\d+)""").find(value)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    private fun math(el: Element, ctx: Ctx, run: InlineRun) {
+        val text = mathText(el)
+        if (text.isEmpty()) return
+        val display = el.attr("display").equals("block", ignoreCase = true) || (run.isBlank() && standsAlone(el))
+        if (display) {
+            flush(run, ctx)
+            registerAnchor(el)
+            blocks.add(RawBlock(BlockKind.FORMULA, text))
+        } else {
+            run.text(text)
+        }
+    }
+
+    /** True when nothing with text follows [el] before the next block: a formula alone on its line is displayed, not part of a sentence. */
+    private fun standsAlone(el: Element): Boolean {
+        var node = el.nextSibling()
+        while (node != null) {
+            if (node is TextNode) {
+                if (!node.isBlank) return false
+            } else if (node is Element) {
+                if (node.normalName() in BLOCK_TAGS) return true
+                if (node.normalName() != "br" && !TextUtil.isBlankText(node.text())) return false
+            }
+            node = node.nextSibling()
+        }
+        return true
+    }
+
+    private fun mathText(el: Element): String {
+        val alt = TextUtil.collapse(el.attr("alttext"))
+        if (alt.isNotEmpty()) return alt
+        val sb = StringBuilder()
+        collectMath(el, sb)
+        return TextUtil.collapse(sb.toString())
+    }
+
+    private fun collectMath(el: Element, sb: StringBuilder) {
+        for (node in el.childNodes()) {
+            when (node) {
+                is TextNode -> sb.append(node.wholeText)
+                is Element -> {
+                    val name = node.normalName()
+                    if (name == "annotation" || name == "annotation-xml") continue
+                    collectMath(node, sb)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun pre(el: Element, ctx: Ctx, run: InlineRun) {
+        flush(run, ctx)
+        registerAnchor(el)
+        val sb = StringBuilder()
+        collectPre(el, sb)
+        val lines = sb.toString().replace("\r\n", "\n").replace('\r', '\n').split('\n').map { it.trimEnd() }
+        val text = lines.dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }.joinToString("\n")
+        if (text.isBlank()) return
+        blocks.add(RawBlock(if (ctx.kind == BlockKind.FOOTNOTE) BlockKind.FOOTNOTE else BlockKind.CODE, text))
+    }
+
+    private fun collectPre(el: Element, sb: StringBuilder) {
+        for (node in el.childNodes()) {
+            when (node) {
+                is TextNode -> sb.append(node.wholeText)
+                is Element -> if (node.normalName() == "br") sb.append('\n') else if (node.normalName() !in SKIP_TAGS) collectPre(node, sb)
+                else -> Unit
+            }
+        }
+    }
+
+    private fun table(el: Element, ctx: Ctx, run: InlineRun) {
+        flush(run, ctx)
+        registerAnchor(el)
+        if (!isDataTable(el)) {
+            // Layout tables (a page laid out in cells) are walked like any container.
+            container(el, ctx)
+            return
+        }
+        val caption = el.children().firstOrNull { it.normalName() == "caption" }
+        if (caption != null) {
+            val text = TextUtil.collapse(caption.text())
+            if (text.isNotEmpty()) blocks.add(RawBlock(BlockKind.CAPTION, text))
+        }
+        val lines =
+            rowsOf(el).map { row -> cellsOf(row).joinToString("\t") { TextUtil.collapse(it.text()) } }.filter { line -> line.any { it != '\t' && !TextUtil.isBlankText(it.toString()) } }
+        if (lines.isNotEmpty()) blocks.add(RawBlock(BlockKind.TABLE, lines.joinToString("\n")))
+    }
+
+    private fun rowsOf(table: Element): List<Element> = table.getElementsByTag("tr").filter { nearestTable(it) === table }
+
+    private fun cellsOf(row: Element): List<Element> = row.children().filter { it.normalName() == "td" || it.normalName() == "th" }
+
+    private fun nearestTable(el: Element): Element? {
+        var p = el.parent()
+        while (p != null) {
+            if (p.normalName() == "table") return p
+            p = p.parent()
+        }
+        return null
+    }
+
+    private fun isDataTable(table: Element): Boolean {
+        val rows = rowsOf(table)
+        if (rows.isEmpty()) return false
+        val cells = rows.flatMap { cellsOf(it) }
+        if (cells.size < 2) return false
+        if (rows.maxOf { cellsOf(it).size } < 2) return false
+        for (cell in cells) {
+            val blocky = cell.getAllElements().any { it !== cell && it.normalName() in CELL_BLOCKS }
+            if (blocky && cell.text().length > 160) return false
+        }
+        if (rows.size == 1 && cells.all { it.text().length > 120 }) return false
+        return true
+    }
+
+    companion object {
+        private const val MAX_DEPTH = 250
+        private val SKIP_TAGS =
+            setOf(
+                "script", "style", "head", "title", "meta", "link", "noscript", "template", "iframe", "object", "embed", "canvas", "audio", "video", "source",
+                "track", "map", "area", "rt", "rp", "input", "select", "option", "textarea", "button", "dialog", "base", "param", "datalist", "optgroup",
+                "annotation", "annotation-xml", "nav", "colgroup", "col",
+            )
+        private val BLOCK_TAGS =
+            setOf(
+                "p", "div", "section", "article", "main", "header", "footer", "aside", "blockquote", "ul", "ol", "li", "dl", "dt", "dd", "figure", "figcaption",
+                "address", "details", "summary", "hgroup", "fieldset", "legend", "form", "body", "html", "center", "menu", "dir", "caption", "thead", "tbody",
+                "tfoot", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "nav", "noframes", "frameset", "frame", "dialog",
+            )
+        private val CELL_BLOCKS = setOf("p", "div", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "pre")
+        private val FOOTNOTE_TYPES = setOf("footnote", "endnote", "rearnote", "footnotes", "endnotes", "rearnotes", "note", "doc-footnote", "doc-endnote", "doc-footnotes", "doc-endnotes")
+        private val NOTEREF_TYPES = setOf("noteref", "doc-noteref")
+        private val BACKLINK_TYPES = setOf("backlink", "doc-backlink")
+        private val SKIPPED_TYPES = setOf("toc", "landmarks", "page-list", "doc-toc", "doc-pagelist", "pagebreak", "doc-pagebreak", "lot", "loi", "lov", "navigation")
+        private val BACKLINK_LABELS = setOf("↩", "⏎", "↑", "^", "↵", "↖", "Retour", "retour", "Back", "back", "Return", "[retour]", "[back]")
+        private val INLINE_IMAGE_CLASS = Regex("""(^|[\s_-])(inline|emoji|icon|glyph|math|formula|equation|symbol|dropcap|drop-cap|smiley|char)([\s_-]|$)""")
+
+        private fun types(el: Element): Set<String> {
+            val raw = (el.attr("epub:type") + " " + el.attr("role")).trim().lowercase()
+            if (raw.isEmpty()) return emptySet()
+            return raw.split(Regex("\\s+")).toSet()
+        }
+
+        private fun hasType(el: Element, wanted: Set<String>): Boolean {
+            if (!el.hasAttr("epub:type") && !el.hasAttr("role")) return false
+            return types(el).any { it in wanted }
+        }
+
+        private fun isSkippedType(el: Element): Boolean = hasType(el, SKIPPED_TYPES)
+
+        private fun isHidden(el: Element): Boolean {
+            if (el.hasAttr("hidden")) return true
+            val style = el.attr("style")
+            if (style.isEmpty()) return false
+            val s = style.lowercase().replace(" ", "")
+            return "display:none" in s || "visibility:hidden" in s
+        }
+    }
+}

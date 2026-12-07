@@ -20,6 +20,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
     }
+    // The exported Room schemas, for the migration test helper.
+    sourceSets.getByName("test").assets.directories.add("$projectDir/schemas")
 }
 
 dependencies {

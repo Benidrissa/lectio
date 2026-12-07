@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Title of the voice request: the media notification shows it while a question is read aloud. -->
+    <string name="reviews_audio_title">Révision</string>
+
+    <string name="reviews_title">Révisions du jour</string>
+    <string name="reviews_loading">Chargement des révisions</string>
+
+    <!-- Overview -->
+    <plurals name="reviews_due_count">
+        <item quantity="one">%d carte à revoir aujourd\'hui</item>
+        <item quantity="other">%d cartes à revoir aujourd\'hui</item>
+    </plurals>
+    <string name="reviews_estimate">Durée estimée&#160;: environ %1$s (indicatif)</string>
+    <string name="reviews_by_document">Par document</string>
+    <plurals name="reviews_document_cards">
+        <item quantity="one">%d carte</item>
+        <item quantity="other">%d cartes</item>
+    </plurals>
+    <string name="reviews_evidence_line">Les cartes viennent de questions vérifiées, rattachées à un passage du texte. Les intervalles, indicatifs (J+1, J+7, J+30, puis plus longs), s\'adaptent à vos réussites.</string>
+    <string name="reviews_evidence_open">Voir les sources sur les révisions espacées</string>
+    <string name="reviews_start">Commencer la révision</string>
+
+    <string name="reviews_nothing_due">Rien à revoir pour le moment.</string>
+    <string name="reviews_next_review">Prochaine révision %1$s.</string>
+    <string name="reviews_nothing_due_hint">Revenez quand une carte sera prête&#160;: Lectio vous la proposera ici.</string>
+    <string name="reviews_no_cards_title">Pas encore de carte à revoir</string>
+    <string name="reviews_no_cards_body">Les cartes se créent à la fin d\'une session de lecture avec pré-questions et révisions espacées. Chaque question devient une carte, à revoir dès le lendemain.</string>
+
+    <!-- Delays: when a card comes back -->
+    <string name="reviews_when_today">aujourd\'hui</string>
+    <string name="reviews_when_today_at">aujourd\'hui à %1$s</string>
+    <string name="reviews_when_tomorrow">demain</string>
+    <plurals name="reviews_when_days">
+        <item quantity="one">dans %d jour</item>
+        <item quantity="other">dans %d jours</item>
+    </plurals>
+    <plurals name="reviews_when_months">
+        <item quantity="one">dans %d mois</item>
+        <item quantity="other">dans %d mois</item>
+    </plurals>
+    <plurals name="reviews_when_years">
+        <item quantity="one">dans %d an</item>
+        <item quantity="other">dans %d ans</item>
+    </plurals>
+
+    <!-- Voice mode -->
+    <string name="reviews_voice_title">Révision à voix haute</string>
+    <string name="reviews_voice_description">Lectio lit chaque question, puis vous répondez de vive voix.</string>
+    <string name="reviews_voice_no_voice">Aucune voix naturelle n\'est prête pour cette langue. Lectio n\'utilise jamais de voix robotique&#160;: choisissez ou téléchargez une voix pour réviser à voix haute.</string>
+    <string name="reviews_voice_needs_validation">Une voix est installée, mais vous ne l\'avez pas encore écoutée et acceptée. Choisissez-la pour réviser à voix haute.</string>
+    <string name="reviews_voice_failed">La voix n\'a pas pu lire cette carte. Vous pouvez continuer en touchant l\'écran.</string>
+    <string name="reviews_choose_voice">Choisir une voix</string>
+    <string name="reviews_voice_speaking">La question est lue à voix haute…</string>
+    <string name="reviews_voice_answer_now">Répondre maintenant</string>
+    <string name="reviews_voice_listening">Je vous écoute. Répondez à voix haute.</string>
+    <string name="reviews_voice_listening_wait">En attente de votre voix…</string>
+    <string name="reviews_voice_stop_listening">Arrêter l\'écoute</string>
+    <string name="reviews_voice_reading_answer">La réponse est lue à voix haute…</string>
+    <string name="reviews_voice_stop">Arrêter la voix</string>
+
+    <!-- Dictation -->
+    <string name="reviews_dictate">Dicter la réponse</string>
+    <string name="reviews_dictation_unavailable">Ce téléphone n\'a pas de reconnaissance vocale&#160;: répondez par écrit ou dans votre tête.</string>
+    <string name="reviews_dictation_denied">Le micro n\'est pas autorisé&#160;: répondez par écrit ou dans votre tête. Vous pouvez l\'autoriser dans les réglages du téléphone.</string>
+    <string name="reviews_dictation_offline">Le pack de reconnaissance vocale hors ligne n\'est pas installé pour cette langue&#160;: répondez par écrit ou dans votre tête.</string>
+    <string name="reviews_dictation_silent">Rien n\'a été compris. Vous pouvez réessayer, ou répondre par écrit ou dans votre tête.</string>
+    <string name="reviews_dictation_retry">Réessayer</string>
+
+    <!-- A review -->
+    <string name="reviews_progress">%1$d sur %2$d</string>
+    <string name="reviews_progress_description">Carte %1$d sur %2$d</string>
+    <string name="reviews_finish">Terminer</string>
+    <string name="reviews_finish_description">Terminer la séance de révision</string>
+    <string name="reviews_question_title">Question</string>
+    <string name="reviews_answer_label">Votre réponse (facultatif)</string>
+    <string name="reviews_answer_support">Vous pouvez aussi répondre dans votre tête, puis voir la réponse.</string>
+    <string name="reviews_show_answer">Voir la réponse</string>
+    <string name="reviews_your_answer">Votre réponse</string>
+    <string name="reviews_correct_answer">Réponse</string>
+    <string name="reviews_passage_title">Passage du document</string>
+    <string name="reviews_quote">«&#160;%1$s&#160;»</string>
+    <string name="reviews_see_passage">Voir le passage</string>
+    <string name="reviews_grade_prompt">Comment était votre rappel&#160;?</string>
+    <string name="reviews_grade_forgot">Oublié</string>
+    <string name="reviews_grade_good">Su</string>
+    <string name="reviews_grade_easy">Facile</string>
+    <string name="reviews_grade_hint">Délais indicatifs, ajustés à vos réussites.</string>
+    <string name="reviews_grade_description">%1$s, la carte reviendra %2$s</string>
+    <string name="reviews_save_failed">Cette note n\'a pas pu être enregistrée. Réessayez.</string>
+
+    <!-- Wrong question -->
+    <string name="reviews_flag">Question incorrecte</string>
+    <string name="reviews_flag_title">Retirer cette question&#160;?</string>
+    <string name="reviews_flag_body">Elle ne sera plus proposée en révision. Utilisez cette action quand la question est fausse, ambiguë ou sans rapport avec le passage.</string>
+    <string name="reviews_flag_confirm">Retirer</string>
+    <string name="reviews_flag_cancel">Annuler</string>
+
+    <!-- End of a session -->
+    <string name="reviews_summary_title">Séance terminée</string>
+    <string name="reviews_summary_line">%1$s, %2$s.</string>
+    <plurals name="reviews_summary_reviewed">
+        <item quantity="one">%d carte revue</item>
+        <item quantity="other">%d cartes revues</item>
+    </plurals>
+    <plurals name="reviews_summary_known">
+        <item quantity="one">%d sue</item>
+        <item quantity="other">%d sues</item>
+    </plurals>
+    <plurals name="reviews_summary_removed">
+        <item quantity="one">%d carte retirée des révisions.</item>
+        <item quantity="other">%d cartes retirées des révisions.</item>
+    </plurals>
+    <plurals name="reviews_summary_remaining">
+        <item quantity="one">Il reste %d carte à revoir aujourd\'hui.</item>
+        <item quantity="other">Il reste %d cartes à revoir aujourd\'hui.</item>
+    </plurals>
+    <string name="reviews_summary_back">Retour aux révisions</string>
+</resources>

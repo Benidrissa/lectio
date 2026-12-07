@@ -27,6 +27,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.litertlm.android)
+    // Anthropic's official Java SDK (OkHttp transport included), for the optional cloud model.
+    implementation("com.anthropic:anthropic-java:3.17.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

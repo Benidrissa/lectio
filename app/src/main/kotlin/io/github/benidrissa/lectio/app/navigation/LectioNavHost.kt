@@ -1,0 +1,158 @@
+package io.github.benidrissa.lectio.app.navigation
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+import io.github.benidrissa.lectio.feature.library.ImportRequest
+import io.github.benidrissa.lectio.feature.settings.SettingsPage
+import io.github.benidrissa.lectio.ui.LocalGraph
+
+private const val FADE_IN_MS = 180
+private const val FADE_OUT_MS = 120
+
+/** All the destinations of the app and how they lead to one another. */
+@Composable
+internal fun LectioNavHost(
+    navController: NavHostController,
+    screens: Screens,
+    pendingImport: ImportRequest?,
+    onImportConsumed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sessions = LocalGraph.current.sessions
+    val scope = rememberCoroutineScope()
+    val flow = remember(navController, sessions, scope) { SessionNavigator(navController, sessions, scope) }
+    val fill = Modifier.fillMaxSize()
+    val openSources = { navController.navigate(Routes.settingsPage(SettingsPage.SOURCES)) { launchSingleTop = true } }
+    val openVoices = { navController.navigate(Routes.settingsPage(SettingsPage.VOICES)) { launchSingleTop = true } }
+    val goBack: () -> Unit = { navController.popBackStack() }
+
+    val idArgument = navArgument(Routes.ARG_ID) { type = NavType.StringType }
+    val sessionArgument =
+        navArgument(Routes.ARG_SESSION) {
+            type = NavType.LongType
+            defaultValue = Routes.NO_SESSION
+        }
+    val blockArgument =
+        navArgument(Routes.ARG_BLOCK) {
+            type = NavType.IntType
+            defaultValue = Routes.NO_BLOCK
+        }
+
+    NavHost(
+        navController = navController,
+        startDestination = Routes.LIBRARY,
+        modifier = modifier,
+        // Short fades: a slow transition between two tabs feels like waiting, and the screens draw their own background.
+        enterTransition = { fadeIn(tween(FADE_IN_MS)) },
+        exitTransition = { fadeOut(tween(FADE_OUT_MS)) },
+        popEnterTransition = { fadeIn(tween(FADE_IN_MS)) },
+        popExitTransition = { fadeOut(tween(FADE_OUT_MS)) },
+    ) {
+        composable(Routes.LIBRARY) {
+            screens.LibraryTab(
+                onOpenDocument = { id -> navController.navigate(Routes.document(id)) { launchSingleTop = true } },
+                pendingImport = pendingImport,
+                onImportConsumed = onImportConsumed,
+                modifier = fill,
+            )
+        }
+        composable(Routes.REVIEWS) {
+            screens.ReviewsTab(
+                onOpenPassage = { documentId, block -> flow.openPassage(documentId, block) },
+                onOpenSources = openSources,
+                onOpenVoices = openVoices,
+                modifier = fill,
+            )
+        }
+        composable(Routes.PROGRESS) {
+            screens.ProgressTab(
+                onOpenReviews = { navController.navigateToTab(Routes.REVIEWS) },
+                onOpenSources = openSources,
+                modifier = fill,
+            )
+        }
+        composable(Routes.SETTINGS) { screens.SettingsTab(fill) }
+
+        composable(Routes.SETTINGS_PAGE, arguments = listOf(navArgument(Routes.ARG_PAGE) { type = NavType.StringType })) { entry ->
+            val page =
+                runCatching { SettingsPage.valueOf(entry.arguments?.getString(Routes.ARG_PAGE).orEmpty()) }.getOrDefault(SettingsPage.MAIN)
+            screens.SettingsAt(page, onExit = goBack, modifier = fill)
+        }
+
+        composable(Routes.DOCUMENT, arguments = listOf(idArgument)) { entry ->
+            val documentId = entry.documentId
+            screens.DocumentSheet(
+                documentId = documentId,
+                onStart = { sessionId -> flow.start(documentId, sessionId) },
+                onOpenSources = openSources,
+                onBack = goBack,
+                modifier = fill,
+            )
+        }
+
+        composable(Routes.PREQUESTIONS, arguments = listOf(idArgument, sessionArgument)) { entry ->
+            val documentId = entry.documentId
+            val sessionId = entry.sessionId
+            screens.PreQuestions(
+                documentId = documentId,
+                sessionId = sessionId,
+                onDone = { flow.preQuestionsDone(documentId, sessionId) },
+                onOpenSources = openSources,
+                onBack = goBack,
+                modifier = fill,
+            )
+        }
+
+        composable(Routes.READER, arguments = listOf(idArgument, sessionArgument, blockArgument)) { entry ->
+            val documentId = entry.documentId
+            val sessionId = entry.sessionId
+            screens.Reader(
+                documentId = documentId,
+                sessionId = sessionId,
+                startBlock = entry.startBlock,
+                onExit = { exit -> flow.readerExit(documentId, sessionId, exit) },
+                onOpenVoices = openVoices,
+                onOpenSources = openSources,
+                onBack = goBack,
+                modifier = fill,
+            )
+        }
+
+        composable(Routes.RECALL, arguments = listOf(idArgument, sessionArgument)) { entry ->
+            val documentId = entry.documentId
+            val sessionId = entry.sessionId
+            screens.Recall(
+                documentId = documentId,
+                sessionId = sessionId,
+                onDone = { flow.recallDone(documentId, sessionId) },
+                onOpenPassage = { block -> flow.openPassage(documentId, block) },
+                onOpenSources = openSources,
+                onBack = goBack,
+                modifier = fill,
+            )
+        }
+
+        composable(Routes.WRAPUP, arguments = listOf(idArgument, sessionArgument)) { entry ->
+            val documentId = entry.documentId
+            screens.WrapUp(
+                documentId = documentId,
+                sessionId = entry.sessionId,
+                onFinished = flow::finished,
+                onOpenPassage = { block -> flow.openPassage(documentId, block) },
+                onOpenSources = openSources,
+                modifier = fill,
+            )
+        }
+    }
+}

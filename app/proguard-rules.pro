@@ -30,3 +30,6 @@
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+
+# The daily review job is created by WorkManager from its class name.
+-keep class io.github.benidrissa.lectio.app.reminders.ReviewReminderWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }

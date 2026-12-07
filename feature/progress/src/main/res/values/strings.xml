@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_title">Progrès</string>
+    <string name="progress_loading">Chargement des chiffres</string>
+
+    <string name="progress_out_of">%1$d sur %2$d</string>
+    <string name="progress_out_of_percent">%1$d sur %2$d (%3$d&#160;%%)</string>
+
+    <!-- One discreet line at most, only when earned -->
+    <string name="progress_encourage_reviews">Une bonne part de vos révisions est retenue.</string>
+    <string name="progress_encourage_regular">Une pratique régulière cette semaine.</string>
+
+    <!-- Memorisation -->
+    <string name="progress_memory_title">Mémorisation</string>
+    <string name="progress_memory_empty">Ce que vous retenez apparaîtra ici&#160;: les réponses justes aux questions, les idées retrouvées lors d\'un rappel et les révisions réussies.</string>
+    <string name="progress_quiz_label">Réponses justes aux questions</string>
+    <string name="progress_quiz_empty">Après vos premières pré-questions.</string>
+    <string name="progress_recall_label">Idées retrouvées dans vos rappels</string>
+    <string name="progress_recall_empty">Après votre premier rappel.</string>
+    <string name="progress_reviews_done_label">Révisions réussies</string>
+    <string name="progress_reviews_done_empty">Après vos premières révisions.</string>
+
+    <!-- Documents and sessions -->
+    <string name="progress_documents_title">Documents</string>
+    <string name="progress_documents_label">Documents terminés</string>
+    <string name="progress_documents_empty">Aucun document pour l\'instant.</string>
+    <string name="progress_sessions_title">Sessions</string>
+    <string name="progress_sessions_label">Sessions de travail</string>
+    <string name="progress_sessions_useful_label">Sessions jugées utiles</string>
+    <string name="progress_sessions_useful_empty">Aucune session évaluée pour l\'instant.</string>
+    <string name="progress_sessions_empty">Aucune session pour l\'instant&#160;: le temps passé et vos évaluations apparaîtront ici.</string>
+    <string name="progress_time_label">Temps passé à maîtriser vos documents</string>
+    <string name="progress_time_note">Ce qui compte, c\'est le temps total qu\'il faut pour maîtriser un document, relectures comprises.</string>
+
+    <!-- Regularity -->
+    <string name="progress_regularity_title">Régularité</string>
+    <plurals name="progress_week_days">
+        <item quantity="one">%d jour actif cette semaine</item>
+        <item quantity="other">%d jours actifs cette semaine</item>
+    </plurals>
+    <plurals name="progress_calendar_description">
+        <item quantity="one">Quatre dernières semaines&#160;: %d jour actif</item>
+        <item quantity="other">Quatre dernières semaines&#160;: %d jours actifs</item>
+    </plurals>
+    <string name="progress_regularity_empty">Les jours où vous lisez ou révisez apparaîtront ici.</string>
+    <string name="progress_calendar_legend">Un point plein marque un jour avec une session ou une révision.</string>
+    <string-array name="progress_weekdays">
+        <item>L</item>
+        <item>M</item>
+        <item>M</item>
+        <item>J</item>
+        <item>V</item>
+        <item>S</item>
+        <item>D</item>
+    </string-array>
+
+    <!-- Reviews -->
+    <string name="progress_reviews_title">Révisions</string>
+    <string name="progress_cards_total">Cartes de révision</string>
+    <string name="progress_cards_due">À revoir aujourd\'hui</string>
+    <string name="progress_cards_empty">Pas encore de carte&#160;: elles viennent des questions vérifiées d\'une session de lecture avec révisions espacées.</string>
+    <string name="progress_review_now">Réviser maintenant</string>
+
+    <!-- Footer -->
+    <string name="progress_privacy">Ces chiffres restent sur ce téléphone&#160;: Lectio ne les envoie nulle part.</string>
+    <string name="progress_sources">Sur quoi s\'appuie Lectio&#160;?</string>
+</resources>

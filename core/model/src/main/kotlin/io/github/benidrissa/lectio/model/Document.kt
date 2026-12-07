@@ -115,6 +115,105 @@ data class DocumentContent(
     val sections: List<Section>,
 )
 
+/**
+ * A part of a document that can be worked on by itself: a chapter of a book, a section of a course. It is one heading together
+ * with everything under it, up to the next heading of the same or a higher level. Blocks are inclusive.
+ */
+data class DocumentPart(
+    /** The section that opens the part. */
+    val section: Int,
+    val title: String,
+    val level: Int,
+    val firstBlock: Int,
+    val lastBlock: Int,
+    /** Words of running text in the part, sub-sections included. */
+    val wordCount: Int,
+)
+
+/** The part opened by section [sectionIndex]: that section and its sub-sections. */
+fun DocumentContent.partOf(sectionIndex: Int): DocumentPart {
+    val start = sections[sectionIndex.coerceIn(0, sections.lastIndex)]
+    var end = start.index
+    var words = start.wordCount
+    // An untitled opening section (level 0) stands alone.
+    if (start.level > 0) {
+        var next = start.index + 1
+        while (next < sections.size && sections[next].level > start.level) {
+            end = next
+            words += sections[next].wordCount
+            next++
+        }
+    }
+    return DocumentPart(start.index, start.title, start.level, start.firstBlock, sections[end].lastBlock, words)
+}
+
+/** The index of the section holding [block]. */
+fun DocumentContent.sectionOfBlock(block: Int): Int {
+    if (blocks.isEmpty()) return 0
+    return blocks[block.coerceIn(0, blocks.lastIndex)].section.coerceIn(0, sections.lastIndex)
+}
+
+/** A part with fewer words than this is not worth a sitting: a title page, a dedication, a bare heading. */
+private const val MIN_PART_WORDS = 250
+
+/**
+ * The part to propose for one sitting when the whole document is too long: the first part with real text at or after [block]
+ * (title pages and other parts of a few words are skipped), narrowed to its first sub-part when it holds more than [maxWords]
+ * words, or widened to the largest enclosing part that still fits. Null when the document has no headings to divide it, or
+ * when it is short enough to be taken whole.
+ */
+fun DocumentContent.suggestedPart(block: Int, maxWords: Int): DocumentPart? {
+    val total = sections.sumOf { it.wordCount }
+    if (total <= maxWords || sections.size < 2) return null
+    val minWords = minOf(MIN_PART_WORDS, maxWords)
+
+    // The first section at or after the reading position that opens a part with real text; failing that, the last one before.
+    val start = sectionOfBlock(block)
+    var anchor = start
+    while (anchor < sections.size && partOf(anchor).wordCount < minWords) anchor++
+    if (anchor >= sections.size) {
+        anchor = start
+        while (anchor >= 0 && partOf(anchor).wordCount < minWords) anchor--
+        if (anchor < 0) return null
+    }
+
+    var index = anchor
+    var chosen = partOf(index)
+    // Too long for one sitting: go down to its first sub-part with real text, as far as needed.
+    while (chosen.wordCount > maxWords) {
+        val level = sections[index].level
+        if (level <= 0) break
+        var child = index + 1
+        var found = -1
+        while (child < sections.size && sections[child].level > level) {
+            if (partOf(child).wordCount >= minWords) {
+                found = child
+                break
+            }
+            child++
+        }
+        if (found < 0) break
+        index = found
+        chosen = partOf(found)
+    }
+    // Short enough: widen to the largest enclosing part that still fits.
+    if (chosen.wordCount <= maxWords) {
+        var up = index
+        while (true) {
+            val level = sections[up].level
+            if (level <= 1) break
+            var parent = up - 1
+            while (parent >= 0 && sections[parent].level >= level) parent--
+            if (parent < 0) break
+            val wider = partOf(parent)
+            if (wider.wordCount > maxWords) break
+            up = parent
+            chosen = wider
+        }
+    }
+    return if (chosen.firstBlock == 0 && chosen.lastBlock == blocks.lastIndex) null else chosen
+}
+
 /** A stretch of one block: `[start, end)` in its text. Used to tie a question or an idea to its source. */
 @Serializable
 data class Passage(val block: Int, val start: Int, val end: Int)

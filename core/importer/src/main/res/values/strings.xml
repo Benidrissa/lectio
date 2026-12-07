@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="importer_untitled">Document sans titre</string>
+    <string name="importer_abstract_heading">Résumé</string>
+
+    <string name="importer_detail_http">Le serveur a répondu avec le code %1$d.</string>
+    <string name="importer_detail_access_denied">L\'accès à cette adresse est refusé.</string>
+    <string name="importer_detail_invalid_link">Cette adresse n\'est pas valide.</string>
+    <string name="importer_detail_unsupported_link">Ce type d\'adresse n\'est pas pris en charge.</string>
+    <string name="importer_detail_tls">La connexion sécurisée a échoué.</string>
+    <string name="importer_detail_redirects">Trop de redirections successives.</string>
+    <string name="importer_detail_ocr_unavailable">Le moteur de reconnaissance de texte n\'a pas pu démarrer.</string>
+    <string name="importer_detail_ocr_data">Les données de langue de la reconnaissance de texte sont introuvables.</string>
+    <string name="importer_detail_render">Les pages du PDF n\'ont pas pu être affichées.</string>
+    <string name="importer_detail_memory">La mémoire du téléphone est insuffisante.</string>
+    <string name="importer_detail_technical">Erreur technique&#160;: %1$s.</string>
+    <string name="importer_detail_unreadable">Le fichier n\'a pas pu être lu.</string>
+    <string name="importer_detail_no_pages">Ce PDF ne contient aucune page.</string>
+    <string name="importer_detail_pdf_locked">Ce PDF n\'autorise pas l\'extraction de son texte.</string>
+    <string name="importer_detail_text_too_large">Ce texte est trop long pour être ouvert.</string>
+    <string name="importer_detail_private_file">Ce fichier appartient à Lectio et ne peut pas être importé.</string>
+</resources>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An open book. On the right page the first line is lit and the others are calm: the way the skim mode reads. The book stays
+     inside the 66 dp safe zone of the adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cover edge, under the pages -->
+    <path
+        android:fillColor="#CFE6F2"
+        android:pathData="M25,70 C36,67 47,69 54,75 L54,78.5 C47,72.5 36,70.5 25,73.5 Z" />
+    <path
+        android:fillColor="#CFE6F2"
+        android:pathData="M83,70 C72,67 61,69 54,75 L54,78.5 C61,72.5 72,70.5 83,73.5 Z" />
+    <!-- Pages -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,41 C47,35 36,33 25,36 L25,70 C36,67 47,69 54,75 Z" />
+    <path
+        android:fillColor="#EAF4FA"
+        android:pathData="M54,41 C61,35 72,33 83,36 L83,70 C72,67 61,69 54,75 Z" />
+    <!-- Spine -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,41 L54,75"
+        android:strokeColor="#1F5E7A"
+        android:strokeAlpha="0.45"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.2" />
+    <!-- Left page: calm lines -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,45 L48,47 M31,51 L48,53 M31,57 L48,59 M31,63 L42,64.2"
+        android:strokeColor="#1F5E7A"
+        android:strokeAlpha="0.35"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+    <!-- Right page: calm lines, and the one that is lit -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M60,53 L77,51 M60,59 L77,57 M60,65 L71,64"
+        android:strokeColor="#1F5E7A"
+        android:strokeAlpha="0.35"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M60,47 L77,45"
+        android:strokeColor="#E3A33B"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.6" />
+</vector>

@@ -1,0 +1,283 @@
+package io.github.benidrissa.lectio.ai
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.LlmException
+import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmRequest
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.IOException
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.Json
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class CloudClientTest {
+    private val server = MockWebServer()
+    private val texts = AiTexts(ApplicationProvider.getApplicationContext())
+    private val key = "sk-ant-api03-test-key-0123456789"
+    private lateinit var cloud: ClaudeCloud
+
+    @Before
+    fun setUp() {
+        server.start()
+        cloud = newCloud()
+    }
+
+    @After
+    fun tearDown() {
+        cloud.reset()
+        server.shutdown()
+    }
+
+    private fun newCloud(timeouts: CloudTimeouts = CloudTimeouts()) =
+        ClaudeCloud(texts, baseUrl = server.url("/").toString().trimEnd('/'), timeouts = timeouts, maxRetries = 0)
+
+    private fun error(status: Int, type: String): MockResponse =
+        MockResponse()
+            .setResponseCode(status)
+            .setHeader("content-type", "application/json")
+            .setHeader("x-should-retry", "false")
+            .setBody("""{"type":"error","error":{"type":"$type","message":"detail for $type"},"request_id":"req_1"}""")
+
+    private fun failureOf(request: LlmRequest = LlmRequest(prompt = "Bonjour")): LlmException =
+        runBlocking {
+            try {
+                cloud.complete(key, request)
+                fail("expected an LlmException")
+                error("unreachable")
+            } catch (e: LlmException) {
+                e
+            }
+        }
+
+    @Test
+    fun `request carries the model, low effort, the fallback opt-in and no sampling parameters`() {
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(system = "Sois bref.", prompt = "Bonjour", maxOutputTokens = 700, temperature = 0.2f)) }
+
+        val request = server.takeRequest(40, TimeUnit.SECONDS)
+        assertNotNull(request)
+        request!!
+        assertEquals("POST", request.method)
+        assertTrue(request.path.orEmpty().startsWith("/v1/messages"))
+        assertEquals(key, request.getHeader("x-api-key"))
+        assertEquals("the key goes in x-api-key only", null, request.getHeader("Authorization"))
+        assertNotNull(request.getHeader("anthropic-version"))
+        assertTrue(request.getHeader("anthropic-beta").orEmpty().contains("server-side-fallback-2026-07-01"))
+
+        val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+        assertEquals("claude-opus-5-5", body.getValue("model").jsonPrimitive.content)
+        assertEquals(16000, body.getValue("max_tokens").jsonPrimitive.int)
+        assertEquals("low", body.getValue("output_config").jsonObject.getValue("effort").jsonPrimitive.content)
+        assertEquals(JsonPrimitive("default"), body.getValue("fallbacks"))
+        assertEquals("Sois bref.", body.getValue("system").jsonPrimitive.content)
+        for (rejected in listOf("temperature", "top_p", "top_k", "thinking", "tool_choice", "tools", "stream")) {
+            assertFalse("$rejected must not be sent to this model", rejected in body.keys)
+        }
+
+        // One user message, and nothing after it: no prefill.
+        val messages = body.getValue("messages").jsonArray
+        assertEquals(1, messages.size)
+        val message = messages[0].jsonObject
+        assertEquals("user", message.getValue("role").jsonPrimitive.content)
+        assertEquals("Bonjour", textOf(message))
+    }
+
+    private fun textOf(message: JsonObject): String {
+        val content = message.getValue("content")
+        return if (content is JsonPrimitive) content.content else content.jsonArray.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.content.orEmpty() }
+    }
+
+    @Test
+    fun `a request without a system prompt sends none`() {
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "Bonjour")) }
+        val body = Json.parseToJsonElement(server.takeRequest(40, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+        assertFalse("system" in body.keys)
+    }
+
+    @Test
+    fun `an output budget above the default is kept, a smaller one is raised to cover the thinking`() {
+        server.enqueue(cloudReply())
+        server.enqueue(cloudReply())
+        runBlocking {
+            cloud.complete(key, LlmRequest(prompt = "a", maxOutputTokens = 40_000))
+            cloud.complete(key, LlmRequest(prompt = "b", maxOutputTokens = 50))
+        }
+        val first = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val second = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(40_000, first.getValue("max_tokens").jsonPrimitive.int)
+        assertEquals(16_000, second.getValue("max_tokens").jsonPrimitive.int)
+    }
+
+    @Test
+    fun `the reply is the text blocks only, from the model that served it`() {
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_02","type":"message","role":"assistant","model":"claude-opus-4-8",
+                 "content":[
+                   {"type":"thinking","thinking":"","signature":"sig"},
+                   {"type":"text","text":"Première partie. "},
+                   {"type":"text","text":"Deuxième partie."}],
+                 "stop_reason":"end_turn","stop_sequence":null,
+                 "usage":{"input_tokens":10,"output_tokens":5}}
+                """.trimIndent(),
+            ),
+        )
+        val reply = runBlocking { cloud.complete(key, LlmRequest(prompt = "Bonjour")) }
+        assertEquals("Première partie. Deuxième partie.", reply.text)
+        assertEquals(AiEngineKind.CLOUD, reply.engine)
+        assertEquals("claude-opus-4-8", reply.model)
+    }
+
+    @Test
+    fun `a refusal is an error with a French message, whatever the content holds`() {
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_03","type":"message","role":"assistant","model":"claude-opus-5-5",
+                 "content":[{"type":"text","text":"Je ne peux pas."}],
+                 "stop_reason":"refusal","stop_sequence":null,
+                 "stop_details":{"type":"refusal","category":"cyber","explanation":null},
+                 "usage":{"input_tokens":10,"output_tokens":5}}
+                """.trimIndent(),
+            ),
+        )
+        val failure = failureOf()
+        assertEquals(LlmFailure.OTHER, failure.failure)
+        assertEquals(texts.get(R.string.ai_error_cloud_refused), failure.message)
+    }
+
+    @Test
+    fun `a reply cut before any text is reported as cut, an empty one as empty`() {
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_04","type":"message","role":"assistant","model":"claude-opus-5-5",
+                 "content":[{"type":"thinking","thinking":"","signature":"sig"}],
+                 "stop_reason":"max_tokens","stop_sequence":null,
+                 "usage":{"input_tokens":10,"output_tokens":16000}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_05","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],
+                 "stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":0}}
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(texts.get(R.string.ai_error_cloud_truncated), failureOf().message)
+        assertEquals(texts.get(R.string.ai_error_cloud_empty), failureOf().message)
+    }
+
+    @Test
+    fun `errors map to the failures of the contract, most specific first`() {
+        val cases =
+            listOf(
+                Triple(401, "authentication_error", LlmFailure.UNAUTHORIZED to R.string.ai_error_cloud_unauthorized),
+                Triple(403, "permission_error", LlmFailure.UNAUTHORIZED to R.string.ai_error_cloud_unauthorized),
+                Triple(429, "rate_limit_error", LlmFailure.RATE_LIMITED to R.string.ai_error_cloud_rate_limited),
+                Triple(504, "timeout_error", LlmFailure.NETWORK to R.string.ai_error_cloud_network),
+                Triple(529, "overloaded_error", LlmFailure.OTHER to R.string.ai_error_cloud_overloaded),
+                Triple(500, "api_error", LlmFailure.OTHER to R.string.ai_error_cloud_other),
+                Triple(402, "billing_error", LlmFailure.OTHER to R.string.ai_error_cloud_billing),
+                Triple(404, "not_found_error", LlmFailure.OTHER to R.string.ai_error_cloud_model_unavailable),
+                Triple(400, "invalid_request_error", LlmFailure.OTHER to R.string.ai_error_cloud_other),
+            )
+        for ((status, type, expected) in cases) {
+            server.enqueue(error(status, type))
+            val failure = failureOf()
+            assertEquals("HTTP $status", expected.first, failure.failure)
+            assertEquals("HTTP $status", texts.get(expected.second), failure.message)
+            assertFalse("the key must never appear in an error", failure.toString().contains(key))
+        }
+    }
+
+    @Test
+    fun `a connection that drops is a network failure`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        val failure = failureOf()
+        assertEquals(LlmFailure.NETWORK, failure.failure)
+        assertEquals(texts.get(R.string.ai_error_cloud_network), failure.message)
+    }
+
+    @Test
+    fun `a server that never answers is a network failure after the timeout`() {
+        val impatient = newCloud(CloudTimeouts(Duration.ofSeconds(2), Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(3)))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val failure =
+            runBlocking {
+                try {
+                    impatient.complete(key, LlmRequest(prompt = "Bonjour"))
+                    null
+                } catch (e: LlmException) {
+                    e
+                }
+            }
+        impatient.reset()
+        assertEquals(LlmFailure.NETWORK, failure?.failure)
+    }
+
+    @Test
+    fun `cancelling the caller returns at once and is not turned into an error`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        runBlocking {
+            val call = async(start = CoroutineStart.UNDISPATCHED) { cloud.complete(key, LlmRequest(prompt = "Bonjour")) }
+            assertNotNull(server.takeRequest(40, TimeUnit.SECONDS))
+            call.cancel()
+            withTimeout(5_000) { call.join() }
+            assertTrue(call.isCancelled)
+        }
+    }
+
+    @Test
+    fun `the client is rebuilt when the key changes and reused otherwise`() {
+        server.enqueue(cloudReply())
+        server.enqueue(cloudReply())
+        server.enqueue(cloudReply())
+        runBlocking {
+            cloud.complete(key, LlmRequest(prompt = "1"))
+            cloud.complete(key, LlmRequest(prompt = "2"))
+            cloud.complete("sk-ant-other", LlmRequest(prompt = "3"))
+        }
+        assertEquals(key, server.takeRequest().getHeader("x-api-key"))
+        assertEquals(key, server.takeRequest().getHeader("x-api-key"))
+        assertEquals("sk-ant-other", server.takeRequest().getHeader("x-api-key"))
+    }
+
+    @Test
+    fun `plain network exceptions are mapped too`() {
+        assertEquals(LlmFailure.NETWORK, mapCloudError(IOException("reset"), texts).failure)
+        assertEquals(LlmFailure.OTHER, mapCloudError(IllegalStateException("bug"), texts).failure)
+        val already = LlmException(LlmFailure.RATE_LIMITED, "déjà")
+        assertEquals(already, mapCloudError(already, texts))
+    }
+}

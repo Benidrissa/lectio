@@ -88,6 +88,13 @@ interface QuestionService {
      */
     fun generate(documentId: String, focus: PlanFocus = PlanFocus.WHOLE_DOCUMENT, maxQuestions: Int = 12): Flow<GenerationProgress>
 
+    /**
+     * Like [generate], for the part of the document that [plan] covers ([ReadingPlan.firstBlock]..[ReadingPlan.lastBlock]) and its
+     * [ReadingPlan.focus]. Implementations write questions only on that part; this default ignores the part.
+     */
+    fun generate(documentId: String, plan: ReadingPlan, maxQuestions: Int): Flow<GenerationProgress> =
+        generate(documentId, plan.focus, maxQuestions)
+
     suspend fun saveGuess(questionId: Long, guess: String?, mode: AnswerMode)
 
     /** Marks the answers of the document as shown. */
@@ -141,6 +148,13 @@ interface RecallService {
         mode: AnswerMode,
         focus: PlanFocus = PlanFocus.WHOLE_DOCUMENT,
     ): RecallResult
+
+    /**
+     * Like [compare], against the main ideas of the part of the document that [plan] covers only. Implementations limit the ideas
+     * to that part; this default ignores the part.
+     */
+    suspend fun compare(documentId: String, sessionId: Long?, text: String, mode: AnswerMode, plan: ReadingPlan): RecallResult =
+        compare(documentId, sessionId, text, mode, plan.focus)
 }
 
 enum class ReviewGrade { FORGOT, GOOD, EASY }

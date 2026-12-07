@@ -26,9 +26,13 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    // Reads the full-text XML (JATS) that Europe PMC serves for open-access papers.
+    implementation(libs.jsoup)
     implementation(libs.pdfbox.android)
     implementation(libs.tesseract4android)
 
+    // The real format readers, so that one test runs what the phone runs: PdfBox lines into the real PDF structurer.
+    testImplementation(project(":core:parsing"))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

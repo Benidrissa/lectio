@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of :core:ai that reach the person through AiStatus.lastError, the model catalogue and the errors of the contract. -->
+<resources>
+    <!-- Model catalogue -->
+    <string name="ai_model_gemma_name">Gemma 4 E2B</string>
+    <string name="ai_model_gemma_note">Pour les téléphones récents avec 8&#160;Go de mémoire ou plus. Téléchargement de 2,6&#160;Go. Modèle ouvert de Google, qui comprend bien le français.</string>
+    <string name="ai_model_qwen_name">Qwen 2.5 1,5B</string>
+    <string name="ai_model_qwen_note">Pour les téléphones avec 6&#160;Go de mémoire ou plus. Téléchargement de 1,6&#160;Go. Plus léger et plus rapide, mais moins précis en français&#160;: les questions seront plus simples.</string>
+    <string name="ai_license_apache">Apache 2.0</string>
+    <string name="ai_model_imported_license">Selon le fichier importé</string>
+    <string name="ai_model_imported_note">Fichier choisi par vous. Lectio ne peut pas en dire plus sur ce modèle.</string>
+
+    <!-- The model on the phone -->
+    <string name="ai_error_not_ready">Aucun modèle n\'est prêt à répondre. Installez un modèle sur le téléphone ou activez le cloud dans les réglages.</string>
+    <string name="ai_error_local_unsupported">Ce téléphone ne peut pas exécuter de modèle d\'IA&#160;: il faut un processeur 64&#160;bits et au moins 6&#160;Go de mémoire.</string>
+    <string name="ai_error_local_oom">Le téléphone n\'a pas assez de mémoire libre pour ce modèle. Fermez d\'autres applications et réessayez.</string>
+    <string name="ai_error_local_load">Le modèle n\'a pas pu être chargé. Supprimez-le puis installez-le de nouveau.</string>
+    <string name="ai_error_local_reply">Le modèle a échoué en répondant. Réessayez.</string>
+    <string name="ai_error_local_empty">Le modèle n\'a rien répondu.</string>
+    <string name="ai_error_local_too_long">Le texte est trop long pour le modèle du téléphone.</string>
+    <string name="ai_error_local_timeout">Le modèle met trop de temps à répondre.</string>
+    <string name="ai_error_unexpected">Une erreur inattendue s\'est produite. Réessayez.</string>
+    <string name="ai_error_local_engine">Le moteur d\'IA du téléphone n\'est pas disponible sur cet appareil.</string>
+
+    <!-- Downloading and importing a model -->
+    <string name="ai_error_download_unknown">Ce modèle ne figure pas dans la liste.</string>
+    <string name="ai_error_download_busy">Un téléchargement ou une importation est déjà en cours.</string>
+    <string name="ai_error_download_metered">Vous êtes sur le réseau mobile. Autorisez le téléchargement sur ce réseau ou connectez-vous en Wi-Fi.</string>
+    <string name="ai_error_download_offline">Pas de connexion à Internet. Le téléchargement reprendra là où il s\'est arrêté.</string>
+    <string name="ai_error_download_space">Espace insuffisant&#160;: il faut encore %1$s de libre sur le téléphone.</string>
+    <string name="ai_error_download_interrupted">Téléchargement interrompu. Relancez-le pour reprendre là où il s\'est arrêté.</string>
+    <string name="ai_error_download_http">Le serveur de téléchargement a répondu par une erreur (%1$d).</string>
+    <string name="ai_error_download_invalid">Le fichier reçu n\'est pas un modèle valide. Il a été supprimé.</string>
+    <string name="ai_error_download_size">Le fichier reçu est incomplet ou n\'a pas la taille annoncée. Il a été supprimé.</string>
+    <string name="ai_error_import_unreadable">Ce fichier n\'a pas pu être lu.</string>
+    <string name="ai_error_import_invalid">Ce fichier n\'est pas un modèle au format .litertlm.</string>
+    <string name="ai_error_delete">Le modèle n\'a pas pu être supprimé.</string>
+    <string name="ai_size_gigabytes">%1$s&#160;Go</string>
+    <string name="ai_size_megabytes">%1$s&#160;Mo</string>
+
+    <!-- The cloud model -->
+    <string name="ai_error_cloud_unauthorized">La clé d\'API Claude est refusée. Vérifiez-la dans les réglages.</string>
+    <string name="ai_error_cloud_no_key">Aucune clé d\'API Claude n\'est enregistrée.</string>
+    <string name="ai_error_cloud_no_consent">Le cloud est désactivé&#160;: aucun texte n\'est envoyé.</string>
+    <string name="ai_error_cloud_rate_limited">Claude reçoit trop de demandes, ou la limite de votre compte est atteinte. Réessayez dans un moment.</string>
+    <string name="ai_error_cloud_overloaded">Le service Claude est surchargé. Réessayez dans un moment.</string>
+    <string name="ai_error_cloud_network">Claude est injoignable. Vérifiez votre connexion à Internet.</string>
+    <string name="ai_error_cloud_billing">Le compte Anthropic lié à cette clé ne permet pas cette demande (crédit ou facturation).</string>
+    <string name="ai_error_cloud_model_unavailable">Le modèle Claude demandé n\'est pas disponible avec cette clé.</string>
+    <string name="ai_error_cloud_refused">Claude a refusé de répondre à cette demande.</string>
+    <string name="ai_error_cloud_empty">Claude n\'a renvoyé aucun texte.</string>
+    <string name="ai_error_cloud_truncated">La réponse de Claude a été coupée avant la fin.</string>
+    <string name="ai_error_cloud_withdrawn">Envoi au cloud interrompu&#160;: vous avez retiré votre accord.</string>
+    <string name="ai_error_cloud_key_removed">Envoi au cloud interrompu&#160;: la clé a été retirée.</string>
+    <string name="ai_error_cloud_other">Claude n\'a pas pu répondre. Réessayez plus tard.</string>
+    <string name="ai_error_key_format">Cette clé n\'a pas le bon format&#160;: elle ne doit contenir ni espace ni accent.</string>
+    <string name="ai_error_key_storage">La clé n\'a pas pu être enregistrée de façon sécurisée sur ce téléphone.</string>
+</resources>
