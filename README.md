@@ -16,7 +16,8 @@ Téléchargez l'APK depuis la page [Releases](../../releases) :
 - **`lectio-…-arm64-v8a.apk`** — pour presque tous les téléphones récents (c'est le bon choix si vous hésitez) ;
 - `lectio-…-universal.apk` — pour tous les téléphones, y compris anciens ; plus lourd.
 
-Android 8.0 ou plus récent. À la première installation, Android demande d'autoriser l'installation depuis votre navigateur ou
+Android 8.0 ou plus récent. L'APK pèse environ 94 Mo : il contient les moteurs de voix, de reconnaissance de texte et d'IA
+qui fonctionnent sur le téléphone. À la première installation, Android demande d'autoriser l'installation depuis votre navigateur ou
 votre gestionnaire de fichiers. Les versions suivantes se mettent à jour par-dessus la précédente : elles sont signées avec la
 même clé.
 

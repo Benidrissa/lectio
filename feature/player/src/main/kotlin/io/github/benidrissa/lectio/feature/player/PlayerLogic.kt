@@ -20,7 +20,8 @@ internal const val SPEED_WARNING_ABOVE = 1.5f
 /** The speed slider moves in steps of 0.1 from 0.8 to 2.0: thirteen positions, hence eleven steps between the two ends. */
 internal const val SPEED_SLIDER_STEPS = 11
 
-internal val QUICK_SPEEDS: List<Float> = listOf(0.8f, 1f, 1.2f, 1.5f, 2f)
+/** Four values fit in one row of a narrow phone; the slider reaches everything in between. */
+internal val QUICK_SPEEDS: List<Float> = listOf(0.8f, 1f, 1.5f, 2f)
 
 /** Minutes offered by the sleep timer. 0 stands for "off". */
 internal val SLEEP_OPTIONS: List<Int> = listOf(0, 5, 15, 30, 60)

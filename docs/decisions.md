@@ -81,7 +81,36 @@ toujours mettre à jour la précédente. Les versions de test (`.debug`) sont un
 du dépôt. Deux fichiers sont publiés : `arm64-v8a` (téléphones récents, le bon choix dans presque tous les cas) et `universal`
 (tous les téléphones, plus lourd).
 
-## 11. Ce que cette version ne fait pas
+## 11. Une session porte sur une partie du document
+
+Personne ne travaille un manuel de mille pages en une séance. Pour un document long, la fiche propose de travailler une partie
+(un chapitre, une section), choisie dans la table des matières ; la suggestion, les pré-questions, le survol, le minuteur, la
+voix et le rappel portent alors sur cette partie seulement (`ReadingPlan.firstBlock` / `lastBlock`). La conception ne le
+prévoyait pas explicitement ; les manuels de cours réels l'ont imposé.
+
+Pour les PDF, les titres viennent de la table des matières du fichier (ses signets) quand elle existe : c'est bien plus fiable,
+dans un livre, que de deviner les titres d'après la taille des caractères.
+
+## 12. sherpa-onnx 1.13.8, et non la série 2.x
+
+Depuis sa version 2.0.0, sherpa-onnx n'embarque plus espeak-ng : les voix Piper et Kokoro ne peuvent plus y convertir le
+français en phonèmes sans un composant fourni par l'application. Lectio utilise donc la 1.13.8, dernière version qui le fait,
+épinglée strictement dans `core/speech`.
+
+## 13. Version publiée non allégée, pour l'instant
+
+La version publiée n'est pas encore réduite par R8 : une réduction qui supprimerait une classe recherchée par son nom depuis le
+code natif ferait planter l'application au démarrage, et cela ne peut pas être essayé sur un appareil depuis la machine de
+développement. L'APK est donc plus lourd (environ 94 Mo en arm64). La réduction reviendra quand une version publiée sera
+exercée sur un appareil dans l'intégration continue.
+
+## 14. Un laboratoire de documents réels
+
+`core/lab` ne contient que des tests : ils font passer de vrais documents (désignés par des variables d'environnement, jamais
+copiés dans le dépôt) par toute la chaîne — import, structure, suggestion, voix, questions — et écrivent des rapports lisibles.
+C'est ainsi que les défauts de structure sur les gros manuels en PDF ont été trouvés.
+
+## 15. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

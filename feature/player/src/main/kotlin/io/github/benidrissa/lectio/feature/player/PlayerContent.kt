@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -162,7 +164,8 @@ internal fun AudioPlayerContent(
             if (state.skim) {
                 InfoNote(text = stringResource(R.string.player_skim_note), modifier = Modifier.testTag(SKIM_NOTE_TAG))
             }
-            SentenceCard(state, sentence, reader)
+            // After a failure there is nothing to show in the card: the banner above says what happened.
+            if (sentence != null || !state.hasFailed()) SentenceCard(state, sentence, reader)
             PositionControl(state, controller)
             TransportRow(state, controller)
             ExtraButtons(controller, onDismiss)
@@ -368,10 +371,11 @@ private fun SkipButton(icon: ImageVector, label: String, description: String, ta
 
 @Composable
 private fun ExtraButtons(controller: AudioController, onDismiss: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+    // Both buttons are as tall as the taller one, whether or not "Répéter la phrase" wraps on a narrow phone.
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         OutlinedButton(
             onClick = controller::repeatSentence,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(REPEAT_TAG),
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag(REPEAT_TAG),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(Icons.Filled.RepeatOne, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -384,7 +388,7 @@ private fun ExtraButtons(controller: AudioController, onDismiss: () -> Unit) {
                 controller.stop()
                 onDismiss()
             },
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(STOP_TAG).semantics { contentDescription = stopDescription },
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag(STOP_TAG).semantics { contentDescription = stopDescription },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(20.dp))

@@ -41,8 +41,9 @@ class DiagnoseTest {
                     out.append("page $page: ${text.length} characters\n")
                     // What the importer does next to find out whether a page without text is a picture: ask the resources.
                     val resources = document.getPage(page - 1).resources
-                    for (name in resources?.xObjectNames.orEmpty().take(5)) {
-                        val isImage = resources!!.isImageXObject(name)
+                    val names = resources?.xObjectNames?.toList().orEmpty().take(5)
+                    for (name in names) {
+                        val isImage = resources?.isImageXObject(name) == true
                         out.append("   xobject ${name.name}: image=$isImage\n")
                     }
                 } catch (e: Throwable) {

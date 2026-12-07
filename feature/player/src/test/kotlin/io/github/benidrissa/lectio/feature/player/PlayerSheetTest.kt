@@ -240,7 +240,7 @@ class PlayerSheetTest {
         val graph = FakeGraph()
         graph.audio.set(playing())
         render(graph)
-        listOf("1,5×" to 1.5f, "0,8×" to 0.8f, "2×" to 2f, "1,2×" to 1.2f, "1×" to 1f).forEach { (label, speed) ->
+        listOf("1,5×" to 1.5f, "0,8×" to 0.8f, "2×" to 2f, "1×" to 1f).forEach { (label, speed) ->
             compose.onNode(hasText(label) and hasClickAction()).performClick()
             compose.waitForIdle()
             assertEquals(label, speed, graph.audio.state.value.speed, 0f)
@@ -372,6 +372,14 @@ class PlayerSheetTest {
         render(graph)
         compose.onNodeWithTag(ERROR_TAG).assertIsDisplayed()
         compose.onNode(hasText(str(R.string.player_voice_choose)) and hasAnyAncestor(hasTestTag(ERROR_TAG))).assertDoesNotExist()
+    }
+
+    @Test fun afterAFailureTheEmptySentenceCardIsLeftOut() {
+        val graph = FakeGraph()
+        graph.audio.set(AudioState(status = AudioStatus.ERROR, documentId = Samples.ARTICLE_ID, title = "T", total = 24, error = AudioError.VOICE_FAILED))
+        render(graph)
+        compose.onNodeWithTag(ERROR_TAG).assertIsDisplayed()
+        assertTrue(!tagged(SENTENCE_TAG))
     }
 
     @Test fun noErrorBannerWhenAllIsWell() {
