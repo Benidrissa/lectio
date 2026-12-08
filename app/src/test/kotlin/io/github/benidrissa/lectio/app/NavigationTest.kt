@@ -192,6 +192,24 @@ class NavigationTest {
     }
 
     @Test
+    fun `Flux opens the tutor on an idea that resists, with the question and the answer, and comes back to Flux`() {
+        launch(feed = fluxModule())
+        assertOn("feed")
+        click("open-tutor")
+        assertOn("tutor")
+        // The block of the idea is the whole passage: first and last are the same.
+        compose.onNodeWithTag("details:tutor")
+            .assertTextContains("doc=doc-article first=4 last=4 question=Que garde la mémoire de travail ? given=Tout, pour toujours", substring = true)
+        click("back")
+        assertOn("feed")
+
+        // « Je ne sais pas »: the question travels alone.
+        screens.resistingIdea = screens.resistingIdea.copy(given = null)
+        click("open-tutor")
+        compose.onNodeWithTag("details:tutor").assertTextContains("question=Que garde la mémoire de travail ? given=null", substring = true)
+    }
+
+    @Test
     fun `a passage opened from the reviews goes to the reader at that block, outside any session`() {
         launch()
         compose.onNodeWithTag(tabTag(Routes.REVIEWS)).performClick()

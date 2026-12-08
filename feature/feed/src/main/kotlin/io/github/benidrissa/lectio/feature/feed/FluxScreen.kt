@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.ui.LocalGraph
 
 /**
@@ -49,7 +50,9 @@ import io.github.benidrissa.lectio.ui.LocalGraph
  * that fails, the screen says so and the way to the library stays open.
  *
  * [onOpenSettings] is called by « Réglages de Flux » in the menu: it opens the reminders page of the settings, where the section of
- * Flux is. [reminders] comes from the app; null means no reminder is ever offered.
+ * Flux is. [reminders] comes from the app; null means no reminder is ever offered. [onOpenTutor] opens the tutor on an idea that
+ * resists; null (the app has no tutor) means no talk is ever proposed. With a tutor, a talk is proposed only while the cloud
+ * model is ready, since the tutor answers with nothing else.
  */
 @Composable
 fun FluxScreen(
@@ -59,19 +62,33 @@ fun FluxScreen(
     modifier: Modifier = Modifier,
     onFirstFrame: () -> Unit = {},
     reminders: FluxReminders? = null,
+    onOpenTutor: ((FluxTutorInvite) -> Unit)? = null,
 ) {
     val feed = LocalFeed.current
     val supply = LocalFeedSupply.current
+    val quests = LocalQuests.current
+    val pace = LocalPace.current
     val graph = LocalGraph.current
     val viewModel: FluxViewModel =
         viewModel(
             factory =
                 viewModelFactory {
                     // The speech stack is built only when the microphone is first used: Flux is the first screen of the app.
-                    initializer { FluxViewModel(feed = feed, supply = supply, documents = graph.documents, dictation = { graph.dictation }) }
+                    initializer {
+                        FluxViewModel(
+                            feed = feed,
+                            supply = supply,
+                            documents = graph.documents,
+                            dictation = { graph.dictation },
+                            quests = quests,
+                            pace = pace,
+                            // The tutor only answers with the cloud model: a talk is proposed only when that model is ready.
+                            tutorReady = { graph.ai.ready(LlmRoute.CLOUD) != null },
+                        )
+                    }
                 },
         )
-    FluxRoute(viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame, reminders)
+    FluxRoute(viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame, reminders, onOpenTutor)
 }
 
 /** Shown in place of Flux when the layer could not start: one line and the way to the library. */
@@ -96,6 +113,7 @@ internal fun FluxRoute(
     modifier: Modifier = Modifier,
     onFirstFrame: () -> Unit = {},
     reminders: FluxReminders? = null,
+    onOpenTutor: ((FluxTutorInvite) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.start() }
@@ -139,7 +157,7 @@ internal fun FluxRoute(
             viewModel.stopDictation()
         }
     }
-    CompositionLocalProvider(LocalFluxReminders provides reminders) {
+    CompositionLocalProvider(LocalFluxReminders provides reminders, LocalFluxTutor provides onOpenTutor) {
         FluxContent(state, viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier)
     }
 }

@@ -2,6 +2,8 @@ package io.github.benidrissa.lectio.feature.feed
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.benidrissa.lectio.feed.service.FeedSupplySource
+import io.github.benidrissa.lectio.feed.service.PaceSource
+import io.github.benidrissa.lectio.feed.service.QuestSource
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.FeedAttempt
 import io.github.benidrissa.lectio.model.FeedItem
@@ -18,6 +20,12 @@ val LocalFeed = staticCompositionLocalOf<FeedService> { error("FeedService not p
 
 /** The true supply, for the lines that state it; null leaves those lines out. */
 val LocalFeedSupply = staticCompositionLocalOf<FeedSupplySource?> { null }
+
+/** The quests of the day; null leaves them out of the screen. */
+val LocalQuests = staticCompositionLocalOf<QuestSource?> { null }
+
+/** How to adapt a run to the person; null leaves every run as the planner made it. */
+val LocalPace = staticCompositionLocalOf<PaceSource?> { null }
 
 /** On the root of FluxScreen, whatever its state. */
 const val FluxScreenTag: String = "flux-screen"

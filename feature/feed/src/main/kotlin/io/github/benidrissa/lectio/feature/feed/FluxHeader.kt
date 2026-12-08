@@ -76,6 +76,7 @@ internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onSettings: () -> U
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 LevelChip(board)
+                state.quests?.let { QuestsChip(it) }
                 if (board.welcomeDays) {
                     Text(stringResource(R.string.flux_welcome_days), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

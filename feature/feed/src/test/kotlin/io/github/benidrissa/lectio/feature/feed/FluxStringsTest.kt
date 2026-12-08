@@ -11,7 +11,7 @@ class FluxStringsTest {
     private val NO_BREAK_SPACE = "\u00A0"
 
     private val xml: String by lazy {
-        listOf("strings.xml", "strings_cloze.xml").joinToString("\n") { File(System.getProperty("user.dir"), "src/main/res/values/$it").readText(Charsets.UTF_8) }
+        listOf("strings.xml", "strings_cloze.xml", "strings_quests.xml", "strings_pace.xml").joinToString("\n") { File(System.getProperty("user.dir"), "src/main/res/values/$it").readText(Charsets.UTF_8) }
     }
 
     /** Every piece of text with the name of its resource: the strings and each item of the plurals. */

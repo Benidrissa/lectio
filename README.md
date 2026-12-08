@@ -49,8 +49,13 @@ retrouvées apparaissent en vert, les idées oubliées en orange, avec un lien v
 l'écrit ou à la voix, vous touchez « Sûr » ou « Pas sûr », et le verdict arrive tout de suite à côté de la phrase du texte.
 Un anneau du jour, une série de jours et des niveaux donnent envie de revenir, mais les points ne paient que l'effort de
 rappel : lire, faire défiler ou passer du temps ne rapporte rien, et un rappel fait après un long délai rapporte plus. Si vous
-n'avez encore aucune fiche, un bouton crée des défis sur ce que vous avez déjà lu, un document à la fois. Tout le jeu vit dans
-un fichier à part de la bibliothèque, et l'application s'ouvre sur la bibliothèque si Flux ne démarre pas.
+n'avez encore aucune fiche, un bouton crée des défis sur ce que vous avez déjà lu, un document à la fois. Trois quêtes du jour
+donnent chacune un objectif court qui correspond à une façon d'apprendre qui marche : chercher sans indice, parier juste sur ce
+que l'on sait, réparer une erreur d'un autre jour, retrouver une idée après un long délai ; elles ne rapportent aucun point. Flux
+s'adapte aussi à vous : à partir de vos propres habitudes, il repère quand vous décrochez (réponses manquées de suite, cartes
+passées, séance plus longue que d'habitude), avance alors une idée que vous avez des chances de retrouver, et raccourcit la
+manche pour qu'elle se termine bien, en le disant. Tout le jeu vit dans un fichier à part de la bibliothèque, et l'application
+s'ouvre sur la bibliothèque si Flux ne démarre pas.
 
 **Rappels de Flux** — au plus deux notifications par jour, programmées sur le téléphone : l'une à l'heure choisie dans
 Réglages > Rappels, quand des idées sont à raviver, l'autre en soirée quand une série de jours est vraiment menacée (selon le

@@ -94,6 +94,7 @@ internal fun Feedback(card: FluxCard, state: FluxState, vm: FluxViewModel) {
                 fontWeight = FontWeight.SemiBold,
             )
         }
+        if (!sober) QuestsDone(card.questsDone, allComplete = state.quests?.allComplete == true)
         val surprise = outcome.surprise
         if (surprise != null && !(sober && (surprise.kind == SurpriseKind.CHEST || surprise.kind == SurpriseKind.GOLD_CARD))) {
             Text(surprise.text, style = MaterialTheme.typography.bodyMedium)
@@ -102,6 +103,7 @@ internal fun Feedback(card: FluxCard, state: FluxState, vm: FluxViewModel) {
             Text(stringResource(R.string.flux_daily_limit), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Links(card, vm)
+        if (card.proposesTutor) TutorOffer(card, vm)
         Button(onClick = vm::next, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(NextTag)) {
             Text(stringResource(R.string.flux_next))
         }

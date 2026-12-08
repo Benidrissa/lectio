@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import io.github.benidrissa.lectio.feature.document.DocumentScreen
 import io.github.benidrissa.lectio.feature.feed.FluxReminders
 import io.github.benidrissa.lectio.feature.feed.FluxScreen
+import io.github.benidrissa.lectio.feature.feed.FluxTutorInvite
 import io.github.benidrissa.lectio.feature.feed.FluxUnavailable
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.feature.library.LibraryScreen
@@ -26,7 +27,10 @@ import io.github.benidrissa.lectio.feature.tutor.TutorScreen
  * stand-ins, so that the way the session moves from step to step is tested without drawing the screens.
  */
 internal interface Screens {
-    /** Flux, the first tab; [available] is false when the layer could not be built, and a line leads to the library instead. */
+    /**
+     * Flux, the first tab; [available] is false when the layer could not be built, and a line leads to the library instead.
+     * [onOpenTutor] opens the tutor on an idea that resists, with the question that was missed and the answer given.
+     */
     @Composable
     fun FeedTab(
         available: Boolean,
@@ -35,6 +39,7 @@ internal interface Screens {
         onOpenSettings: () -> Unit,
         onFirstFrame: () -> Unit,
         reminders: FluxReminders?,
+        onOpenTutor: (FluxTutorInvite) -> Unit,
         modifier: Modifier,
     )
 
@@ -144,10 +149,11 @@ internal object RealScreens : Screens {
         onOpenSettings: () -> Unit,
         onFirstFrame: () -> Unit,
         reminders: FluxReminders?,
+        onOpenTutor: (FluxTutorInvite) -> Unit,
         modifier: Modifier,
     ) {
         if (available) {
-            FluxScreen(onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame, reminders)
+            FluxScreen(onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame, reminders, onOpenTutor)
         } else {
             FluxUnavailable(onOpenLibrary, modifier)
         }

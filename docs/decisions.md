@@ -238,6 +238,54 @@ n'en a aucune. Le bouton « Créer des défis sur ce que j'ai lu » en crée pou
 récemment : un appui, un document, douze questions au plus, jamais en masse ni sans demande. L'écran dit avant l'appui qui les
 écrit (les règles du téléphone, le modèle du téléphone ou l'IA en ligne, qui demande une confirmation).
 
+**Les quêtes du jour.** Les jeux les plus prenants ne tiennent pas par leurs points mais par des objectifs courts, renouvelés
+chaque jour. Flux en reprend la forme et en change l'objet : trois quêtes par jour, dont chacune nomme une façon d'apprendre
+qui marche. Une quête d'effort (« Sans filet » : des réponses de mémoire sans demander l'indice, justes ou non ; ou « De
+tête » : des réponses justes sans demander l'indice), le défi du jour quand le fil peut le servir (« Revanche » : retrouver une idée manquée un autre
+jour ; « Longue mémoire » : retrouver une idée vue il y a une semaine ou plus ; à défaut « Mélange », deux documents, ou « De
+vive voix », des réponses dictées), et « Lucide » : trois paris justes d'affilée, sûr et juste ou pas sûr et à côté. Cette
+dernière vise l'illusion de connaître elle-même : elle récompense le fait de savoir ce que l'on sait. Les quêtes d'un jour sont
+choisies une fois, parmi ce que le fil peut vraiment demander ce jour-là (aucune sous trois idées à travailler), et ne
+changent plus ; leur avancement est recompté depuis le journal à chaque lecture. Une quête ne rapporte aucun point et ne
+change aucun niveau : la règle « seul l'effort de mémoire paie » reste entière, et il n'y a rien à gagner à tricher. La
+seconde chance d'une carte manquée ne fait avancer aucune quête ; une réponse contestée compte comme juste. Chaque quête
+affiche en une ligne pourquoi elle vaut la peine : ces lignes résument des effets connus (l'essai avant la réponse, le rappel,
+l'espacement, le mélange, le jugement de ce que l'on sait), ce ne sont pas des résultats mesurés sur cette application. Le mode
+sobre les masque. Les nombres sont dans `QuestThresholds.kt`, indicatifs comme les autres.
+
+**L'adaptation.** Les applications qui retiennent le mieux prédisent le moment où l'on va décrocher et changent ce qui suit
+pour que l'on reste. Flux lit les mêmes signaux, dans le journal de la personne et nulle part ailleurs, et s'en sert dans
+l'autre sens : faire que la séance se termine bien, pour que l'on revienne. Ce qui construit la mémoire est le retour après
+un délai, pas une séance plus longue. Les signaux : des réponses manquées de suite (deux, ou trois pour quelqu'un qui se trompe
+d'habitude plus d'une fois sur deux), un « Je ne sais pas », des cartes passées, une séance aussi longue que les séances
+habituelles de la personne, une réponse trois fois plus lente que d'habitude ou manquée en un quart du temps habituel,
+l'indice deux fois de suite. Chacun a un poids ; à 2, la carte que la personne a le plus de chances de retrouver passe devant
+(« Pour reprendre pied »), à 3 la manche se termine sur cette carte, ou tout de suite si aucune carte restante n'est assez
+sûre. Au début d'une séance, une séance précédente terminée sur des réponses manquées, ou une absence de trois jours et du
+double du rythme habituel, donnent une première manche de trois cartes. Les habitudes (longueur des séances, temps de
+réponse, taux de réussite, jours entre deux retours) sont relues du journal à chaque fois, rien n'est stocké, et elles ne sont
+dites qu'à partir d'un minimum de séances ou de réponses ; avant, seuls les signaux qui s'en passent comptent. Trois garde-fous :
+l'adaptation ne change que l'ordre et la longueur d'une manche, jamais un point, un niveau ni une échéance ; les cartes
+écartées ne sont pas perdues (elles restent dues, la seconde chance d'une carte manquée ouvre la manche suivante) et « Encore
+cinq » reste offert ; le récapitulatif dit toujours qu'une manche a été raccourcie et pourquoi, et « Comment ça marche »
+décrit le mécanisme. Ce sont des règles lisibles, pas un modèle appris : les poids et les seuils sont dans
+`PaceThresholds.kt`, indicatifs, et rien ne dit encore qu'ils prédisent bien le décrochage de cette personne ; il n'y a pas de
+réglage pour couper l'adaptation.
+
+**La relance par le tuteur.** Une réponse manquée qui revient manquée est rarement une affaire de mémoire : quelque chose n'a
+pas été compris, et c'est aussi le moment où l'on quitte. Flux propose alors d'en parler avec le tuteur, sous la réponse
+(« Cette idée vous résiste ») puis sur le récapitulatif tant que la discussion n'a pas été ouverte. La proposition vient
+quand la réponse qui vient d'être donnée est manquée et que le décrochage approche à cause de réponses manquées ou d'un « Je
+ne sais pas », ou quand l'idée a été manquée les deux derniers jours où elle a été posée, quel que soit le risque. Jamais pour
+une seule réponse manquée, jamais pour une carte passée, jamais sous une réponse juste. Flux ne fait que proposer : au toucher
+du bouton il remet au tuteur l'endroit de l'idée dans le document, la question manquée et la réponse donnée, et rien avant ;
+la réponse attendue n'en fait jamais partie (le tuteur a le passage, et il est là pour la faire retrouver). Ce que le tuteur
+en fait, son coût et ses réglages sont les siens. Le tuteur ne répond qu'avec l'IA en ligne : la discussion n'est donc proposée
+que lorsqu'elle est prête (clé et accord), parce qu'une relance qui ouvre sur une page de réglages n'en est pas une ; le
+tuteur reste accessible par ailleurs. L'application ouvre le tuteur sur le bloc qui porte l'idée, avec la question et la réponse
+en ouverture (`Routes.tutor`) ; l'écran de Flux lui-même ne sait rien du tuteur : sans chemin vers lui
+(`FluxScreen(onOpenTutor = null)`), il ne propose rien et « Comment ça marche » n'en dit rien.
+
 **Ce que ce suivi ne dit pas.** Les défis portent sur des phrases : ils mesurent ce que l'on retient, pas ce que l'on comprend.
 Les études sur le rappel et l'espacement portent sur des étudiants et des textes courts ; l'effet de cette combinaison, et de
 l'application elle-même, n'est pas mesuré. Le juge par règles compare des mots-clés : il peut refuser une bonne reformulation

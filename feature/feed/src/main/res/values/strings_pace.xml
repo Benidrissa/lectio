@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The adaptation of a run to the person: the label of a card brought forward, the line of the recap when a run was shortened, and its part of « Comment ça marche ». -->
+    <string name="flux_pace_breather">Pour reprendre pied</string>
+    <string name="flux_pace_gentle_after_misses">Manche courte pour reprendre&#160;: la dernière s\'était terminée sur des réponses manquées.</string>
+    <string name="flux_pace_gentle_after_days">Manche courte pour reprendre après quelques jours.</string>
+    <string name="flux_pace_cut_misses">Manche raccourcie après plusieurs réponses manquées. Les idées restantes reviendront.</string>
+    <string name="flux_pace_cut_skips">Manche raccourcie&#160;: plusieurs cartes passées ou laissées. Les idées restantes reviendront.</string>
+    <string name="flux_pace_cut_length">Manche raccourcie&#160;: vous avez répondu autant que d\'habitude. Les idées restantes reviendront.</string>
+    <string name="flux_pace_cut">Manche raccourcie pour finir sur du solide. Les idées restantes reviendront.</string>
+
+    <!-- The proposal of a talk with the tutor about an idea that resists. -->
+    <string name="flux_tutor_title">Cette idée vous résiste.</string>
+    <string name="flux_tutor_recap_title">Une idée vous a résisté</string>
+    <string name="flux_tutor_line">Le tuteur vous aide à la retrouver par vous-même, en vous posant des questions.</string>
+    <string name="flux_tutor_button">En parler avec le tuteur</string>
+
+    <string name="flux_how_pace_title">Flux s\'adapte à vous</string>
+    <string name="flux_how_pace">Flux lit vos réponses pour sentir quand vous décrochez&#160;: plusieurs réponses manquées de suite, des cartes passées, une manche aussi longue que d\'habitude, un rythme qui change. Il avance alors l\'idée que vous avez le plus de chances de retrouver&#160;; si cela continue, il termine la manche sur cette idée. Après une manche qui a mal fini ou plusieurs jours d\'absence, il reprend par une manche courte.</string>
+    <string name="flux_how_pace_tutor">Quand une idée vous résiste (plusieurs réponses manquées de suite, ou la même idée manquée deux jours différents à la suite), Flux propose d\'en parler avec le tuteur, si l\'IA en ligne est prête dans les réglages. Rien ne part vers le tuteur tant que vous ne touchez pas le bouton.</string>
+    <string name="flux_how_pace_habits">Ses repères viennent de vos propres habitudes&#160;: la longueur de vos manches, votre temps de réponse, votre taux de réussite, votre rythme de retour. Rien ne quitte le téléphone. L\'adaptation change l\'ordre et la longueur d\'une manche, jamais un point ni un niveau, et le fil ne se ferme jamais&#160;: «&#160;Encore cinq&#160;» reste là.</string>
+</resources>
