@@ -267,18 +267,36 @@ class CardJudgeTest {
     }
 
     @Test
-    fun aLongHonestAnswerIsPartialAndDilutedButContestable() {
+    fun aLongHonestAnswerThatExplainsItIsRightWithoutNote() {
+        // 32 words, 18 of them little words (la, de, la, est, une, sur, la, dans, le, du, où, se, le, le, et, la, depuis, des):
+        // 56 percent, far above the share under which an answer reads like a list.
         val said =
             "La capitale de la France est Paris, une ville située sur la Seine, dans le nord du pays, où se trouvent " +
                 "le gouvernement, le Parlement et la tour Eiffel depuis des siècles."
         val item = Fx.item(0).copy(prompt = capitalQuestion, expected = "Paris")
         val attempt = Fx.attempt(said)
         val j = RulesJudge.judge(item, attempt, "fr")
-        assertEquals(Verdict.PARTIAL, j.verdict)
-        assertEquals(CardJudge.DILUTED_NOTE, j.note)
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
         assertEquals(1f, j.coverage, 0.0001f)
         assertEquals(1, j.matched.size)
-        assertTrue(RulesJudge.contestable(item, attempt, j))
+        assertFalse(RulesJudge.contestable(item, attempt, j))
+    }
+
+    @Test
+    fun twelveCapitalsSeparatedByCommasArePartlyRightAndDiluted() {
+        val j = judgeCapital("Paris, Londres, Rome, Madrid, Berlin, Vienne, Prague, Lisbonne, Dublin, Oslo, Stockholm, Helsinki")
+        assertEquals(Verdict.PARTIAL, j.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, j.note)
+    }
+
+    @Test
+    fun anExplanationOfTwentyWordsWithNineContentWordsIsRight() {
+        // 20 words: paris (the answer), grande, ville, vivent, gens, seine, gouvernement, politique, musées are the 9 content words, none
+        // of them the question's; the other 11 (est, une, très, où, des, avec, la, le, et, aussi, ses) are little words.
+        val j = judgeCapital("Paris est une très grande ville où vivent des gens, avec la Seine, le gouvernement politique et aussi ses musées")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
     }
 
     @Test
@@ -374,6 +392,7 @@ class CardJudgeTest {
         assertEquals(AiEngineKind.RULES, j.engine)
         assertEquals("no judge", j.note)
     }
+
     @Test
     fun aLittleWordIsHeardAsAnUnaccentedWordOnlyInAShortAnswer() {
         // "sur" alone, or nearly alone, is "sûr" typed without its accent.
@@ -386,6 +405,7 @@ class CardJudgeTest {
         // The word itself, with its accent, is found in an answer of any length.
         assertEquals(Verdict.RIGHT, judge("Sûr", "Il faut en être sûr avant de répondre").verdict)
     }
+
     @Test
     fun aLittleWordOfTheAnswerIsNotTheExpectedWordItLooksLike() {
         // "par" shares a stem form with "Paris": a little word is heard by its exact spelling only.
@@ -409,6 +429,7 @@ class CardJudgeTest {
         assertEquals(Verdict.RIGHT, judge("Il y a", "il y a").verdict)
         assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
     }
+
     @Test
     fun littleWordsBeforeTheAnswerDoNotHideIt() {
         assertEquals(Verdict.RIGHT, judge("Est", "à l'est").verdict)
@@ -418,5 +439,101 @@ class CardJudgeTest {
         assertEquals(Verdict.WRONG, judge("Sûr", "Il compte sur ses amis").verdict)
         assertEquals(Verdict.WRONG, judge("Est", "à l'ouest").verdict)
         assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
+    }
+
+    @Test
+    fun anAnswerWrittenWithSignsIsComparedAsWritten() {
+        assertEquals(Verdict.RIGHT, judge("==", "==").verdict)
+        assertEquals(Verdict.RIGHT, judge("==", " `==` ").verdict)
+        assertEquals(Verdict.WRONG, judge("==", "=").verdict)
+        assertEquals(Verdict.WRONG, judge("&&", "||").verdict)
+        assertEquals(Verdict.RIGHT, judge("->", "->").verdict)
+        assertEquals(Verdict.RIGHT, judge("+", "+").verdict)
+        assertEquals(Verdict.WRONG, judge("+", "-").verdict)
+    }
+
+    @Test
+    fun aNameWithASignIsNotTheNameWithoutIt() {
+        assertEquals(Verdict.RIGHT, judge("C++", "c++").verdict)
+        assertEquals(Verdict.RIGHT, judge("C++", "C++.").verdict)
+        assertEquals(Verdict.WRONG, judge("C++", "C").verdict)
+        assertEquals(Verdict.WRONG, judge("C++", "C#").verdict)
+        assertEquals(Verdict.RIGHT, judge("C#", "c#").verdict)
+        assertEquals(Verdict.RIGHT, judge("C", "C").verdict)
+        assertEquals(Verdict.WRONG, judge("C", "C++").verdict)
+        // The punctuation of a sentence is no sign: an answer of little words is still read word by word.
+        assertEquals(Verdict.RIGHT, judge("Oui", "Oui !").verdict)
+    }
+
+    @Test
+    fun aKeyboardSignIsTheSignItIsTypedAs() {
+        val pairs =
+            listOf(
+                "\u2264" to "<=", "\u2265" to ">=", "\u2260" to "!=", "<>" to "!=", "\u2192" to "->", "\u21D2" to "=>",
+                "\u00D7" to "*", "\u00F7" to "/", "\u2212" to "-", "\u2026" to "...",
+            )
+        for ((sign, typed) in pairs) {
+            assertTrue("$sign / $typed", TextKit.sameSigns(sign, typed))
+            assertTrue("$typed / $sign", TextKit.sameSigns(typed, sign))
+        }
+        assertTrue(TextKit.sameSigns("!=", "<>"))
+        assertTrue(TextKit.sameSigns("\u2764", "\u2764\uFE0F"))
+        assertTrue(TextKit.sameSigns("\u2764\uFE0F", "\u2764"))
+        assertEquals(Verdict.RIGHT, judge("\u2264", "<=").verdict)
+        assertEquals(Verdict.RIGHT, judge("->", "\u2192").verdict)
+    }
+
+    @Test
+    fun aSignIsNotAnotherSign() {
+        assertFalse(TextKit.sameSigns("<", "<="))
+        assertFalse(TextKit.sameSigns("<=", "<"))
+        assertFalse(TextKit.sameSigns(">", ">="))
+        assertFalse(TextKit.sameSigns("\u2192", "=>"))
+        assertFalse(TextKit.sameSigns("\u2264", "<"))
+        assertEquals(Verdict.WRONG, judge("<", "<=").verdict)
+    }
+
+    @Test
+    fun aSignTypedInASentenceIsRight() {
+        assertEquals(Verdict.RIGHT, judge("C++", "Le C++").verdict)
+        assertEquals(Verdict.RIGHT, judge("C++", "C++ (1985)").verdict)
+        assertEquals(Verdict.RIGHT, judge("==", "l'op\u00E9rateur ==").verdict)
+        assertEquals(Verdict.RIGHT, judge("C++", "c++, je crois").verdict)
+        // Four chunks at most.
+        assertTrue(TextKit.sameSigns("C++", "langage C++ de Stroustrup"))
+        assertFalse(TextKit.sameSigns("C++", "le langage C++ de Stroustrup"))
+    }
+
+    @Test
+    fun anotherSignInTheAnswerIsNotTheSign() {
+        assertEquals(Verdict.WRONG, judge("C++", "C").verdict)
+        assertEquals(Verdict.WRONG, judge("C++", "C#").verdict)
+        assertEquals(Verdict.WRONG, judge("C++", "c+++").verdict)
+        assertEquals(Verdict.WRONG, judge("C++", "le C++ ou le C#").verdict)
+        assertEquals(Verdict.WRONG, judge("==", "= ou ==").verdict)
+        // An expected answer with a space inside is compared whole.
+        assertFalse(TextKit.sameSigns("a + b", "oui a + b"))
+        assertTrue(TextKit.sameSigns("a + b", "A+B"))
+    }
+
+    @Test
+    fun anExpectedAnswerOfQuotesOnlyIsComparedWithItsQuotes() {
+        assertEquals(Verdict.RIGHT, judge("\"\"\"", "\"\"\"").verdict)
+        assertEquals(Verdict.RIGHT, judge("`", " ` ").verdict)
+        assertEquals(Verdict.RIGHT, judge("\"", "\u201C").verdict)
+        assertEquals(Verdict.WRONG, judge("\"\"\"", "\"\"").verdict)
+        assertEquals(Verdict.WRONG, judge("`", "'").verdict)
+        assertFalse(TextKit.sameSigns("`", ""))
+    }
+
+    @Test
+    fun aSignElsewhereThanOnTheNameDoesNotMakeALittleWordAnswerWrong() {
+        assertEquals(Verdict.RIGHT, judge("Oui", "oui \uD83D\uDC4D").verdict)
+        assertEquals(Verdict.RIGHT, judge("Oui", "Oui + merci").verdict)
+        assertEquals(Verdict.WRONG, judge("Oui", "non \uD83D\uDC4D").verdict)
+        // A sign stuck to the name is another name.
+        assertEquals(Verdict.WRONG, judge("C", "c++").verdict)
+        assertEquals(Verdict.WRONG, judge("C", "(c#)").verdict)
+        assertEquals(Verdict.RIGHT, judge("C", "c").verdict)
     }
 }

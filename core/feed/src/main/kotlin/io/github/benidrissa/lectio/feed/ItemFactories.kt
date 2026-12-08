@@ -12,10 +12,11 @@ fun interface ItemFactory {
 
 /** The forms a fact can be asked in. */
 object ItemFactories {
-    // One line per kind. Work package 1 registers CARD, work package 3 adds CLOZE: one line each, nothing else changes here.
+    // One line per kind: CARD (the question of the fact) and CLOZE (its sentence with a blank).
     private val factories: Map<ItemKind, ItemFactory> =
         mapOf(
             ItemKind.CARD to CardFactory,
+            ItemKind.CLOZE to ClozeFactory,
         )
 
     /** The item of [kind] for the fact, or null when that kind is not registered or the fact cannot be asked that way. */

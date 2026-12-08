@@ -43,7 +43,8 @@ object FactLevels {
             if (card != null) {
                 if (tracker.cardReviewed || tracker.started) card.dueAt else null
             } else {
-                exposure?.plus(interval)
+                // The schedule of a fact without a card counts from its last answer that was not given ahead of time.
+                tracker.scheduledFrom()?.plus(interval)
             }
         val retrievability =
             if (exposure == null) {
@@ -151,6 +152,10 @@ object FactLevels {
         // A second chance comes moments after the answer was shown: right, it is a copy of the screen; missed, it is the same
         // miss again, which has already cost its level. Either way it moves nothing.
         if (event.freshness == Freshness.RELEARN && event.verdict != Verdict.REJECTED) return held
+        // A form that gives a cue (a blank) is no proof either way: right, it stops at RECALLED; missed, it costs its points
+        // and no level.
+        if (event.kind.cued && event.verdict == Verdict.WRONG) return held
+        if (event.kind.cued && event.verdict == Verdict.DECLINED) return prev
         return when (event.verdict) {
             Verdict.REJECTED -> prev
             Verdict.DECLINED -> if (prev <= FactLevel.TRIED) prev else lower(prev)
@@ -204,6 +209,7 @@ object FactLevels {
         var step: Int = card?.step ?: 0
             private set
         private var lastEventAt: Long? = null
+        private var lastOnTimeAt: Long? = null
         private var lastRightAt: Long? = null
         private val formsRetrieved = HashSet<ItemKind>()
 
@@ -213,6 +219,14 @@ object FactLevels {
             val review = card?.lastReviewedAt
             return if (event != null && review != null) maxOf(event, review) else event ?: review
         }
+
+        /**
+         * Where the due date of a fact without a card counts from: its last answer that was not given ahead of time, or was
+         * missed (a right answer given early moves neither the step nor the due date, as an early card does not write the
+         * old card; a miss, early or not, puts the fact back at the first step); with only early right answers, the last
+         * exposure.
+         */
+        fun scheduledFrom(): Long? = lastOnTimeAt ?: lastExposureAt()
 
         /** The last right answer that was neither contested nor shown a moment before; before any event, the card's review. */
         fun lastRetrievalAt(): Long? = if (started) lastRightAt else card?.lastReviewedAt
@@ -239,14 +253,19 @@ object FactLevels {
             level = next
             if (level > highest) highest = level
             lastEventAt = event.at
+            // Ahead of time, only a miss counts for the schedule: a fact that was forgotten must come back soon, while a right
+            // answer that came early must not push the due date away.
+            val missed = event.verdict == Verdict.WRONG || event.verdict == Verdict.DECLINED
+            val early = event.freshness == Freshness.EARLY && !missed
+            if (!early) lastOnTimeAt = event.at
             val shown = event.freshness == Freshness.RELEARN
             if (event.verdict == Verdict.RIGHT && !event.contested && !shown) {
                 lastRightAt = event.at
                 if (event.evidence != EvidenceClass.SELF && !event.kind.cued && !event.hintUsed) formsRetrieved.add(event.kind)
             }
             // With an old card the schedule is the card's own; without one it follows the answers. A right answer that was only
-            // shown a moment before climbs no step.
-            if (card == null) {
+            // shown a moment before climbs no step, and an answer given ahead of time moves nothing of the schedule.
+            if (card == null && !early) {
                 step =
                     when (event.verdict) {
                         Verdict.RIGHT -> if (shown) step else minOf(step + 1, Thresholds.LADDER_TOP_STEP)

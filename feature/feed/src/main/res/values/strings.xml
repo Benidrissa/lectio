@@ -189,7 +189,7 @@
         <item quantity="other">Aujourd\'hui&#160;: %1$d réponses. Les points ont baissé, revenez ce soir.</item>
     </plurals>
     <string name="flux_how_levels_title">Les niveaux</string>
-    <string name="flux_how_levels">Un niveau monte seulement avec des idées retrouvées de mémoire après 7 jours, puis après 30 jours.</string>
+    <string name="flux_how_levels">Votre niveau monte avec les idées retrouvées de mémoire&#160;: un peu à la première réponse juste, bien davantage quand l\'idée revient juste après 7 jours, puis après 30 jours.</string>
     <string name="flux_how_caveats_title">À savoir</string>
     <string name="flux_how_caveat_measure">Ce suivi mesure ce que vous retenez, pas votre compréhension. Repères de pratique, pas des résultats d\'étude.</string>
     <string name="flux_how_caveat_thresholds">Les seuils sont indicatifs.</string>

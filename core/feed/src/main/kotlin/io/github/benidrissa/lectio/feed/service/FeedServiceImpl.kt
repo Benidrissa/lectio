@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.feed.service
 import io.github.benidrissa.lectio.feed.AttemptGate
 import io.github.benidrissa.lectio.feed.Contest
 import io.github.benidrissa.lectio.feed.DayClock
+import io.github.benidrissa.lectio.feed.DefaultSurprisePolicy
 import io.github.benidrissa.lectio.feed.FactLevels
 import io.github.benidrissa.lectio.feed.FeedHistory
 import io.github.benidrissa.lectio.feed.FeedPlanner
@@ -10,6 +11,7 @@ import io.github.benidrissa.lectio.feed.ItemFactories
 import io.github.benidrissa.lectio.feed.RulesJudge
 import io.github.benidrissa.lectio.feed.ScoreboardBuilder
 import io.github.benidrissa.lectio.feed.Scoring
+import io.github.benidrissa.lectio.feed.SurpriseDraw
 import io.github.benidrissa.lectio.feed.Thresholds
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.EngagementPrefs
@@ -65,7 +67,7 @@ class FeedServiceImpl(
     private val sources: FeedSources,
     private val reviews: ReviewRepository,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
-    private val surprises: SurprisePolicy = SurprisePolicy { _, _ -> null },
+    private val surprises: SurprisePolicy = DefaultSurprisePolicy,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : FeedService {
@@ -161,7 +163,7 @@ class FeedServiceImpl(
                 attempt.declined -> Judgement(Verdict.DECLINED, EvidenceClass.RULES, AiEngineKind.RULES)
                 // The verdict is the person's and the evidence SELF; the coverage and the matched words stay those of the rules, so
                 // that a miss does not count as coverage 0 (it would never be among the facts of the day).
-                prefs.judgeMode == JudgeMode.SELF ->
+                prefs.judgeMode == JudgeMode.SELF && item.kind != ItemKind.CLOZE ->
                     RulesJudge.judge(item, attempt, fact.language).copy(
                         verdict = attempt.selfGrade?.takeIf { it in VALID } ?: Verdict.WRONG,
                         evidence = EvidenceClass.SELF,
@@ -180,6 +182,16 @@ class FeedServiceImpl(
         // The gap is measured here, on the whole log and before the old card is written, and stored as it is.
         val gap = FactLevels.gapDays(snapshot, earlier, now)
         val doubleDay = DayClock.isDoubleDay(day)
+        // What the answer earns by itself: a gold card is kept only on an answer that pays and was not helped.
+        val plain =
+            if (!valid) {
+                emptyList()
+            } else {
+                Scoring.points(
+                    item.kind, verdict, judgement.evidence, item.freshness, attempt.hintUsed, contested = false,
+                    gapDays = gap, dailyIndex = dailyIndex, confidence = attempt.confidence, gold = false, doubleDay = doubleDay,
+                )
+            }
         val surprise =
             if (!valid) {
                 null
@@ -195,7 +207,10 @@ class FeedServiceImpl(
                         daysSincePastReturn = 0,
                         atRunEnd = false,
                     )
-                surprises.draw(seed, context)?.takeUnless { it.kind == SurpriseKind.GOLD_CARD && verdict != Verdict.RIGHT }
+                surprises.draw(seed, context)?.takeUnless {
+                    it.kind == SurpriseKind.GOLD_CARD &&
+                        (verdict != Verdict.RIGHT || !SurpriseDraw.goldCounts(item.freshness, attempt.hintUsed, plain))
+                }
             }
         val gold = surprise?.kind == SurpriseKind.GOLD_CARD
         val lines = ArrayList<PointLine>()
@@ -257,6 +272,8 @@ class FeedServiceImpl(
                 Verdict.REJECTED -> return
             }
         if (item.freshness == Freshness.RELEARN) return
+        // A blank gives a cue: right, it proves nothing; missed, it costs its points and nothing of the card's schedule.
+        if (item.kind == ItemKind.CLOZE) return
         if (grade == ReviewGrade.GOOD && item.freshness == Freshness.EARLY) return
         // The card as it was when the run was made, against the card as it is at the answer: a review in between has already
         // moved it. A card that was never reviewed has its first due date ahead from its creation: that alone is no reason.
@@ -276,6 +293,8 @@ class FeedServiceImpl(
     private fun relearn(snapshot: FactSnapshot, item: FeedItem, verdict: Verdict, earlierToday: List<FeedEvent>, seed: Long, now: Long): FeedItem? {
         if (verdict != Verdict.WRONG && verdict != Verdict.DECLINED) return null
         if (item.freshness == Freshness.RELEARN || earlierToday.any { it.freshness == Freshness.RELEARN }) return null
+        // A missed blank comes back as the same blank: its answer was just shown, so the same word is asked.
+        if (item.kind == ItemKind.CLOZE) return item.copy(freshness = Freshness.RELEARN, key = item.key + RELEARN_SUFFIX)
         return ItemFactories.make(snapshot, ItemKind.CARD, Freshness.RELEARN, now, seed)?.let { it.copy(key = it.key + RELEARN_SUFFIX) }
     }
 
@@ -378,7 +397,7 @@ class FeedServiceImpl(
     private fun wordCount(text: String): Int = text.trim().split(WHITESPACE).count { it.isNotEmpty() }
 
     /**
-     * What there was to retrieve when Flux first opened [day]: the facts that can be asked as a card, were not asked yet that day,
+     * What there was to retrieve when Flux first opened [day]: the facts that can be asked in some form (a card, or a blank for a fact without question), were not asked yet that day,
      * and are new or due (a resting fact has its due date ahead; an early review is not something to retrieve). The engine
      * offers no such count, and the size of the run would cap every goal at 15 points.
      */
@@ -387,7 +406,7 @@ class FeedServiceImpl(
         return snapshots
             .filter { it.fact.id !in askedToday }
             .filter { snapshot -> states[snapshot.fact.id]?.dueAt.let { it == null || it <= now } }
-            .count { ItemFactories.make(it, ItemKind.CARD, Freshness.NEW, now, 0) != null }
+            .count { FeedPlanner.askable(it, counted, now, zone()) }
             .coerceAtMost(Thresholds.FACTS_MAX)
     }
 

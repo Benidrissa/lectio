@@ -32,7 +32,15 @@ object CardJudge : KindJudge {
         val terse = length(attempt.text) <= length(item.expected) + Thresholds.LITTLE_WORD_SLACK
         val said = TextKit.saidForms(attempt.text, language, littleWords = terse)
         val matched = wanted.filter { key -> wantedForms.getValue(key).any { it in said } }
-        val coverage = if (wanted.isEmpty()) littleWordsCoverage(item.expected, attempt.text) else matched.size.toFloat() / wanted.size
+        val coverage =
+            when {
+                wanted.isNotEmpty() -> matched.size.toFloat() / wanted.size
+                // "==", "->", "C++": an answer written with signs is compared as written, not word by word.
+                // So is a one-word name given with a sign stuck to it that it does not have: "C++" is not "C".
+                TextKit.isSymbolicAnswer(item.expected, language) || signStuckToName(item.expected, attempt.text) ->
+                    if (TextKit.sameSigns(item.expected, attempt.text)) 1f else 0f
+                else -> littleWordsCoverage(item.expected, attempt.text)
+            }
         val numberMissing = wanted.any { TextKit.isNumber(it) && it !in matched }
         val rulesRaw = rulesVerdict(wanted.size, matched.size, coverage, numberMissing)
         // A right answer drowned among many words that are not the question's can have been guessed: at most partly right.
@@ -53,8 +61,9 @@ object CardJudge : KindJudge {
      * A short expected answer (1 to [Thresholds.DILUTED_MAX_EXPECTED_KEYS] keys) found inside an attempt that says at least
      * [Thresholds.DILUTED_MIN_SAID_KEYS] different content keys beside the question's, and at least
      * [Thresholds.DILUTED_SAID_PER_FOUND] times as many as the expected keys found. An entry of the attempt counts when the question does not say it, or
-     * when it is one of the expected keys found (even if the question says it too). Saying the question again, or a short
-     * explanation, never dilutes.
+     * when it is one of the expected keys found (even if the question says it too). And the answer must read like a list: fewer
+     * than [Thresholds.DILUTED_LITTLE_WORD_SHARE] of its words are little words ([readsLikeAList]). Saying the question again,
+     * or explaining the answer, however long, never dilutes.
      */
     private fun isDiluted(
         item: FeedItem,
@@ -71,8 +80,39 @@ object CardJudge : KindJudge {
             TextKit.keyForms(attempt.text, language).values.count { forms ->
                 forms.any { it in matchedForms } || forms.none { it in questionSays }
             }
-        return counted >= maxOf(Thresholds.DILUTED_MIN_SAID_KEYS, Thresholds.DILUTED_SAID_PER_FOUND * matched.size)
+        return counted >= maxOf(Thresholds.DILUTED_MIN_SAID_KEYS, Thresholds.DILUTED_SAID_PER_FOUND * matched.size) &&
+            readsLikeAList(attempt.text, language)
     }
+
+    /**
+     * Whether the words of [text] read like a list of guesses: fewer than [Thresholds.DILUTED_LITTLE_WORD_SHARE] of them are little
+     * words (function words, single letters). A sentence that gives the answer and explains it is full of little words, however
+     * long it is; twelve capitals in a row have none.
+     */
+    private fun readsLikeAList(text: String, language: String): Boolean {
+        val tokens = TextKit.tokens(text)
+        if (tokens.isEmpty()) return false
+        val little = tokens.count { (it.length == 1 && it[0].isLetter()) || TextKit.isFunctionWord(it, language) }
+        return little.toFloat() / tokens.size < Thresholds.DILUTED_LITTLE_WORD_SHARE
+    }
+
+    /**
+     * A one-word expected answer ("C") that the attempt gives with a sign stuck to it ("c++", "c#"): one chunk of the attempt
+     * between white spaces begins with the word, holds a sign, and so is not the word itself. A sign elsewhere ("oui 👍" for
+     * "Oui") is no part of the name: that answer is read as before.
+     */
+    private fun signStuckToName(expected: String, text: String): Boolean {
+        val word = TextKit.words(expected).singleOrNull() ?: return false
+        return TextKit.plain(text).split(WHITE_SPACES).any { chunk ->
+            val body = chunk.trimStart { it in CHUNK_START }
+            body.isNotEmpty() && body[0].isLetterOrDigit() && TextKit.hasSign(body) && Words.fold(body).replace(" ", "").startsWith(word)
+        }
+    }
+
+    // What may stand before a word in a chunk without being part of it: the opening punctuation and quotes of a sentence.
+    private const val CHUNK_START = "(\u00AB\"'`\u2018\u2019\u201C\u201D"
+
+    private val WHITE_SPACES = Regex("\\s+")
 
     /**
      * An expected answer made of little words only ("Oui", "Non", "Pas du tout") has no key: it is right when the attempt

@@ -3,7 +3,11 @@ package io.github.benidrissa.lectio.feed.service
 import io.github.benidrissa.lectio.feed.AttemptGate
 import io.github.benidrissa.lectio.feed.Contest
 import io.github.benidrissa.lectio.feed.DayClock
+import io.github.benidrissa.lectio.feed.DefaultSurprisePolicy
+import io.github.benidrissa.lectio.feed.ItemFactories
+import io.github.benidrissa.lectio.feed.PointSource
 import io.github.benidrissa.lectio.feed.Scoring
+import io.github.benidrissa.lectio.feed.SurpriseDraw
 import io.github.benidrissa.lectio.feed.Thresholds
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AnswerMode
@@ -26,6 +30,9 @@ import io.github.benidrissa.lectio.model.LegacyCard
 import io.github.benidrissa.lectio.model.ReviewGrade
 import io.github.benidrissa.lectio.model.ReviewRepository
 import io.github.benidrissa.lectio.model.Scoreboard
+import io.github.benidrissa.lectio.model.Surprise
+import io.github.benidrissa.lectio.model.SurpriseKind
+import io.github.benidrissa.lectio.model.SurprisePolicy
 import io.github.benidrissa.lectio.model.Verdict
 import io.github.benidrissa.lectio.testing.FakeFeedSources
 import io.github.benidrissa.lectio.testing.FakeReviews
@@ -101,9 +108,11 @@ class FeedServiceImplTest {
     private val store = InMemoryFeedEventStore()
     private val sources = FakeFeedSources()
     private val reviews = RecordingReviews()
+    /** A policy that draws nothing, so that no expectation of points can meet a gold card by chance. */
+    private val noSurprise = SurprisePolicy { _, _ -> null }
     private val service = newService()
 
-    private fun newService() = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+    private fun newService() = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now })
 
     private val rightAnswer = "Pendant le sommeil profond"
     private val wrongAnswer = "Les oiseaux migrateurs traversent le désert chaque printemps"
@@ -164,7 +173,7 @@ class FeedServiceImplTest {
     @Test
     fun theGapIsMeasuredBeforeTheCardIsWritten() = runTest {
         val following = FollowingSources(reviews)
-        val followingService = FeedServiceImpl(store, following, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+        val followingService = FeedServiceImpl(store, following, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now })
 
         val first = followingService.submit(FeedSamples.item(0), right(), runId = 1, now = now)
 
@@ -445,7 +454,7 @@ class FeedServiceImplTest {
     @Test
     fun aContestCutBeforeTheCorrectionLosesNothingAndARetryAppendsOnce() = runTest {
         val flaky = FlakyStore(store)
-        val cut = FeedServiceImpl(flaky, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+        val cut = FeedServiceImpl(flaky, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now })
         val id = store.append(wrongByRules(coverage = 0.4f))
 
         flaky.failNextAppend = true
@@ -544,7 +553,8 @@ class FeedServiceImplTest {
     @Test
     fun theSupplyLeavesOutRestingFactsAndIdeasThatCannotBeAsked() = runTest {
         val resting = FactSnapshot(FeedSamples.fact(0), LegacyCard(step = 2, reviews = 3, lastReviewedAt = now - FeedSamples.DAY, dueAt = now + 20 * FeedSamples.DAY))
-        val recallIdea = FeedSamples.fact(6).copy(question = null, answer = null, cardId = null, questionId = null, source = FactSourceKind.RECALL_IDEA)
+        // A sentence too short to give a blank: the idea cannot be asked as a card nor as a blank.
+        val recallIdea = FeedSamples.fact(6).copy(sentence = "Dormir aide.", question = null, answer = null, cardId = null, questionId = null, source = FactSourceKind.RECALL_IDEA)
         sources.snapshots = listOf(resting, FactSnapshot(FeedSamples.fact(1)), FactSnapshot(recallIdea))
 
         service.nextRun(now, size = 5)
@@ -553,17 +563,20 @@ class FeedServiceImplTest {
     }
 
     @Test
-    fun aQuestionWithAnAnswerAndNoCardIsAskedAsANewCardAndARecallIdeaIsNot() = runTest {
+    fun aQuestionWithAnAnswerAndNoCardIsAskedAsANewCardAndARecallIdeaAsABlank() = runTest {
         val question = FeedSamples.fact(2).copy(cardId = null, source = FactSourceKind.QUESTION)
         val recallIdea = FeedSamples.fact(3).copy(question = null, answer = null, cardId = null, questionId = null, source = FactSourceKind.RECALL_IDEA)
         sources.snapshots = listOf(FactSnapshot(question), FactSnapshot(recallIdea))
 
         val run = service.nextRun(now, size = 5)
 
-        val item = run.items.single()
-        assertEquals(question.id, item.fact.id)
-        assertEquals(ItemKind.CARD, item.kind)
-        assertEquals(Freshness.NEW, item.freshness)
+        assertEquals(2, run.items.size)
+        val card = run.items.single { it.fact.id == question.id }
+        assertEquals(ItemKind.CARD, card.kind)
+        assertEquals(Freshness.NEW, card.freshness)
+        val blank = run.items.single { it.fact.id == recallIdea.id }
+        assertEquals(ItemKind.CLOZE, blank.kind)
+        assertEquals(Freshness.NEW, blank.freshness)
         assertTrue(run.exhausted)
     }
 
@@ -585,7 +598,7 @@ class FeedServiceImplTest {
         assertEquals(now, service.prefs().pausedFrom)
         assertEquals(now + 3 * FeedSamples.DAY, service.prefs().pausedUntil)
 
-        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now + FeedSamples.DAY })
+        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now + FeedSamples.DAY })
         later.updatePrefs { it.copy(sober = true) }
         assertEquals(now, later.prefs().pausedFrom)
 
@@ -690,7 +703,7 @@ class FeedServiceImplTest {
     @Test
     fun aPauseCancelledEarlyStopsNowAndKeepsItsStart() = runTest {
         service.updatePrefs { it.copy(pausedUntil = now + 5 * FeedSamples.DAY) }
-        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now + 2 * FeedSamples.DAY })
+        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now + 2 * FeedSamples.DAY })
 
         later.updatePrefs { it.copy(pausedUntil = 0) }
 
@@ -707,7 +720,7 @@ class FeedServiceImplTest {
     @Test
     fun aPauseExtendedWhileItRunsKeepsItsStart() = runTest {
         service.updatePrefs { it.copy(pausedUntil = now + 3 * FeedSamples.DAY) }
-        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now + FeedSamples.DAY })
+        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now + FeedSamples.DAY })
 
         later.updatePrefs { it.copy(pausedUntil = now + 6 * FeedSamples.DAY) }
 
@@ -718,7 +731,7 @@ class FeedServiceImplTest {
     @Test
     fun aPauseThatAlreadyEndedIsLeftAsTheTransformSaysAndANewOneStartsNow() = runTest {
         service.updatePrefs { it.copy(pausedUntil = now + FeedSamples.DAY) }
-        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now + 3 * FeedSamples.DAY })
+        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now + 3 * FeedSamples.DAY })
 
         later.updatePrefs { it.copy(pausedUntil = 0) }
         assertEquals(0L, later.prefs().pausedUntil)
@@ -731,7 +744,7 @@ class FeedServiceImplTest {
     @Test
     fun aTransformThatLeavesThePauseAloneLeavesItAlone() = runTest {
         service.updatePrefs { it.copy(pausedUntil = now + 3 * FeedSamples.DAY) }
-        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now + FeedSamples.DAY })
+        val later = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now + FeedSamples.DAY })
 
         later.updatePrefs { it.copy(sober = true) }
 
@@ -757,7 +770,7 @@ class FeedServiceImplTest {
     @Test
     fun anAnswerWhoseWriteFailsLeavesTheCardAloneAndTheErrorReachesTheCaller() = runTest {
         val flaky = FlakyStore(store)
-        val failing = FeedServiceImpl(flaky, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+        val failing = FeedServiceImpl(flaky, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now })
         flaky.failNextAppend = true
 
         var thrown: IllegalStateException? = null
@@ -780,7 +793,7 @@ class FeedServiceImplTest {
             var fail = true
             override suspend fun snapshots(now: Long): List<FactSnapshot> = if (fail) throw IllegalStateException("library unavailable") else FeedSamples.snapshots()
         }
-        val failing = FeedServiceImpl(store, broken, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+        val failing = FeedServiceImpl(store, broken, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now })
 
         var thrown: IllegalStateException? = null
         try {
@@ -799,7 +812,7 @@ class FeedServiceImplTest {
     fun preferencesThatCannotBeWrittenStayAsTheyWere() = runTest {
         service.updatePrefs { it.copy(sober = true) }
         val flaky = FlakyStore(store)
-        val failing = FeedServiceImpl(flaky, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+        val failing = FeedServiceImpl(flaky, sources, reviews, zone = { ZoneOffset.UTC }, surprises = noSurprise, dispatcher = Dispatchers.Unconfined, clock = { now })
         flaky.failKvPut = true
 
         var thrown: IllegalStateException? = null
@@ -823,6 +836,191 @@ class FeedServiceImplTest {
         service.contest(id)
 
         assertEquals(expected, store.all()[1].copy(id = 0))
+    }
+
+    /** A fact without question whose sentence has exactly one figure and eleven words: the figure is the blank, whatever the seed. */
+    private val blankFact =
+        FeedSamples.fact(3).copy(
+            sentence = "La mémoire de travail garde environ 4 éléments à la fois.",
+            question = null, answer = null, cardId = null, questionId = null, source = FactSourceKind.RECALL_IDEA,
+        )
+
+    private fun blankItem(freshness: Freshness = Freshness.DUE): FeedItem = ItemFactories.make(FactSnapshot(blankFact), ItemKind.CLOZE, freshness, now, 1)!!
+
+    private val alwaysGold = SurprisePolicy { _, _ -> Surprise(SurpriseKind.GOLD_CARD, SurpriseDraw.GOLD_TEXT) }
+
+    private fun serviceWith(policy: SurprisePolicy) = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, surprises = policy, dispatcher = Dispatchers.Unconfined, clock = { now })
+
+    /** The sources of the test, with the old card of fact 0 last reviewed [days] days before now. */
+    private fun lastSeenDaysBefore(days: Int) {
+        sources.snapshots =
+            FeedSamples.snapshots().map { snapshot ->
+                if (snapshot.fact.id == FeedSamples.fact(0).id) snapshot.copy(legacy = snapshot.legacy?.copy(lastReviewedAt = now - days * FeedSamples.DAY)) else snapshot
+            }
+    }
+
+    @Test
+    fun theServiceUsesTheDefaultPolicyWhenNoneIsGiven() = runTest {
+        lastSeenDaysBefore(47)
+        val byDefault = FeedServiceImpl(store, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+
+        val outcome = byDefault.submit(FeedSamples.item(0), right(), runId = 1, now = now)
+
+        assertEquals(SurpriseKind.MEMORY_RETURN, outcome.surprise?.kind)
+    }
+
+    @Test
+    fun aRightAnswerOnAFactLastSeen47DaysBeforeReturnsAMemoryReturnAndNeverAGoldCardToo() = runTest {
+        lastSeenDaysBefore(47)
+
+        val outcome = serviceWith(DefaultSurprisePolicy).submit(FeedSamples.item(0), right(), runId = 1, now = now)
+
+        assertEquals(47f, outcome.event.gapDays)
+        assertEquals(SurpriseKind.MEMORY_RETURN, outcome.surprise?.kind)
+        assertTrue(outcome.surprise!!.text.contains("47"))
+        assertFalse(outcome.event.gold)
+        assertTrue(outcome.lines.none { it.label == PointSource.GOLD.label })
+    }
+
+    @Test
+    fun aWrongAnswerGivenWithSureReturnsAHypercorrection() = runTest {
+        val outcome = serviceWith(DefaultSurprisePolicy).submit(FeedSamples.item(0), typedAttempt(wrongAnswer), runId = 1, now = now)
+
+        assertEquals(Verdict.WRONG, outcome.judgement.verdict)
+        assertEquals(SurpriseKind.HYPERCORRECTION, outcome.surprise?.kind)
+        assertFalse(outcome.event.gold)
+    }
+
+    @Test
+    fun withAPolicyThatAlwaysDrawsGoldARightAnswerIsStoredGoldWithTheGoldLine() = runTest {
+        val outcome = serviceWith(alwaysGold).submit(FeedSamples.item(0), right(), runId = 1, now = now)
+
+        assertEquals(Verdict.RIGHT, outcome.judgement.verdict)
+        assertEquals(SurpriseKind.GOLD_CARD, outcome.surprise?.kind)
+        assertTrue(outcome.event.gold)
+        assertTrue(store.all().single().gold)
+        val gold = outcome.lines.single { it.label == PointSource.GOLD.label }
+        val core = outcome.lines.first()
+        assertEquals(core.points, gold.points)
+        assertEquals(outcome.lines.sumOf { it.points }, outcome.event.points)
+    }
+
+    @Test
+    fun aGoldCardIsNotKeptOnAnAnswerThatWasHelpedOrThatPaysNothing() = runTest {
+        val gold = serviceWith(alwaysGold)
+
+        // Right with a hint: the points are halved and the card is not gold.
+        val hinted = gold.submit(FeedSamples.item(0), right().copy(hintUsed = true), runId = 1, now = now)
+        assertEquals(Verdict.RIGHT, hinted.judgement.verdict)
+        assertNull(hinted.surprise)
+        assertFalse(hinted.event.gold)
+        assertTrue(hinted.lines.none { it.label == PointSource.GOLD.label })
+
+        // The same fact twenty minutes later pays nothing: a double of nothing is not announced, and no gold is stored.
+        val again = gold.submit(FeedSamples.item(0), right(), runId = 1, now = now + 20 * 60_000L)
+        assertEquals(Verdict.RIGHT, again.judgement.verdict)
+        assertTrue(again.lines.isEmpty())
+        assertNull(again.surprise)
+        assertFalse(again.event.gold)
+        assertTrue(store.all().none { it.gold })
+    }
+
+    @Test
+    fun aSecondChanceIsNeverGold() = runTest {
+        val item = FeedSamples.item(0).copy(freshness = Freshness.RELEARN)
+        val outcome = serviceWith(alwaysGold).submit(item, right(), runId = 1, now = now)
+
+        assertEquals(Verdict.RIGHT, outcome.judgement.verdict)
+        assertNull(outcome.surprise)
+        assertFalse(outcome.event.gold)
+    }
+
+    @Test
+    fun aWrongAnswerIsNeverGoldWhateverThePolicyDraws() = runTest {
+        val outcome = serviceWith(alwaysGold).submit(FeedSamples.item(0), typedAttempt(wrongAnswer), runId = 1, now = now)
+
+        assertEquals(Verdict.WRONG, outcome.judgement.verdict)
+        assertNull(outcome.surprise)
+        assertFalse(outcome.event.gold)
+        assertTrue(outcome.lines.none { it.label == PointSource.GOLD.label })
+    }
+
+    @Test
+    fun inSelfModeABlankIsJudgedByTheRulesAndASelfGradeChangesNothing() = runTest {
+        service.updatePrefs { it.copy(judgeMode = JudgeMode.SELF) }
+
+        val right = answer(blankItem(), typedAttempt("4").copy(selfGrade = Verdict.WRONG))
+        val wrong = answer(blankItem(), typedAttempt("7").copy(selfGrade = Verdict.RIGHT), at = now + 1_000)
+
+        assertEquals(Verdict.RIGHT, right.judgement.verdict)
+        assertEquals(EvidenceClass.EXACT, right.judgement.evidence)
+        assertEquals(EvidenceClass.EXACT, right.event.evidence)
+        assertEquals(Verdict.WRONG, wrong.judgement.verdict)
+        assertEquals(EvidenceClass.EXACT, wrong.event.evidence)
+    }
+
+    @Test
+    fun aMissedBlankComesBackAsTheSameBlank() = runTest {
+        val item = blankItem()
+        assertEquals("4", item.expected)
+
+        val outcome = answer(item, typedAttempt("7"))
+
+        assertEquals(Verdict.WRONG, outcome.judgement.verdict)
+        val again = outcome.requeue
+        assertNotNull(again)
+        assertEquals(ItemKind.CLOZE, again!!.kind)
+        assertEquals(Freshness.RELEARN, again.freshness)
+        assertEquals(item.prompt, again.prompt)
+        assertEquals(item.expected, again.expected)
+        assertEquals(item.fact, again.fact)
+        assertNotEquals(item.key, again.key)
+    }
+
+    @Test
+    fun aMissedBlankComesBackOnlyOncePerDay() = runTest {
+        val missed = answer(blankItem(), typedAttempt("7"))
+
+        val missedAgain = answer(missed.requeue!!, typedAttempt("9"), at = now + 1_000)
+
+        assertEquals(Verdict.WRONG, missedAgain.judgement.verdict)
+        assertNull(missedAgain.requeue)
+    }
+
+    @Test
+    fun aMissedCardStillComesBackAsACard() = runTest {
+        val outcome = answer(FeedSamples.item(0), typedAttempt(wrongAnswer))
+
+        assertEquals(ItemKind.CARD, outcome.requeue?.kind)
+    }
+
+    @Test
+    fun theSupplyCountsAFactWithoutQuestionWhoseSentenceCanBeBlanked() = runTest {
+        sources.snapshots = listOf(FactSnapshot(blankFact))
+
+        service.nextRun(now, size = 5)
+
+        assertEquals(mapOf(DayClock.dayOf(now, ZoneOffset.UTC) to 1), store.supply())
+    }
+
+    @Test
+    fun theSupplyDoesNotCountAFactWithoutQuestionThatHadABlankTwoDaysAgo() = runTest {
+        sources.snapshots = listOf(FactSnapshot(blankFact))
+        val earlier = blankItem()
+        val twoDaysAgo = now - 2 * FeedSamples.DAY
+        store.append(
+            FeedEvent(
+                at = twoDaysAgo, day = DayClock.dayOf(twoDaysAgo, ZoneOffset.UTC), documentId = blankFact.documentId, factId = blankFact.id,
+                itemKey = earlier.key, kind = ItemKind.CLOZE, variant = earlier.variant, freshness = Freshness.DUE, verdict = Verdict.RIGHT,
+                evidence = EvidenceClass.EXACT, engine = AiEngineKind.RULES, confidence = Confidence.SURE, mode = AnswerMode.TYPED,
+                words = 1, hintUsed = false, contested = false, points = 3, anchorPoints = 0, gapDays = null, runId = 1, durationMs = 2_000,
+                seed = 1, coverage = 1f, textHash = 7,
+            ),
+        )
+
+        service.nextRun(now, size = 5)
+
+        assertEquals(mapOf(DayClock.dayOf(now, ZoneOffset.UTC) to 0), store.supply())
     }
 
     private fun wrongByRules(coverage: Float): FeedEvent {

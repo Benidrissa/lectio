@@ -214,6 +214,94 @@ internal object TextKit {
     // A word of fewer letters has no ending to take off ("mes", "les").
     private const val BARE_WORD_MIN_LETTERS = 4
 
+    /**
+     * An expected answer that words cannot tell from another: it has no key, and either no word at all ("==", "->", "+") or a
+     * sign that is part of it ("C++", "C#", which the words alone read as "c"). Such an answer is compared as written
+     * ([sameSigns]), and the gate, which counts words, lets its attempts through.
+     */
+    fun isSymbolicAnswer(expected: String, language: String): Boolean =
+        keys(expected, language).isEmpty() && (words(expected).isEmpty() || hasSign(expected))
+
+    /** Whether [text] holds a sign that can be part of an answer ("+", "#", "=", ">"), the punctuation of a sentence aside. */
+    fun hasSign(text: String): Boolean = plain(text).any { isSign(it) }
+
+    /**
+     * Whether [given] is [expected] as written. Both sides first fold the signs a phone keyboard does not have to what it types
+     * ([foldSigns]). Then:
+     * - equal, case, spaces, quotes around it and a final full stop aside: right;
+     * - an expected answer without a space inside is also right when one chunk of the answer between white spaces is it, the
+     *   sentence punctuation at the two ends of the chunk aside, the answer has at most [SIGN_ANSWER_MAX_CHUNKS] chunks and no
+     *   other chunk holds a sign: "Le C++" and "C++ (1985)" are "C++", but "C#" and "= ou ==" are not "C++" and "==";
+     * - an expected answer made of quotes only (`"""`, a backtick) has nothing left once the quotes are taken off: it is compared
+     *   with its quotes, case and white spaces aside.
+     * An honest answer must not lose because of how it is typed, and a different sign must never be right.
+     */
+    fun sameSigns(expected: String, given: String): Boolean {
+        val wanted = compact(expected)
+        if (wanted.isEmpty()) return sameQuotes(expected, given)
+        val said = compact(given)
+        if (said == wanted || said.trimEnd('.', ',', ';') == wanted) return true
+        if (expected.trim().any { it.isWhitespace() }) return false
+        val core = wanted.trim { it in CHUNK_EDGE }
+        if (core.isEmpty()) return false
+        val chunks = typed(given).split(WHITE_SPACES).filter { it.isNotEmpty() }.map { it.trim { c -> c in CHUNK_EDGE } }
+        if (chunks.size > SIGN_ANSWER_MAX_CHUNKS) return false
+        val at = chunks.indexOfFirst { it.lowercase() == core }
+        return at >= 0 && chunks.withIndex().none { (i, chunk) -> i != at && hasSign(chunk) }
+    }
+
+    /** Quotes-only answers: the text with its quotes, in lower case, white spaces and the shape of the quotes aside. */
+    private fun sameQuotes(expected: String, given: String): Boolean {
+        val wanted = quoted(expected)
+        return wanted.isNotEmpty() && quoted(given) == wanted
+    }
+
+    private fun quoted(text: String): String =
+        typed(text).lowercase().filterNot { it.isWhitespace() }.map { c ->
+            when (c) {
+                '\u2019', '\u2018' -> '\''
+                '\u201C', '\u201D' -> '"'
+                else -> c
+            }
+        }.joinToString("")
+
+    /**
+     * The signs a phone keyboard does not have, as what it types, on both sides of a comparison; and the selectors of an emoji
+     * (U+FE0F, U+FE0E), which a keyboard adds or leaves out: "≤" is "<=", "→" is "->", "×" is "*", "…" is "...", "−" is "-".
+     * "<" and "<=" stay two different answers.
+     */
+    private fun foldSigns(text: String): String {
+        var out = text
+        for ((sign, keyed) in SIGN_FOLDS) out = out.replace(sign, keyed)
+        return out.filterNot { it == '\uFE0F' || it == '\uFE0E' }
+    }
+
+    private fun typed(text: String): String = foldSigns(plain(text))
+
+    private fun compact(text: String): String = typed(text).lowercase().filterNot { it.isWhitespace() || it in QUOTES }
+
+    // Signs and what a phone keyboard types for each. "<>" comes first so that "<" and ">" are not cut apart by the others.
+    private val SIGN_FOLDS =
+        listOf(
+            "<>" to "!=", "\u2264" to "<=", "\u2265" to ">=", "\u2260" to "!=", "\u2192" to "->", "\u21D2" to "=>",
+            "\u00D7" to "*", "\u00F7" to "/", "\u2212" to "-", "\u2026" to "...",
+        )
+
+    // The punctuation of a sentence (and quotes) that may stand at the two ends of a chunk of an answer: ".,;:!?()«»\"'" and its kin.
+    private const val CHUNK_EDGE = ".,;:!?()\u00AB\u00BB\"'`\u2018\u2019\u201C\u201D"
+
+    // An answer longer than this many chunks is a sentence, not the sign itself.
+    private const val SIGN_ANSWER_MAX_CHUNKS = 4
+
+    private val WHITE_SPACES = Regex("\\s+")
+
+    /** A sign that can be part of an answer: neither a letter, a figure or a space, nor the punctuation of a sentence. */
+    private fun isSign(c: Char): Boolean = !c.isLetterOrDigit() && !c.isWhitespace() && c !in PUNCTUATION && Character.getType(c).toByte() !in MARKS
+
+    private const val QUOTES = "`'\"’‘“”«»"
+    private const val PUNCTUATION = ".,;:!?'’‘\"“”«»()…-–—"
+    private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK)
+
     fun isNumber(key: String): Boolean = key.any { it.isDigit() }
 
     /** A function word ("le", "de", "the", "of"): it carries no content. */
@@ -250,6 +338,29 @@ internal object TextKit {
         }
         return previous[b.size]
     }
+
+    /**
+     * A well-mixed number for [seed]: neighbouring seeds (day x 1000 + 1, + 2, ...) give unrelated results, and the same seed
+     * always gives the same one. This is the finalizer of SplitMix64; its three numbers are those of the algorithm, not rules
+     * of the feed.
+     */
+    fun mix(seed: Long): Long {
+        var z = seed + -0x61c8864680b583ebL
+        z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
+        z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
+        return z xor (z ushr 31)
+    }
+
+    /**
+     * A number from 0 (included) to 1 (excluded) for [seed], one independent series per [salt]: what a draw compares with its
+     * probability. Nothing is random here: a draw can be replayed from the seed stored with the event.
+     */
+    fun unit(seed: Long, salt: Long): Double = (mix(seed * UNIT_SALT_STEP + salt) ushr UNIT_DROPPED_BITS).toDouble() / (1L shl UNIT_KEPT_BITS).toDouble()
+
+    // A double holds 53 bits exactly: the top 53 of the 64 mixed bits are kept.
+    private const val UNIT_KEPT_BITS = 53
+    private const val UNIT_DROPPED_BITS = 11
+    private const val UNIT_SALT_STEP = 31L
 
     /**
      * Half up, on a product of factors: 7.5 gives 8, and a 7.4999995 that should have been 7.5 gives 8 too (the value is first

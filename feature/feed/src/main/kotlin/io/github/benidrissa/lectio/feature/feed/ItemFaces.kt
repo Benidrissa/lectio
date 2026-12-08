@@ -16,9 +16,9 @@ private object CardItemFace : ItemFace {
 }
 
 /**
- * The asking face of each kind of challenge. Only CARD exists tonight; another package adds a line for CLOZE. A kind with no face
+ * The asking face of each kind of challenge: CARD and CLOZE. A kind with no face
  * is asked like a card, so a new kind never leaves a blank screen.
  */
-internal val ItemFaces: Map<ItemKind, ItemFace> = mapOf(ItemKind.CARD to CardItemFace)
+internal val ItemFaces: Map<ItemKind, ItemFace> = mapOf(ItemKind.CARD to CardItemFace, ItemKind.CLOZE to ClozeItemFace)
 
 internal fun faceOf(kind: ItemKind): ItemFace = ItemFaces[kind] ?: CardItemFace

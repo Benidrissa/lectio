@@ -92,6 +92,17 @@ class FluxViewModelTest {
 
     private val FluxViewModel.card: FluxCard get() = state.value.current!!
 
+    /** The sentence with a blank, built by hand on the fact of [card]. */
+    private fun clozeItem(card: io.github.benidrissa.lectio.model.FeedItem): io.github.benidrissa.lectio.model.FeedItem =
+        card.copy(
+            key = "${card.fact.id.value}:CLOZE:5",
+            kind = io.github.benidrissa.lectio.model.ItemKind.CLOZE,
+            variant = 5,
+            prompt = "La mémoire de travail garde environ _____ éléments à la fois.",
+            expected = "4",
+            minWords = 1,
+        )
+
     private fun FluxViewModel.answerWith(text: String = "Se tester vraiment", confidence: Confidence = Confidence.SURE) {
         type(text)
         answer(confidence)
@@ -215,6 +226,23 @@ class FluxViewModelTest {
         assertEquals(CardPhase.GRADING, vm.card.phase)
         vm.grade(Verdict.RIGHT)
         assertEquals(Verdict.RIGHT, service.submitted.single().second.selfGrade)
+    }
+
+    @Test
+    fun selfEvaluationNeverAppliesToABlankButStillAppliesToACard() {
+        val blank = clozeItem(FeedSamples.item(0))
+        val service = FakeFeedService(run = FeedSamples.run().let { it.copy(items = listOf(blank, it.items[1])) })
+        service.preferences = EngagementPrefs(judgeMode = JudgeMode.SELF)
+        val vm = viewModel(service)
+        vm.answerWith("4")
+        assertEquals(CardPhase.ANSWERED, vm.card.phase)
+        assertEquals(1, service.submitted.size)
+        assertEquals(blank.key, service.submitted.single().first.key)
+        assertNull(service.submitted.single().second.selfGrade)
+        vm.next()
+        vm.answerWith()
+        assertEquals(CardPhase.GRADING, vm.card.phase)
+        assertEquals(1, service.submitted.size)
     }
 
     @Test

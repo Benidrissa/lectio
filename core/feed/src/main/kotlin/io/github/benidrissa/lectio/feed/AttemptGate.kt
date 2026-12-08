@@ -36,6 +36,8 @@ object AttemptGate {
         if (attempt.declined) return null
         if (attempt.sourceVisible) return SOURCE_VISIBLE_REASON
         if (attempt.text.isBlank()) return REJECTED_REASON
+        // An answer written with signs ("==", "->") has no words to count: the judge compares it as written.
+        if (TextKit.isSymbolicAnswer(item.expected, item.fact.language)) return null
         val words = TextKit.words(attempt.text)
         // Counted at the grain of the keys: "10km" is two terms, like "10 km", which the judge reads as the same answer.
         if (TextKit.termCount(attempt.text) < maxOf(item.minWords, 1)) return REJECTED_REASON
