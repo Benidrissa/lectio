@@ -3,6 +3,8 @@ package io.github.benidrissa.lectio.app.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.benidrissa.lectio.feature.document.DocumentScreen
+import io.github.benidrissa.lectio.feature.feed.FluxScreen
+import io.github.benidrissa.lectio.feature.feed.FluxUnavailable
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.feature.library.LibraryScreen
 import io.github.benidrissa.lectio.feature.player.AudioMiniBar
@@ -22,6 +24,17 @@ import io.github.benidrissa.lectio.feature.settings.SettingsPage
  * stand-ins, so that the way the session moves from step to step is tested without drawing the screens.
  */
 internal interface Screens {
+    /** Flux, the first tab; [available] is false when the layer could not be built, and a line leads to the library instead. */
+    @Composable
+    fun FeedTab(
+        available: Boolean,
+        onOpenLibrary: () -> Unit,
+        onOpenDocument: (documentId: String) -> Unit,
+        onOpenSettings: () -> Unit,
+        onFirstFrame: () -> Unit,
+        modifier: Modifier,
+    )
+
     @Composable
     fun LibraryTab(
         onOpenDocument: (documentId: String) -> Unit,
@@ -103,6 +116,22 @@ internal interface Screens {
 
 /** The real screens of the feature modules. The audio controls of `:feature:player` are slotted into the reader. */
 internal object RealScreens : Screens {
+    @Composable
+    override fun FeedTab(
+        available: Boolean,
+        onOpenLibrary: () -> Unit,
+        onOpenDocument: (documentId: String) -> Unit,
+        onOpenSettings: () -> Unit,
+        onFirstFrame: () -> Unit,
+        modifier: Modifier,
+    ) {
+        if (available) {
+            FluxScreen(onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame)
+        } else {
+            FluxUnavailable(onOpenLibrary, modifier)
+        }
+    }
+
     @Composable
     override fun LibraryTab(
         onOpenDocument: (documentId: String) -> Unit,

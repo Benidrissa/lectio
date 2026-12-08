@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Names of the levels of an idea (FluxFormat.levelName). -->
+    <string name="flux_level_new">Nouvelle</string>
+    <string name="flux_level_tried">Essayée</string>
+    <string name="flux_level_recalled">Retrouvée</string>
+    <string name="flux_level_retained_7">Retenue à 7 jours</string>
+    <string name="flux_level_anchored_30">Ancrée à 30 jours</string>
+    <string name="flux_level_durable_90">Durable à 90 jours</string>
+
+    <!-- Parts of the appointment sentence: « demain 8 h », « ce soir 19 h 30 », « dans 3 jours 8 h ». -->
+    <string name="flux_when_today">aujourd\'hui</string>
+    <string name="flux_when_tonight">ce soir</string>
+    <string name="flux_when_tomorrow">demain</string>
+    <plurals name="flux_when_in_days">
+        <item quantity="one">dans %d jour</item>
+        <item quantity="other">dans %d jours</item>
+    </plurals>
+
+    <!-- The count that completes a hint: « P… (26 lettres) ». -->
+    <plurals name="flux_hint_letters">
+        <item quantity="one">%d lettre</item>
+        <item quantity="other">%d lettres</item>
+    </plurals>
+
+    <!-- Quiet notices when an action did not go through. -->
+    <string name="flux_notice_submit_failed">Votre réponse n\'a pas pu être enregistrée. Réessayez.</string>
+    <string name="flux_notice_next_run_failed">Les prochaines idées ne se chargent pas. Réessayez dans un instant.</string>
+    <string name="flux_notice_settings_failed">Le réglage n\'a pas pu être enregistré.</string>
+    <string name="flux_notice_mark_failed">Votre marque n\'a pas pu être enregistrée.</string>
+
+    <!-- Dictation: why nothing came of it. -->
+    <string name="flux_dictation_offline_missing">Le paquet vocal hors ligne manque sur ce téléphone. Vous pouvez écrire votre réponse.</string>
+    <string name="flux_dictation_nothing_heard">Rien n\'a été entendu. Réessayez ou écrivez votre réponse.</string>
+    <string name="flux_dictation_failed">La dictée n\'a pas abouti. Vous pouvez écrire votre réponse.</string>
+    <!-- Header: streak, ring, level, backlog, menu. -->
+    <string name="flux_menu_description">Menu de Flux</string>
+    <string name="flux_menu_how">Comment ça marche</string>
+    <string name="flux_menu_settings">Réglages de Flux</string>
+    <string name="flux_menu_feed">Créer des défis sur ce que j\'ai lu</string>
+    <string name="flux_menu_disable">Désactiver Flux</string>
+    <string name="flux_streak">Série %d j</string>
+    <plurals name="flux_streak_description">
+        <item quantity="one">Série de %d jour</item>
+        <item quantity="other">Série de %d jours</item>
+    </plurals>
+    <string name="flux_ring_text">%1$d&#160;/&#160;%2$d</string>
+    <plurals name="flux_ring_description">
+        <item quantity="one">%1$d point sur %2$d aujourd\'hui</item>
+        <item quantity="other">%1$d points sur %2$d aujourd\'hui</item>
+    </plurals>
+    <string name="flux_level_chip">Niveau %1$d · %2$s</string>
+    <string name="flux_welcome_days">Jours de bienvenue&#160;: objectif réduit</string>
+    <string name="flux_backlog">À raviver&#160;: %d</string>
+
+    <!-- States without a card. -->
+    <string name="flux_loading">Préparation de vos idées</string>
+    <string name="flux_disabled">Flux est désactivé.</string>
+    <string name="flux_enable">Réactiver Flux</string>
+    <string name="flux_unavailable">Flux est indisponible&#160;: vos lectures et fiches ne sont pas touchées.</string>
+    <string name="flux_open_library">Ouvrir la bibliothèque</string>
+    <string name="flux_retry">Réessayer</string>
+    <string name="flux_close">Fermer</string>
+
+    <!-- The card while asking. -->
+    <string name="flux_source_chip">%1$s · §%2$d</string>
+    <string name="flux_answer_label">Votre réponse (écrite ou dictée)</string>
+    <string name="flux_answer_label_typed">Votre réponse</string>
+    <plurals name="flux_min_words">
+        <item quantity="one">Au moins %d mot</item>
+        <item quantity="other">Au moins %d mots</item>
+    </plurals>
+    <string name="flux_sure">Sûr</string>
+    <string name="flux_unsure">Pas sûr</string>
+    <string name="flux_hint_button">Indice (moitié des points)</string>
+    <string name="flux_hint_shown">Indice&#160;: %1$s</string>
+    <string name="flux_decline">Je ne sais pas</string>
+    <string name="flux_skip">Passer</string>
+    <string name="flux_rejected">Réponse recopiée ou trop courte&#160;: reformulez avec vos mots.</string>
+    <string name="flux_skipped">Carte passée.</string>
+
+    <!-- Dictation button and notes. -->
+    <string name="flux_dictate">Dicter</string>
+    <string name="flux_dictate_description">Dicter ma réponse au micro</string>
+    <string name="flux_dictate_stop">Arrêter</string>
+    <string name="flux_dictate_stop_description">Arrêter la dictée</string>
+    <string name="flux_listening">Écoute en cours</string>
+    <string name="flux_listening_wait">Parlez, les mots apparaîtront ici.</string>
+    <string name="flux_dictation_denied">Le micro n\'est pas autorisé. Vous pouvez écrire votre réponse, ou autoriser le micro dans les réglages du téléphone.</string>
+
+    <!-- Long answer or self-evaluation. -->
+    <string name="flux_grade_prompt">Comparez avec la réponse, puis jugez-vous.</string>
+    <string name="flux_your_answer">Votre réponse</string>
+    <string name="flux_expected">Réponse</string>
+    <string name="flux_source">Source</string>
+    <string name="flux_grade_right">Juste</string>
+    <string name="flux_grade_partial">Presque</string>
+    <string name="flux_grade_wrong">Raté</string>
+
+    <!-- After the answer. -->
+    <string name="flux_verdict_right">Juste</string>
+    <string name="flux_verdict_partial">Presque</string>
+    <string name="flux_verdict_review">À revoir</string>
+    <string name="flux_evidence_exact">Comparaison exacte</string>
+    <string name="flux_evidence_rules">Approximatif (mots-clés)</string>
+    <string name="flux_evidence_self">Auto-évalué</string>
+    <string name="flux_evidence_ai">Vérifié par IA</string>
+    <string name="flux_points_gained">+%d</string>
+    <plurals name="flux_points_description">
+        <item quantity="one">%d point gagné</item>
+        <item quantity="other">%d points gagnés</item>
+    </plurals>
+    <plurals name="flux_gap_days">
+        <item quantity="one">Retrouvée après %d jour</item>
+        <item quantity="other">Retrouvée après %d jours</item>
+    </plurals>
+    <string name="flux_gap_line">%1$s&#160;×%2$s</string>
+    <string name="flux_no_points">Pas de point pour cette réponse.</string>
+    <string name="flux_level_change">%1$s → %2$s</string>
+    <string name="flux_gold">Carte en or&#160;: points doublés</string>
+    <string name="flux_daily_limit">Au-delà, on n\'apprend plus plus vite. Revenez ce soir.</string>
+    <string name="flux_contest">Ma réponse était juste</string>
+    <string name="flux_contested">Contestation enregistrée&#160;: moitié des points.</string>
+    <string name="flux_useless">Cette carte est inutile</string>
+    <string name="flux_useless_done">Cette carte ne reviendra plus dans Flux.</string>
+    <string name="flux_next">Suivant</string>
+
+    <!-- Recap of a run. -->
+    <plurals name="flux_recap_title">
+        <item quantity="one">Manche terminée · +%d point</item>
+        <item quantity="other">Manche terminée · +%d points</item>
+    </plurals>
+    <string name="flux_recap_title_sober">Manche terminée</string>
+    <string name="flux_recap_levels">Idées qui ont changé de niveau</string>
+    <string name="flux_level_up">Niveau en hausse</string>
+    <string name="flux_level_down">Idée à renouveler</string>
+    <string name="flux_next_appointment">Prochain rendez-vous&#160;: %1$s</string>
+    <string name="flux_next_appointment_count">Prochain rendez-vous&#160;: %1$s, %2$s</string>
+    <plurals name="flux_ideas">
+        <item quantity="one">%d idée</item>
+        <item quantity="other">%d idées</item>
+    </plurals>
+    <string name="flux_with_period">%1$s.</string>
+    <string name="flux_when_question">Quand voulez-vous revoir&#160;?</string>
+    <string name="flux_choice_tonight">Ce soir</string>
+    <string name="flux_choice_tonight_line">À 19 h, tant que c\'est frais.</string>
+    <string name="flux_choice_tomorrow_morning">Demain matin</string>
+    <string name="flux_choice_tomorrow_morning_line">À 8 h, après la nuit qui consolide.</string>
+    <string name="flux_choice_tomorrow_evening">Demain soir</string>
+    <string name="flux_choice_tomorrow_evening_line">À 19 h, en fin de journée.</string>
+    <string name="flux_choice_in_three_days">Dans trois jours</string>
+    <string name="flux_choice_in_three_days_line">À 8 h, quand un oubli partiel rend le rappel plus utile.</string>
+    <string name="flux_more">Encore cinq</string>
+    <string name="flux_finish">Terminer</string>
+    <string name="flux_late">Il est tard&#160;: le sommeil consolide la mémoire. Reprenez demain.</string>
+
+    <!-- Daily goal reached. -->
+    <string name="flux_goal_title">Objectif du jour atteint</string>
+    <plurals name="flux_goal_streak">
+        <item quantity="one">Série&#160;: %d jour</item>
+        <item quantity="other">Série&#160;: %d jours</item>
+    </plurals>
+    <plurals name="flux_goal_tomorrow">
+        <item quantity="one">Demain&#160;: %d idée</item>
+        <item quantity="other">Demain&#160;: %d idées</item>
+    </plurals>
+    <string name="flux_goal_rest_gained">Répit gagné</string>
+    <string name="flux_goal_continue">Continuer</string>
+
+    <!-- End and empty states. -->
+    <string name="flux_end_title">Plus rien à raviver aujourd\'hui.</string>
+    <string name="flux_end_never">Lisez une partie, puis revenez&#160;: le flux se remplit de ce que vous lisez.</string>
+    <string name="flux_end_never_read">Le flux est vide pour l\'instant. Vous pouvez créer des défis à partir de ce que vous avez lu.</string>
+    <string name="flux_supply">Idées dans le flux&#160;: %1$d (cartes %2$d, questions %3$d, rappels %4$d)</string>
+    <string name="flux_neutral_day">Jour sans matière&#160;: votre série est gardée.</string>
+    <string name="flux_resume">Reprendre ma lecture</string>
+
+    <!-- How it works. -->
+    <string name="flux_how_title">Comment ça marche</string>
+    <string name="flux_how_pays_title">Ce qui rapporte</string>
+    <string name="flux_how_pays">Une réponse donnée de mémoire. Elle rapporte davantage quand l\'idée revient après un long délai, et rien quand elle revient moins d\'une heure après la précédente.</string>
+    <string name="flux_how_nothing_title">Ce qui ne rapporte rien</string>
+    <string name="flux_how_nothing">Lire, faire défiler, le temps passé, copier une réponse, ou appuyer sur un bouton sans répondre.</string>
+    <string name="flux_how_today_title">Aujourd\'hui</string>
+    <plurals name="flux_how_today_left">
+        <item quantity="one">Aujourd\'hui&#160;: %1$d réponse, il en reste %2$d avant que les points baissent.</item>
+        <item quantity="other">Aujourd\'hui&#160;: %1$d réponses, il en reste %2$d avant que les points baissent.</item>
+    </plurals>
+    <plurals name="flux_how_today_reduced">
+        <item quantity="one">Aujourd\'hui&#160;: %1$d réponse. Les points ont baissé, revenez ce soir.</item>
+        <item quantity="other">Aujourd\'hui&#160;: %1$d réponses. Les points ont baissé, revenez ce soir.</item>
+    </plurals>
+    <string name="flux_how_levels_title">Les niveaux</string>
+    <string name="flux_how_levels">Un niveau monte seulement avec des idées retrouvées de mémoire après 7 jours, puis après 30 jours.</string>
+    <string name="flux_how_caveats_title">À savoir</string>
+    <string name="flux_how_caveat_measure">Ce suivi mesure ce que vous retenez, pas votre compréhension. Repères de pratique, pas des résultats d\'étude.</string>
+    <string name="flux_how_caveat_thresholds">Les seuils sont indicatifs.</string>
+    <string name="flux_how_caveat_backup">Le journal de Flux n\'est pas encore dans la sauvegarde de Lectio.</string>
+</resources>

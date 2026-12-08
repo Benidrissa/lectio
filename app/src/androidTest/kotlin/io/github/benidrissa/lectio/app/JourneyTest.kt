@@ -100,7 +100,11 @@ class JourneyTest {
         documentId = done?.document?.id
         file.delete()
 
-        // The library shows the document; touch it (1), then « Commencer » (2): the reading starts.
+        // The app opens on Flux: the library tab shows the document; touch it (1), then « Commencer » (2): the reading starts.
+        waitFor("the library tab") { present(hasTestTag(tabTag(Routes.LIBRARY))) }
+        compose.onNodeWithTag(tabTag(Routes.LIBRARY)).performClick()
+        // The import button is the library's own: a card of Flux with the same title cannot be touched by mistake.
+        waitFor("the library screen") { present(hasText(LIBRARY_ONLY_TEXT)) }
         clickText(TestDocuments.EPUB_TITLE, substring = true)
         clickText("Commencer")
         // Pre-questions come first when the suggestion includes them: go on to the text without answering.
@@ -122,12 +126,16 @@ class JourneyTest {
 
         // The wrap-up, then the library.
         clickText("Terminer")
-        waitFor("the library") { present(hasTestTag(tabTag(Routes.LIBRARY))) }
+        // Back on the library itself (not on Flux, which has the same tab bar): only the library shows its import button.
+        waitFor("the library screen") { present(hasText(LIBRARY_ONLY_TEXT)) }
         compose.onNodeWithTag(tabTag(Routes.LIBRARY)).assertIsDisplayed()
         waitFor("the document in the library") { present(hasText(TestDocuments.EPUB_TITLE, substring = true)) }
     }
 
     private companion object {
         const val TAG = "LectioJourney"
+
+        /** The label of the library's import button, which no other screen shows. */
+        const val LIBRARY_ONLY_TEXT = "Importer"
     }
 }

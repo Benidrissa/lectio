@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The "feed the flux" button: challenges drawn from what the person has already read. -->
+    <string name="flux_feeder_button">Créer des défis sur ce que j\'ai lu</string>
+    <string name="flux_feeder_source">D\'après «&#160;%1$s&#160;», la partie déjà lue.</string>
+    <string name="flux_feeder_engine_rules">Questions écrites sur le téléphone, par règles.</string>
+    <string name="flux_feeder_engine_local">Questions écrites par le modèle du téléphone.</string>
+    <string name="flux_feeder_engine_cloud">Questions écrites par l\'IA en ligne&#160;: cela consomme votre crédit.</string>
+    <string name="flux_feeder_cloud_confirm">Créer avec l\'IA en ligne</string>
+    <string name="flux_feeder_cancel">Annuler</string>
+    <string name="flux_feeder_working">Création des questions…</string>
+    <string name="flux_feeder_working_sections">Partie %1$d sur %2$d</string>
+    <plurals name="flux_feeder_done">
+        <item quantity="one">%d question créée.</item>
+        <item quantity="other">%d questions créées.</item>
+    </plurals>
+    <string name="flux_feeder_nothing_new">Rien de nouveau à tirer de ce document.</string>
+    <string name="flux_feeder_failed">Les questions n\'ont pas pu être créées. Réessayez.</string>
+</resources>

@@ -1,12 +1,15 @@
 package io.github.benidrissa.lectio.app.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Style
@@ -34,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +53,7 @@ private class Tab(val route: String, val label: Int, val selected: ImageVector, 
 
 private val tabs =
     listOf(
+        Tab(Routes.FEED, R.string.app_tab_feed, Icons.Filled.Bolt, Icons.Outlined.Bolt),
         Tab(Routes.LIBRARY, R.string.app_tab_library, Icons.AutoMirrored.Filled.LibraryBooks, Icons.AutoMirrored.Outlined.LibraryBooks),
         Tab(Routes.REVIEWS, R.string.app_tab_reviews, Icons.Filled.Style, Icons.Outlined.Style),
         Tab(Routes.PROGRESS, R.string.app_tab_progress, Icons.Filled.Insights, Icons.Outlined.Insights),
@@ -59,7 +64,7 @@ private val tabs =
 internal fun tabTag(route: String) = "tab_$route"
 
 /**
- * The bottom navigation: four tabs with icon and label, and the number of cards due on the Reviews tab. The colours come from the
+ * The bottom navigation: five tabs with icon and label, and the number of cards due on the Reviews tab. The colours come from the
  * theme's own roles (never fixed black or white), chosen so that the selected tab and the others stay readable in light, dark and sepia.
  */
 @Composable
@@ -94,7 +99,8 @@ internal fun LectioBottomBar(currentRoute: String?, dueCards: Int, onSelect: (ro
                             Icon(imageVector = if (selected) tab.selected else tab.unselected, contentDescription = null)
                         }
                     },
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    // One line that shrinks to fit its fifth of the bar (« Bibliothèque » at 360 dp) instead of being cut.
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp)) },
                     alwaysShowLabel = true,
                     colors =
                         NavigationBarItemDefaults.colors(
