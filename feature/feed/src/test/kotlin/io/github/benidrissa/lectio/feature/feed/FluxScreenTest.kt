@@ -31,6 +31,9 @@ import io.github.benidrissa.lectio.feed.service.FeedSupplySource
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.FeedRun
 import io.github.benidrissa.lectio.model.FeedService
+import io.github.benidrissa.lectio.model.GenerationProgress
+import io.github.benidrissa.lectio.model.QuestionService
+import io.github.benidrissa.lectio.model.ReadingPlan
 import io.github.benidrissa.lectio.model.Freshness
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.model.Verdict
@@ -105,6 +108,14 @@ class FluxScreenTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    /**
+     * The empty state words itself only once its feeder has answered, and that feeder works on a background thread:
+     * waits for the node that appears only then (the sentence [sentence]).
+     */
+    private fun waitForFeeder(sentence: Int) {
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(text(sentence)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun typeAnswer(value: String = answer) {
@@ -194,6 +205,7 @@ class FluxScreenTest {
     @Test
     fun withNoIdeaAtAllTheEmptyStateSendsTheReaderToRead() {
         show(FakeFeedService(run = emptyRun()), supply = FeedSupplySource { FeedSupply() })
+        waitForFeeder(R.string.flux_end_never)
         compose.onNodeWithText(text(R.string.flux_end_never)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.flux_supply, 0, 0, 0, 0)).assertIsDisplayed()
     }
@@ -529,7 +541,7 @@ class FluxScreenTest {
         compose.onNodeWithText(text(R.string.flux_end_never_read)).assertDoesNotExist()
         compose.onNodeWithTag(FeedButtonTag).assertDoesNotExist()
         gate.complete(Unit)
-        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(text(R.string.flux_end_never_read)).fetchSemanticsNodes().isNotEmpty() }
+        waitForFeeder(R.string.flux_end_never_read)
         compose.onNodeWithText(text(R.string.flux_end_never)).assertDoesNotExist()
         compose.onNodeWithTag(FeedButtonTag).assertIsDisplayed()
     }
@@ -578,12 +590,36 @@ class FluxScreenTest {
     @Test
     fun anEmptyFluxAfterAReadingOffersToCreateChallengesAndSaysSo() {
         show(FakeFeedService(run = emptyRun()), supply = FeedSupplySource { FeedSupply() }, graph = readDocumentGraph())
+        waitForFeeder(R.string.flux_end_never_read)
         compose.onNodeWithText(text(R.string.flux_end_never_read)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.flux_end_never)).assertDoesNotExist()
         compose.onNodeWithTag(FeedButtonTag).assertIsDisplayed()
         compose.onNodeWithTag(ResumeTag).assertIsDisplayed()
         compose.onNodeWithTag(LibraryTag).assertIsDisplayed()
         compose.onRoot().saveScreenshot("flux_empty_feed_button_dark")
+    }
+
+    /** A library whose only read document has no text: the question service says so, for good. */
+    private class NoTextGraph(inner: FakeGraph) : LectioGraph by inner {
+        override val questions: QuestionService =
+            object : QuestionService by inner.questions {
+                override fun generate(documentId: String, plan: ReadingPlan, maxQuestions: Int): Flow<GenerationProgress> =
+                    flow { emit(GenerationProgress.Failed(FluxFeederReasons.NO_TEXT)) }
+            }
+    }
+
+    @Test
+    fun whenEveryReadDocumentIsUnusableTheEmptyStateKeepsTheReasonAndInvitesToNothing() {
+        show(FakeFeedService(run = emptyRun()), supply = FeedSupplySource { FeedSupply() }, graph = NoTextGraph(readDocumentGraph()))
+        waitForFeeder(R.string.flux_end_never_read)
+        compose.onNodeWithTag(FeedButtonTag).performClick()
+        waitForFeeder(R.string.flux_feeder_no_text)
+        // The feeder has nothing left to offer: the plain sentence replaces the invitation, and the reason stays.
+        waitForFeeder(R.string.flux_end_never)
+        compose.onNodeWithText(text(R.string.flux_end_never_read)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.flux_feeder_no_text)).assertIsDisplayed()
+        compose.onNodeWithTag(FeedButtonTag).assertDoesNotExist()
+        compose.onNodeWithTag(LibraryTag).assertIsDisplayed()
     }
 
     @Test

@@ -49,14 +49,27 @@ internal fun FeedTheFlux(onFed: () -> Unit, modifier: Modifier = Modifier, onOff
     FeedTheFluxContent(feeder, onFed, modifier, onOffer)
 }
 
+/**
+ * Whether something that was read can still be turned into questions: null while the feeder checks, false when nothing was read
+ * or when the last document read gave nothing and no other is left (no button is left), true otherwise.
+ */
+internal fun offerOf(state: FeederState): Boolean? =
+    when (state) {
+        FeederState.Checking -> null
+        FeederState.NothingToOffer -> false
+        is FeederState.Unusable -> state.nextTitle != null
+        is FeederState.NothingNew -> state.nextTitle != null
+        else -> true
+    }
+
 @Composable
 internal fun FeedTheFluxContent(feeder: FluxFeeder, onFed: () -> Unit, modifier: Modifier = Modifier, onOffer: (Boolean?) -> Unit = {}) {
     val state by feeder.state.collectAsState()
     val fed by rememberUpdatedState(onFed)
     val current = state
     // Says whether something was read that can be turned into questions (null until the feeder has answered): the empty state
-    // words itself after it.
-    val offered = if (current == FeederState.Checking) null else current != FeederState.NothingToOffer
+    // words itself after it. The reason line of an unusable document stays, with no invitation beside it.
+    val offered = offerOf(current)
     val offer by rememberUpdatedState(onOffer)
     LaunchedEffect(offered) { offer(offered) }
     if (current is FeederState.Done) {

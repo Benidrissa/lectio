@@ -167,7 +167,7 @@ class FluxFeederTest {
         runTest {
             read(Samples.ARTICLE_ID, 1)
             read(Samples.NOVEL_ID, 2)
-            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed(FluxFeeder.QUIZ_NO_TEXT)) } })
+            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed(FluxFeederReasons.NO_TEXT)) } })
             val feeder = feeder(spy, this)
             feeder.refresh()
             feeder.press()
@@ -183,7 +183,7 @@ class FluxFeederTest {
     fun aMissingDocumentIsSetAsideForGood() =
         runTest {
             read(Samples.ARTICLE_ID, 1)
-            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed(FluxFeeder.QUIZ_MISSING_DOCUMENT)) } })
+            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed(FluxFeederReasons.MISSING_DOCUMENT)) } })
             val feeder = feeder(spy, this)
             feeder.refresh()
             feeder.press()

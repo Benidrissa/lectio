@@ -178,16 +178,12 @@ internal class FluxFeeder(
     /** Whether the reason of a failure is one that a second try will not change; null for a passing one. */
     private fun permanentReason(reason: String): FeederState.Why? =
         when (reason) {
-            QUIZ_NO_TEXT -> FeederState.Why.NO_TEXT
-            QUIZ_MISSING_DOCUMENT -> FeederState.Why.MISSING
+            FluxFeederReasons.NO_TEXT -> FeederState.Why.NO_TEXT
+            FluxFeederReasons.MISSING_DOCUMENT -> FeederState.Why.MISSING
             else -> null
         }
 
     companion object {
-        // The two reasons that the question service reports for a document that cannot give anything (its own constants).
-        const val QUIZ_NO_TEXT: String = "Ce document ne contient pas assez de texte courant pour préparer des questions."
-        const val QUIZ_MISSING_DOCUMENT: String = "Ce document est introuvable dans la bibliothèque."
-
         /** One press, one document, at most this many questions. */
         const val MAX_QUESTIONS: Int = 12
     }

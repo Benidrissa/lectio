@@ -48,6 +48,8 @@ class FeedTheFluxTest {
                 LectioTheme(ThemeMode.DARK) { FeedTheFluxContent(feeder, onFed = { fed++ }) }
             }
         }
+        // Explicit rather than assumed: the feeder has answered before anything is asserted.
+        compose.waitUntil(timeoutMillis = 5_000) { feeder.state.value != FeederState.Checking }
         compose.waitForIdle()
     }
 
