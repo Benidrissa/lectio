@@ -33,6 +33,11 @@ internal fun NotificationPermissionHost(gate: NotificationGate, fluxReminders: (
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gate.answered() }
     val current = ask ?: return
+    if (current.reason == NotificationReason.FLUX) {
+        // The offer of the Flux screen was the explanation: no second one, Android's question at once.
+        LaunchedEffect(current) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        return
+    }
     AlertDialog(
         onDismissRequest = { gate.answered() },
         title = { Text(stringResource(R.string.app_permission_notifications_title)) },
@@ -41,7 +46,7 @@ internal fun NotificationPermissionHost(gate: NotificationGate, fluxReminders: (
                 text =
                     stringResource(
                         when (current.reason) {
-                            NotificationReason.REVIEWS ->
+                            NotificationReason.REVIEWS, NotificationReason.FLUX ->
                                 if (fluxReminders()) R.string.app_nudge_permission_text else R.string.app_permission_notifications_reviews
                             NotificationReason.VOICE -> R.string.app_permission_notifications_voice
                         },

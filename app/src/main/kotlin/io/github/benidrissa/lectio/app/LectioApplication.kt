@@ -8,7 +8,9 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.benidrissa.lectio.app.feed.FeedModule
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.app.reminders.AndroidNudgePoster
+import io.github.benidrissa.lectio.app.reminders.GateNudgePermission
 import io.github.benidrissa.lectio.app.reminders.NudgeMemory
+import io.github.benidrissa.lectio.app.reminders.NudgeOffers
 import io.github.benidrissa.lectio.app.reminders.NudgePlanning
 import io.github.benidrissa.lectio.app.reminders.ReplanningFeedService
 import io.github.benidrissa.lectio.app.reminders.ReviewReminders
@@ -33,9 +35,16 @@ class LectioApplication : Application() {
 
     internal val feed: FeedModule by lazy { FeedModule.create(this) }
 
+    private val nudgeMemory: NudgeMemory by lazy { NudgeMemory(this) }
+
     /** The reminders of Flux. One instance, so that planning and firing never run at the same time. */
     internal val nudges: NudgePlanning by lazy {
-        NudgePlanning(feed.service, graph.settings, NudgeMemory(this), WorkNudgeJobs(this), AndroidNudgePoster(this))
+        NudgePlanning(feed.service, graph.settings, nudgeMemory, WorkNudgeJobs(this), AndroidNudgePoster(this))
+    }
+
+    /** The two questions the Flux screen puts about reminders: whether to ask them, and what an answer does. */
+    internal val nudgeOffers: NudgeOffers by lazy {
+        NudgeOffers(feed.service, graph.settings, nudgeMemory, GateNudgePermission(notificationGate), replan = { nudges.plan() })
     }
 
     /** Flux for the settings: each change of its preferences plans the reminders again. Null when Flux could not be built. */

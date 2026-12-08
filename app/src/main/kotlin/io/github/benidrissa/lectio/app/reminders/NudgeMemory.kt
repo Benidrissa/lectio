@@ -8,8 +8,9 @@ import io.github.benidrissa.lectio.feed.NudgeRecord
 
 /**
  * What the app remembers about its reminders, in a file of its own: the reminders shown, the moments the reader had the app open, the
- * day of "Pas ce soir", what was attempted (kind and day, shown or not) and which shown reminders were already counted as ignored or
- * not. Everything older than a month is forgotten. A value that cannot be read (damaged, of another type) reads as empty: it never
+ * day of "Pas ce soir", what was attempted (kind and day, shown or not), which shown reminders were already counted as ignored or
+ * not, and the two answers the Flux screen collects (the offer of a reminder put off, the question about fewer reminders still to
+ * ask). Everything dated older than a month is forgotten. A value that cannot be read (damaged, of another type) reads as empty: it never
  * throws.
  */
 internal class NudgeMemory(private val prefs: SharedPreferences) {
@@ -53,6 +54,16 @@ internal class NudgeMemory(private val prefs: SharedPreferences) {
         put(KEY_COUNTED, (counted(now) + shownAt).sorted().joinToString(SEP))
     }
 
+    /** The moment the reader answered "Pas maintenant" to the offer of a reminder, or null. */
+    var offerLaterAt: Long?
+        get() = text(KEY_OFFER_LATER)?.toLongOrNull()
+        set(value) = put(KEY_OFFER_LATER, value?.toString())
+
+    /** True from the moment three reminders in a row were ignored until the reader has been asked whether there should be fewer. */
+    var fewerPending: Boolean
+        get() = text(KEY_FEWER) == "1"
+        set(value) = put(KEY_FEWER, if (value) "1" else null)
+
     /** What the planner is given. [NudgeHistory.lastOpenAt] is null when the app was never seen open. */
     fun history(now: Long): NudgeHistory = NudgeHistory(shown = shown(now), lastOpenAt = opens(now).lastOrNull(), skippedDay = skippedDay)
 
@@ -94,5 +105,7 @@ internal class NudgeMemory(private val prefs: SharedPreferences) {
         private const val KEY_SKIPPED = "skipped_day"
         private const val KEY_ATTEMPTED = "attempted"
         private const val KEY_COUNTED = "counted"
+        private const val KEY_OFFER_LATER = "offer_later_at"
+        private const val KEY_FEWER = "fewer_pending"
     }
 }

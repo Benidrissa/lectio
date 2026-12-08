@@ -6,6 +6,7 @@ import io.github.benidrissa.lectio.feed.NudgeChannel
 import io.github.benidrissa.lectio.feed.NudgeInput
 import io.github.benidrissa.lectio.feed.NudgeKind
 import io.github.benidrissa.lectio.feed.NudgePlanner
+import io.github.benidrissa.lectio.feed.NudgeThresholds
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.FeedService
 import io.github.benidrissa.lectio.model.NudgeMode
@@ -172,6 +173,9 @@ internal class NudgePlanning(
         }
         if (settled.isEmpty()) return before
         if (count != before) service.updatePrefs { it.copy(ignoredNudges = count) }
+        // Three in a row for the first time: the Flux screen will ask once whether there should be fewer, even if the opening
+        // that lets it ask brings the count back to zero.
+        if (count >= NudgeThresholds.IGNORED_BACK_OFF && before < NudgeThresholds.IGNORED_BACK_OFF) memory.fewerPending = true
         memory.markCounted(settled, now)
         return count
     }
