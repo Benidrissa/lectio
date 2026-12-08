@@ -294,6 +294,8 @@ object NudgePlanner {
     private fun evaluate(kind: NudgeKind, at: Long, now: Long, input: NudgeInput): Nudge? {
         if (!switchedOn(input)) return null
         if (kind == NudgeKind.STREAK_IN_DANGER && input.prefs.nudges != NudgeMode.DAILY_AND_STREAK) return null
+        // The sober mode hides the game (points, run of days, level) on the screen: no reminder names it either.
+        if (input.prefs.sober && (kind == NudgeKind.STREAK_IN_DANGER || kind == NudgeKind.ALMOST_THERE)) return null
         val zone = input.zone
         val day = DayClock.dayOf(at, zone)
         val today = DayClock.dayOf(now, zone)
@@ -335,6 +337,8 @@ object NudgePlanner {
 
     /** Which sentence the appointment says at [at]; each is true, and they take turns. */
     private fun appointmentVariant(at: Long, day: Long, today: Long, input: NudgeInput): Variant {
+        // In the sober mode the appointment says its count and nothing of the game.
+        if (input.prefs.sober) return Variant.PLAIN
         val board = input.board
         // The sentence of a double day is said only when an idea due has waited long enough to be paid more that day.
         val longGap = Thresholds.DOUBLE_DAY_MIN_GAP_DAYS * Thresholds.DAY_MILLIS

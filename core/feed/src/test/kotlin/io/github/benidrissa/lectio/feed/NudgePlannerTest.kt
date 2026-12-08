@@ -516,6 +516,28 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun inTheSoberModeNoReminderNamesTheGame() {
+        val sober = EngagementPrefs(sober = true)
+        // a run of days at risk, a level one idea away, double days among these three weeks: none of it is said
+        val near = board(level = 3, toNext = 5, streak = 6, atRisk = true, rests = 0)
+        for (o in 0..20) {
+            val plan = next(t(o, 9), input(prefs = sober, board = near))
+            assertTrue("day $o", plan.isNotEmpty())
+            for (n in plan) {
+                assertTrue(n.kind.toString(), n.kind == NudgeKind.APPOINTMENT || n.kind == NudgeKind.FADING)
+                for (word in listOf("Série", "niveau", "comptent", "point")) assertFalse(n.text, n.text.contains(word))
+            }
+            // the same data without the mode does name the game: the mode is what silences it
+            assertTrue("day $o", next(t(o, 9), input(board = near)).any { it.kind == NudgeKind.STREAK_IN_DANGER || it.kind == NudgeKind.ALMOST_THERE })
+        }
+        // a streak reminder planned before the mode was chosen is not shown after it
+        val o = plainOffset()
+        val planned = next(t(o, 9), input()).first { it.kind == NudgeKind.STREAK_IN_DANGER }
+        assertNotNull(NudgePlanner.recheck(planned, planned.at, input()))
+        assertNull(NudgePlanner.recheck(planned, planned.at, input(prefs = sober)))
+    }
+
+    @Test
     fun theSentenceOfADoubleDayIsSaidOnlyWhenAnIdeaDueHasWaitedLongEnoughToBePaidMore() {
         val d = (1..60).first { DayClock.isDoubleDay(day(it)) }
         val calm = board(streak = 0, atRisk = false)
