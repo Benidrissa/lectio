@@ -13,23 +13,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.benidrissa.lectio.app.feed.FeedModule
 import io.github.benidrissa.lectio.app.navigation.LectioBottomBar
 import io.github.benidrissa.lectio.app.navigation.LectioNavHost
 import io.github.benidrissa.lectio.app.navigation.RealScreens
 import io.github.benidrissa.lectio.app.navigation.Routes
 import io.github.benidrissa.lectio.app.navigation.Screens
+import io.github.benidrissa.lectio.app.navigation.StartRoute
 import io.github.benidrissa.lectio.app.navigation.bringTabToFront
 import io.github.benidrissa.lectio.app.navigation.navigateToTab
 import io.github.benidrissa.lectio.app.navigation.rememberDueCount
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.app.notifications.NotificationPermissionHost
 import io.github.benidrissa.lectio.app.notifications.ReviewReminderPrompt
+import io.github.benidrissa.lectio.feature.feed.LocalFeed
+import io.github.benidrissa.lectio.feature.feed.LocalFeedSupply
+import io.github.benidrissa.lectio.feature.feed.NoFeed
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.LectioGraph
@@ -39,11 +45,12 @@ import io.github.benidrissa.lectio.ui.LocalGraph
 
 /**
  * The frame around the screens of the feature modules: the theme (following the setting live), the system bars, the bottom
- * navigation on the four tabs, the navigation itself, and the questions about notifications.
+ * navigation on the five tabs, the navigation itself, and the questions about notifications.
  *
  * @param pendingImport a document handed over by another app: the library is brought to the front and takes it.
  * @param pendingTab the route of a tab to bring to the front (touch on the reminder).
  * @param initialTheme the theme of the last run, used until the settings are read.
+ * @param feed Flux; null (tests, or no Flux at all) means the app opens on the library and the Flux tab says it is unavailable.
  */
 @Composable
 internal fun LectioApp(
@@ -58,8 +65,19 @@ internal fun LectioApp(
     initialTheme: ThemeMode = ThemeMode.SYSTEM,
     onThemeChanged: (ThemeMode) -> Unit = {},
     navController: NavHostController = rememberNavController(),
+    feed: FeedModule? = null,
 ) {
-    CompositionLocalProvider(LocalGraph provides graph) {
+    // Chosen once per start (saved with the activity's state, so that a rotation does not choose again, nor mark a new start on Flux while
+    // the reader is elsewhere): a change of the preferences while the app runs does not move the reader to another tab.
+    val startRoute =
+        rememberSaveable {
+            StartRoute.choose(feed?.startPrefs()).also { if (it == Routes.FEED) feed?.onStartingOnFlux() }
+        }
+    CompositionLocalProvider(
+        LocalGraph provides graph,
+        LocalFeed provides (feed?.service ?: NoFeed),
+        LocalFeedSupply provides feed?.supply,
+    ) {
         val settingsFlow = remember(graph) { graph.settings.settings }
         val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings(theme = initialTheme))
         LaunchedEffect(settings.theme) { onThemeChanged(settings.theme) }
@@ -102,6 +120,9 @@ internal fun LectioApp(
                     screens = screens,
                     pendingImport = pendingImport,
                     onImportConsumed = onImportConsumed,
+                    startDestination = startRoute,
+                    feedAvailable = feed?.service != null,
+                    onFluxFirstFrame = { feed?.onFirstFrame() },
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
             }

@@ -14,7 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Opens a tab: the stack goes back to the library, so that a tab is always one touch from the others, and each keeps its own state. */
+/** Opens a tab: the stack goes back to the first tab, so that a tab is always one touch from the others, and each keeps its own state. */
 internal fun NavController.navigateToTab(route: String) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -25,8 +25,9 @@ internal fun NavController.navigateToTab(route: String) {
 
 /** Leaves whatever is open and shows a tab (an import handed over by another app, a touch on the reminder). */
 internal fun NavController.bringTabToFront(route: String) {
-    popBackStack(Routes.LIBRARY, inclusive = false)
-    if (route != Routes.LIBRARY) navigateToTab(route)
+    val start = graph.findStartDestination()
+    popBackStack(start.id, inclusive = false)
+    if (route != start.route) navigateToTab(route)
 }
 
 internal val NavBackStackEntry.documentId: String get() = arguments?.getString(Routes.ARG_ID).orEmpty()
@@ -137,9 +138,15 @@ internal class SessionNavigator(
         }
     }
 
-    /** « Terminer »: back to the library; the screens of the session leave the stack. */
+    /**
+     * « Terminer »: back to where the session was started from, and the screens of the session leave the stack. That is the library
+     * when it is on the stack, else the first tab (Flux, when the session was opened from there), else the library tab.
+     */
     fun finished() {
-        go { if (!popBackStack(Routes.LIBRARY, inclusive = false)) navigateToTab(Routes.LIBRARY) }
+        go {
+            val toLibrary = popBackStack(Routes.LIBRARY, inclusive = false)
+            if (!toLibrary && !popBackStack(graph.findStartDestination().id, inclusive = false)) navigateToTab(Routes.LIBRARY)
+        }
     }
 
     /** « Voir le passage » (recall, wrap-up, reviews): the reader at that block, outside any session. */

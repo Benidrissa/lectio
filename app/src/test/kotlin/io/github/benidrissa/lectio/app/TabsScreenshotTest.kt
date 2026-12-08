@@ -7,11 +7,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.benidrissa.lectio.app.feed.FeedModule
+import io.github.benidrissa.lectio.app.feed.FluxSwitch
 import io.github.benidrissa.lectio.app.navigation.Routes
 import io.github.benidrissa.lectio.app.navigation.tabTag
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.testing.FakeFeedService
 import io.github.benidrissa.lectio.testing.FakeGraph
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The four tabs with their bottom bar, over the real screens and the fake graph, in the light, dark and sepia themes. The pictures
+ * The five tabs with their bottom bar, over the real screens and the fake graph, in the light, dark and sepia themes. The pictures
  * go to `build/screenshots` and are looked at, not compared.
  */
 @RunWith(AndroidJUnit4::class)
@@ -34,7 +37,8 @@ class TabsScreenshotTest {
         graph.settings.state.value = AppSettings(theme = theme)
         graph.reviews.seed(dueAt = 0)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        compose.setContent { LectioApp(graph = graph, gate = NotificationGate(context), initialTheme = theme) }
+        val feed = FeedModule(FakeFeedService(), null, FluxSwitch(context))
+        compose.setContent { LectioApp(graph = graph, gate = NotificationGate(context), initialTheme = theme, feed = feed) }
         compose.waitForIdle()
         for (tab in Routes.TABS) {
             compose.onNodeWithTag(tabTag(tab)).performClick()

@@ -202,7 +202,52 @@ résultat. Un moteur qui n'a pas répondu cette fois garde les voix qu'il avait 
 Google) ; un moteur que le téléphone ne liste plus les perd. De même, la langue « seule langue qui a une voix choisie » se
 décide sur les voix choisies et acceptées dans les réglages, qu'elles soient listées à l'instant ou non.
 
-## 19. Ce que cette version ne fait pas
+## 19. Flux : un fil de rappels qui ne paie que l'effort de mémoire
+
+L'application s'ouvre sur « Flux », son premier onglet : un défi tiré des fiches et des questions du lecteur est déjà à l'écran.
+On répond de mémoire, à l'écrit ou à la voix, puis on touche « Sûr » ou « Pas sûr » ; le verdict arrive aussitôt, à côté de la
+phrase du texte, avec des points dans un anneau du jour, une série de jours et des niveaux. C'est ce qui donne envie de revenir,
+et c'est voulu. Mais chaque point est payé par une tentative de rappel jugée, texte caché : lire, faire défiler, passer du
+temps, recopier la phrase ou appuyer sans répondre ne rapporte rien. Un rappel fait longtemps après le précédent rapporte plus,
+un rappel refait dans l'heure ne rapporte rien, et au-delà d'un certain nombre de réponses par jour les points baissent puis
+s'arrêtent. Le niveau du lecteur ne monte pas avec les points mais avec les idées retrouvées après de vrais délais (7 jours,
+puis 30). Tous les nombres de ces règles sont dans un seul fichier (`core/feed`, `Thresholds`) ; ils sont indicatifs et seront
+revus après trois semaines d'usage.
+
+**Une base de données à part.** Tout l'état du jeu vit dans `lectio_engagement.db` (module `core/engagement`) : un journal
+auquel on ne fait qu'ajouter, ce qu'il y avait à retrouver chaque jour, et quelques préférences. La base de la bibliothèque
+n'est ni migrée ni modifiée ; la seule écriture de Flux dans les données existantes est celle que fait déjà l'écran
+« Révisions » quand on répond à une fiche (`ReviewRepository.review`), pour que les deux écrans ne divergent jamais. Un test le
+vérifie table par table. Le texte d'une réponse n'est jamais enregistré : seulement son nombre de mots, une empreinte et la
+part de la réponse attendue qu'il contient. La série, l'anneau et les niveaux ne sont pas stockés : ils sont rejoués depuis le
+journal, si bien qu'ils ne peuvent pas se dérégler.
+
+**Si quelque chose casse, la bibliothèque.** Le service de Flux est construit à part du reste (`FeedModule`) et sa construction
+ne peut pas faire échouer le démarrage : en cas d'échec, l'application s'ouvre sur la bibliothèque et l'onglet Flux dit que Flux
+est indisponible et que les lectures et les fiches ne sont pas touchées. Un marqueur est posé juste avant d'ouvrir sur Flux et
+effacé quand le premier chargement a abouti ; s'il est encore là au démarrage suivant, c'est que le précédent n'est pas allé au
+bout : l'application s'ouvre alors sur la bibliothèque, jusqu'à ce que l'onglet Flux s'affiche de nouveau sans faute.
+« Désactiver Flux », dans le menu de l'écran, fait la même chose à la demande, et rien n'est supprimé. Un fichier de jeu
+illisible n'est pas supprimé non plus. Aucun compteur ne conditionne l'accès à la bibliothèque, au lecteur ou aux réglages.
+
+**Nourrir le flux, à la demande.** Les questions n'étaient créées que pendant les séances : quelqu'un qui a surtout lu et écouté
+n'en a aucune. Le bouton « Créer des défis sur ce que j'ai lu » en crée pour la partie déjà lue du document ouvert le plus
+récemment : un appui, un document, douze questions au plus, jamais en masse ni sans demande. L'écran dit avant l'appui qui les
+écrit (les règles du téléphone, le modèle du téléphone ou l'IA en ligne, qui demande une confirmation).
+
+**Ce que ce suivi ne dit pas.** Les défis portent sur des phrases : ils mesurent ce que l'on retient, pas ce que l'on comprend.
+Les études sur le rappel et l'espacement portent sur des étudiants et des textes courts ; l'effet de cette combinaison, et de
+l'application elle-même, n'est pas mesuré. Le juge par règles compare des mots-clés : il peut refuser une bonne reformulation
+(le lien « Ma réponse était juste » rend alors la moitié des points) et il se laisse tromper par une suite de mots-clés sur une
+réponse courte.
+
+**Limites de cette version.** Seules les fiches à réponse libre existent ; les phrases à trou, les surprises, « Mon capital »,
+les rappels du soir et le suivi honnête de la rétention dans « Progrès » arrivent dans des lots séparés. Le journal de Flux
+n'est pas encore dans la sauvegarde de Lectio : une restauration sur un autre téléphone rend la bibliothèque sans l'historique
+du jeu. L'écran n'a été vérifié que par des tests et des captures, pas sur un appareil ; la dictée, le retour haptique et le
+comportement du clavier restent à essayer sur un téléphone.
+
+## 20. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

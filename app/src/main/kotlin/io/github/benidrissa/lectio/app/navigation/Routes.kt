@@ -6,15 +6,16 @@ import io.github.benidrissa.lectio.model.ReadingPlan
 import io.github.benidrissa.lectio.model.SessionStep
 import io.github.benidrissa.lectio.model.steps
 
-/** The routes of the app. The four tabs are the destinations of the bottom bar; everything else is opened on top of them. */
+/** The routes of the app. The five tabs are the destinations of the bottom bar; everything else is opened on top of them. */
 internal object Routes {
+    const val FEED = "feed"
     const val LIBRARY = "library"
     const val REVIEWS = "reviews"
     const val PROGRESS = "progress"
     const val SETTINGS = "settings"
 
     /** In the order of the bottom bar. */
-    val TABS: List<String> = listOf(LIBRARY, REVIEWS, PROGRESS, SETTINGS)
+    val TABS: List<String> = listOf(FEED, LIBRARY, REVIEWS, PROGRESS, SETTINGS)
 
     const val ARG_ID = "id"
     const val ARG_SESSION = "session"

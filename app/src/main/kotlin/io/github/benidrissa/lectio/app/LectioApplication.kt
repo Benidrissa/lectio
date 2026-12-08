@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.benidrissa.lectio.app.feed.FeedModule
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.app.reminders.ReviewReminders
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,8 @@ class LectioApplication : Application() {
     internal val notificationGate: NotificationGate by lazy { NotificationGate(this) }
 
     internal val graph: AppGraph by lazy { AppGraph(this, notificationGate) }
+
+    internal val feed: FeedModule by lazy { FeedModule.create(this) }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val planningStarted = AtomicBoolean(false)

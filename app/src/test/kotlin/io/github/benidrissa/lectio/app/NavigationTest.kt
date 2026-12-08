@@ -13,7 +13,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.benidrissa.lectio.app.feed.FeedModule
+import io.github.benidrissa.lectio.app.feed.FluxSwitch
 import io.github.benidrissa.lectio.app.navigation.Routes
+import io.github.benidrissa.lectio.app.navigation.bringTabToFront
 import io.github.benidrissa.lectio.app.navigation.tabTag
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.feature.library.ImportRequest
@@ -21,11 +24,13 @@ import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.Goal
 import io.github.benidrissa.lectio.model.ReadingMode
 import io.github.benidrissa.lectio.model.ReadingPlan
+import io.github.benidrissa.lectio.testing.FakeFeedService
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.Samples
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,8 +46,17 @@ class NavigationTest {
     private val screens = StubScreens()
     private lateinit var nav: NavHostController
 
-    private fun launch(pendingImport: ImportRequest? = null, pendingTab: String? = null) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun cleanPreferences() {
+        context.getSharedPreferences(FluxSwitch.FILE, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    /** Flux over a fake service, with the preferences of the app as they are (Flux on, no failed start). */
+    private fun fluxModule(service: FakeFeedService? = FakeFeedService()) = FeedModule(service, null, FluxSwitch(context))
+
+    private fun launch(pendingImport: ImportRequest? = null, pendingTab: String? = null, feed: FeedModule? = null) {
         compose.setContent {
             nav = rememberNavController()
             LectioApp(
@@ -52,6 +66,7 @@ class NavigationTest {
                 pendingImport = pendingImport,
                 pendingTab = pendingTab,
                 navController = nav,
+                feed = feed,
             )
         }
         compose.waitForIdle()
@@ -161,6 +176,110 @@ class NavigationTest {
         assertEquals(Routes.REVIEWS, route)
     }
 
+    // ---- Flux, the first tab ----------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `with Flux the app starts on Flux and shows the five tabs`() {
+        launch(feed = fluxModule())
+        assertEquals(Routes.FEED, route)
+        assertOn("feed")
+        assertEquals(5, Routes.TABS.size)
+        Routes.TABS.forEach { compose.onNodeWithTag(tabTag(it)).assertIsDisplayed() }
+    }
+
+    @Test
+    fun `each tab reaches its screen, Flux included`() {
+        launch(feed = fluxModule())
+        for (tab in listOf(Routes.LIBRARY, Routes.REVIEWS, Routes.PROGRESS, Routes.SETTINGS, Routes.FEED)) {
+            compose.onNodeWithTag(tabTag(tab)).performClick()
+            compose.waitForIdle()
+            assertEquals(tab, route)
+            assertOn(tab)
+        }
+    }
+
+    @Test
+    fun `Flux leads to the library, to a document and to the settings`() {
+        launch(feed = fluxModule())
+        click("open-document")
+        assertOn("document")
+        compose.runOnIdle { nav.popBackStack() }
+        compose.waitForIdle()
+        assertOn("feed")
+        click("open-settings")
+        assertOn("settings-page")
+        compose.onNodeWithTag("details:settings-page").assertTextContains("REMINDERS", substring = true)
+        click("exit")
+        assertOn("feed")
+        click("open-library")
+        assertEquals(Routes.LIBRARY, route)
+    }
+
+    @Test
+    fun `a switched-off Flux starts on the library`() {
+        val switch = FluxSwitch(context).also { it.enabled = false }
+        launch(feed = FeedModule(FakeFeedService(), null, switch))
+        assertEquals(Routes.LIBRARY, route)
+        assertOn("library")
+    }
+
+    @Test
+    fun `without a service the app starts on the library and Flux says it is unavailable`() {
+        launch(feed = fluxModule(service = null))
+        assertEquals(Routes.LIBRARY, route)
+        compose.onNodeWithTag(tabTag(Routes.FEED)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("details:feed").assertTextContains("available=false", substring = true)
+    }
+
+    @Test
+    fun `without Flux at all the app starts on the library`() {
+        launch(feed = null)
+        assertEquals(Routes.LIBRARY, route)
+    }
+
+    @Test
+    fun `a start on Flux that did not reach a frame makes the next one open on the library`() {
+        context.getSharedPreferences(FluxSwitch.FILE, Context.MODE_PRIVATE).edit().putString(FluxSwitch.KEY_START, "starting").commit()
+        launch(feed = fluxModule())
+        assertEquals(Routes.LIBRARY, route)
+        // The reader opens the Flux tab, it draws, and the app opens on Flux again.
+        compose.onNodeWithTag(tabTag(Routes.FEED)).performClick()
+        compose.waitForIdle()
+        assertOn("feed")
+        assertEquals(true, fluxModule().startPrefs()?.enabled)
+    }
+
+    @Test
+    fun `the first frame of Flux clears the start marker`() {
+        launch(feed = fluxModule())
+        assertEquals(null, context.getSharedPreferences(FluxSwitch.FILE, Context.MODE_PRIVATE).getString(FluxSwitch.KEY_START, null))
+    }
+
+    @Test
+    fun `an import handed over while on Flux brings the library to the front`() {
+        val request = ImportRequest.FromUrl("https://example.org/a")
+        launch(pendingImport = request, feed = fluxModule())
+        assertEquals(Routes.LIBRARY, route)
+        compose.onNodeWithTag("details:library").assertTextContains("pending=$request", substring = true)
+    }
+
+    @Test
+    fun `an import handed over while a document is open on Flux leaves it and shows the library`() {
+        launch(feed = fluxModule())
+        click("open-document")
+        assertOn("document")
+        compose.runOnIdle { nav.bringTabToFront(Routes.LIBRARY) }
+        compose.waitForIdle()
+        assertEquals(Routes.LIBRARY, route)
+    }
+
+    @Test
+    fun `the reminder brings the reviews tab to the front from Flux`() {
+        launch(pendingTab = Routes.REVIEWS, feed = fluxModule())
+        assertEquals(Routes.REVIEWS, route)
+    }
+
     // ---- documents from outside -----------------------------------------------------------------------------------------------
 
     @Test
@@ -191,6 +310,23 @@ class NavigationTest {
         compose.onNodeWithTag("details:wrapup").assertTextContains("session=1", substring = true)
         click("finished")
         assertOn("library")
+        assertTrue(sessionScreensOnStack().isEmpty())
+    }
+
+    @Test
+    fun `a session opened from Flux ends back on Flux`() {
+        val session = runBlocking { graph.sessions.start(Samples.ARTICLE_ID, DocType.SCIENTIFIC_ARTICLE, Goal.RETAIN, 30, ReadingPlan(reading = ReadingMode.SKIM), "rule") }
+        screens.sessionToStart = session.id
+        launch(feed = fluxModule())
+        click("open-document")
+        assertOn("document")
+        click("start")
+        assertOn("reader")
+        click("exit-done")
+        assertOn("wrapup")
+        click("finished")
+        assertOn("feed")
+        assertEquals(Routes.FEED, route)
         assertTrue(sessionScreensOnStack().isEmpty())
     }
 
