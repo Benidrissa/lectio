@@ -84,9 +84,15 @@ du dépôt. Deux fichiers sont publiés : `arm64-v8a` (téléphones récents, le
 ## 11. Une session porte sur une partie du document
 
 Personne ne travaille un manuel de mille pages en une séance. Pour un document long, la fiche propose de travailler une partie
-(un chapitre, une section), choisie dans la table des matières ; la suggestion, les pré-questions, le survol, le minuteur, la
-voix et le rappel portent alors sur cette partie seulement (`ReadingPlan.firstBlock` / `lastBlock`). La conception ne le
-prévoyait pas explicitement ; les manuels de cours réels l'ont imposé.
+(un chapitre, une section), choisie dans la table des matières ; la suggestion, les pré-questions, le minuteur, la barre de
+couverture, la voix et le rappel portent alors sur cette partie seulement (`ReadingPlan.firstBlock` / `lastBlock`). La
+conception ne le prévoyait pas explicitement ; les manuels de cours réels l'ont imposé.
+
+Le survol fait exception pour l'affichage : il se dessine sur tout le document, avant et après la partie comme dedans. Au
+début, le texte hors de la partie s'affichait en entier, sans gras ni atténuation ; à l'essai, on croyait que le survol ne
+marchait que sur les premières pages, et « Continuer la lecture » après la fin de la partie n'y changeait rien. La partie borne
+ce que la séance compte, pas ce que l'on voit ; pour lire la suite en texte plein, l'outil « Survol » du lecteur se désactive
+d'un toucher.
 
 Pour les PDF, les titres viennent de la table des matières du fichier (ses signets) quand elle existe : c'est bien plus fiable,
 dans un livre, que de deviner les titres d'après la taille des caractères.
@@ -116,7 +122,8 @@ La conception demande que « la première phrase de chaque paragraphe [soit] mis
 version se contentait d'atténuer le reste : à l'essai, surtout en thème sombre, on distinguait mal ce que le survol mettait en
 avant. La phrase à lire est maintenant en caractères demi-gras ; elle le reste quand on ouvre le paragraphe d'un toucher, pour
 que le fil des premières phrases demeure visible et que le texte ne bouge pas sous le doigt. Le texte atténué garde un contraste
-d'au moins 3:1 : il reste lisible, il dit seulement « vous pouvez passer ».
+d'au moins 3:1 : il reste lisible, il dit seulement « vous pouvez passer ». Dans une séance qui porte sur une partie du
+document, cette mise en avant ne s'arrête pas à la fin de la partie (voir 11).
 
 ## 16. Le code des programmes dans les PDF
 

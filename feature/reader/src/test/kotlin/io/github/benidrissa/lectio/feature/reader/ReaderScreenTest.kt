@@ -871,16 +871,21 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun theSkeletonOfAPartLeavesTheRestOfTheDocumentReadableInFull() {
+    fun theSkeletonOfASessionOnAPartIsDrawnOverTheWholeDocument() {
         val graph = FakeGraph()
         show(graph, sessionId = graph.startSession(part.copy(reading = ReadingMode.SKIM)))
         compose.await { compose.firstVisibleBlock() >= 3 }
-        compose.onNodeWithTag("reader_list").performScrollToIndex(11)
-        compose.advance(60)
-        assertTrue("outside the part nothing is dimmed", compose.paragraph("Dans la première expérience").styledText().spanStyles.none { it.item.color.isSet() })
         compose.onNodeWithTag("reader_list").performScrollToIndex(4)
         compose.advance(60)
-        assertTrue("inside the part it is", compose.paragraph("Lire coûte du temps").styledText().spanStyles.any { it.item.color.isSet() })
+        assertTrue("inside the part the rest of a paragraph is dimmed", compose.paragraph("Lire coûte du temps").styledText().spanStyles.any { it.item.color.isSet() })
+        // Past the end of the part the skim goes on: the same sentence put forward, the same dimming, the same touch to open.
+        compose.onNodeWithTag("reader_list").performScrollToIndex(11)
+        compose.advance(60)
+        val beyond = compose.paragraph("Dans la première expérience").styledText()
+        assertTrue("outside the part too", beyond.spanStyles.any { it.item.color.isSet() })
+        assertTrue("with its first sentence put forward", beyond.spanStyles.any { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT })
+        compose.paragraph("Dans la première expérience").performClick()
+        compose.await { compose.paragraph("Dans la première expérience").styledText().spanStyles.none { it.item.color.isSet() } }
     }
 
     @Test

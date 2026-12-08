@@ -266,6 +266,18 @@ class SpreadFeaturesTest {
         assertEquals(100, compose.spreadFirstBlock())
     }
 
+    @Test
+    fun onTwoPagesTooTheSkimOfASessionOnAPartGoesOnPastThePart() {
+        val graph = graphOf()
+        // The session works on blocks 100 to 110; the person has read on, to block 150.
+        val session = graph.startSession(ReadingPlan(reading = ReadingMode.SKIM, firstBlock = 100, lastBlock = 110), documentId = DOC)
+        show(graph, sessionId = session, startBlock = 150)
+        assertEquals(150, compose.spreadFirstBlock())
+        val styles = compose.paragraph("Première phrase du bloc 150.").styledText().spanStyles
+        assertTrue("the rest of the paragraph is dimmed", styles.any { it.item.color != Color.Unspecified })
+        assertTrue("its first sentence is put forward", styles.any { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT })
+    }
+
     // ---- marks of the questions ----------------------------------------------------------------------------------------------
 
     @Test
