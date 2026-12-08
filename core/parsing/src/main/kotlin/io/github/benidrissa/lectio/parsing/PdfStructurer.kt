@@ -1,9 +1,11 @@
 package io.github.benidrissa.lectio.parsing
 
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CLIP_MARK
 import io.github.benidrissa.lectio.model.DocFormat
 import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.ImportWarning
+import io.github.benidrissa.lectio.model.PageClip
 import io.github.benidrissa.lectio.model.ParsedDocument
 import io.github.benidrissa.lectio.model.PdfOutlineEntry
 import io.github.benidrissa.lectio.model.PdfPage
@@ -45,6 +47,8 @@ internal class PdfStructurer(
         val synthetic: Boolean = false,
         /** A line of text that is all one name in the listing font (the term of a list of definitions): shown in the code style. */
         val code: Boolean = false,
+        /** The pieces of the page shown in the text, one for each [TextUtil.CLIP] of it. */
+        val clips: List<PageClip> = emptyList(),
     )
 
     private class Para(val kind: BlockKind, val first: Ln, val streamId: Int, val page: Int) {
@@ -57,6 +61,9 @@ internal class PdfStructurer(
 
         /** For a listing set in a fixed-width font: its lines as they stand on the page, to give back indentation and blank lines. */
         val code = ArrayList<CodeLine>()
+
+        /** The pieces of the page shown in the lines read so far, in order. */
+        val clips = ArrayList<PageClip>()
     }
 
     /** One line of a listing. [left] is the left edge of the running text around it, or NaN when its page has none to measure from. */
@@ -140,11 +147,12 @@ internal class PdfStructurer(
             format = DocFormat.PDF,
             blocks =
                 blocks.map {
+                    val marked = markClips(it)
                     RawBlock(
                         it.kind,
-                        it.text,
+                        marked.first,
                         level = if (it.kind == BlockKind.HEADING || it.kind == BlockKind.LIST_ITEM) it.level else 0,
-                        spans = if (it.code) listOf(TextSpan(0, it.text.length, SpanKind.CODE)) else emptyList(),
+                        spans = (if (it.code) listOf(TextSpan(0, marked.first.length, SpanKind.CODE)) else emptyList()) + marked.second,
                         page = it.page,
                     )
                 },
@@ -152,6 +160,29 @@ internal class PdfStructurer(
             pageCount = pagesIn.size,
             warnings = warnings,
         )
+    }
+
+    /**
+     * The text of [block] as it is stored, each place of a clip written as [CLIP_MARK], with one span for each. When the places and
+     * the clips no longer agree (a rule cut the text, two lines were joined some other way), the places are taken out and no clip
+     * is kept: the text is then what it was before formulas were looked for.
+     */
+    private fun markClips(block: PBlock): Pair<String, List<TextSpan>> {
+        val text = block.text
+        if (text.indexOf(TextUtil.CLIP) < 0) return text to emptyList()
+        val places = text.count { it == TextUtil.CLIP }
+        if (places != block.clips.size || block.kind == BlockKind.TABLE || block.kind == BlockKind.CODE) return TextUtil.stripClips(text) to emptyList()
+        val sb = StringBuilder(text.length + places * CLIP_MARK.length)
+        val spans = ArrayList<TextSpan>(places)
+        for (c in text) {
+            if (c == TextUtil.CLIP) {
+                spans.add(TextSpan(sb.length, sb.length + CLIP_MARK.length, SpanKind.CLIP, clip = block.clips[spans.size]))
+                sb.append(CLIP_MARK)
+            } else {
+                sb.append(c)
+            }
+        }
+        return sb.toString() to spans
     }
 
     // --- outline ---
@@ -220,6 +251,7 @@ internal class PdfStructurer(
             if (joined == target || (bare.length >= 3 && stripNumber(joined) == bare)) {
                 // The two lines become one heading: the second is folded into the first.
                 a.text = a.text + " " + b.text
+                a.clips = a.clips + b.clips
                 b.dropped = true
                 used[b] = true
                 return a
@@ -305,7 +337,8 @@ internal class PdfStructurer(
                 continue
             }
             val next = nextLine(lines, i)
-            val head = autoHeading(l, prev, next)
+            // A formula on a line of its own is never a title, whatever stands around it.
+            val head = if (l.display) null else autoHeading(l, prev, next)
             if (head != null) {
                 i = emitHeading(lines, i, head, 0)
                 continue
@@ -336,6 +369,8 @@ internal class PdfStructurer(
     private fun autoHeading(l: Ln, prev: Ln?, next: Ln?): Head? {
         val text = l.text
         if (text.length > 220 || l.words > 32 || text.length < 2) return null
+        // "9. [formula] 10. [formula]": the numbers of exercises set in columns, not the number of a section.
+        if (l.clips.isNotEmpty() && text.none { it.isLetter() }) return null
         if (PdfRules.captionStart(text)?.let { it.separator || l.size <= stats.bodySize - 0.9f || l.italic } == true) return null
         val last = text.last()
         val badEnd = last == ',' || last == ';'
@@ -383,6 +418,7 @@ internal class PdfStructurer(
         val first = lines[index]
         closeMain()
         val text = StringBuilder(first.text)
+        val clips = ArrayList(first.clips)
         var i = index + 1
         var merged = 1
         val maxLines = if (head.kind == HeadKind.SIZE || head.kind == HeadKind.TITLE) 3 else if (head.kind == HeadKind.OUTLINE) 1 else 2
@@ -392,7 +428,7 @@ internal class PdfStructurer(
                 i++
                 continue
             }
-            if (n.isTable || n.footnote || outlineLevels.containsKey(n)) break
+            if (n.isTable || n.footnote || n.display || outlineLevels.containsKey(n)) break
             val sameStyle = abs(n.size - first.size) <= 1.1f && n.bold == first.bold
             val close = n.pageIdx == first.pageIdx && n.y - lines[i - 1].y <= 1.5f * stats.pitchFor(first.size)
             val previousText = text.toString()
@@ -401,6 +437,7 @@ internal class PdfStructurer(
             if (head.kind != HeadKind.SIZE && head.kind != HeadKind.TITLE && !(n.bold || PdfRules.isAllCaps(n.text))) break
             if (head.kind == HeadKind.NAME || head.kind == HeadKind.CHAPTER && n.words > 10) break
             text.append(' ').append(n.text)
+            clips.addAll(n.clips)
             merged++
             i++
         }
@@ -411,6 +448,7 @@ internal class PdfStructurer(
             if (before != null && before.kind == BlockKind.HEADING && before.page == first.pageNo && before.text.length <= 30 && PdfRules.isChapterWord(before.text) && before.head?.kind != HeadKind.OUTLINE) {
                 out.removeAt(out.size - 1)
                 full = before.text + " " + full
+                clips.addAll(0, before.clips)
             }
         }
         val level =
@@ -428,7 +466,7 @@ internal class PdfStructurer(
             inReferences = false
         }
         termList = PdfRules.isGlossaryHeading(full)
-        out.add(PBlock(BlockKind.HEADING, full, first.pageNo, level, head, first.size, first.bold))
+        out.add(PBlock(BlockKind.HEADING, full, first.pageNo, level, head, first.size, first.bold, clips = clips))
         return i
     }
 
@@ -462,6 +500,7 @@ internal class PdfStructurer(
                 sb.append(' ').append(text)
             }
         }
+        p.clips.addAll(l.clips)
         p.count++
         if (p.count == 2) p.contX = l.x
         p.last = l
@@ -471,6 +510,12 @@ internal class PdfStructurer(
     private fun addBody(l: Ln, prev: Ln?, stream: Stream, geo: Geo) {
         val text = l.text
         val current = mainPara
+        if (l.display) {
+            // A formula that the page draws on a line of its own: a block of its own, to which its number may be added.
+            closeMain()
+            mainPara = startPara(BlockKind.FORMULA, l, stream, geo)
+            return
+        }
         // Captions, formulas and list items open their own paragraph; references are entries.
         val caption = PdfRules.captionStart(text)?.takeIf { c -> isCaption(c, l, prev, current, geo) }
         if (caption != null && !inReferences) {
@@ -792,7 +837,8 @@ internal class PdfStructurer(
             }
         if (text.isEmpty()) return
         when (p.kind) {
-            BlockKind.FORMULA -> formulaCount++
+            // A formula shown as the page prints it is not one "that the extraction may have garbled".
+            BlockKind.FORMULA -> if (p.clips.isEmpty()) formulaCount++
             BlockKind.PARAGRAPH -> {
                 if (p.page <= 3 || p.first.pageIdx <= 2) {
                     val abstract = PdfRules.abstractLabel(text)
@@ -804,7 +850,7 @@ internal class PdfStructurer(
             }
             else -> Unit
         }
-        target.add(PBlock(p.kind, text, p.page, 0, null, p.size, p.first.bold))
+        target.add(PBlock(p.kind, text, p.page, 0, null, p.size, p.first.bold, clips = p.clips))
     }
 
     // --- tables of contents and indexes ---
@@ -821,9 +867,9 @@ internal class PdfStructurer(
         fun flushEntries() {
             if (entries.isEmpty()) return
             if (pg.listing == Listing.INDEX) {
-                out.add(PBlock(BlockKind.LIST_ITEM, entries.joinToString("; "), pg.number))
+                out.add(PBlock(BlockKind.LIST_ITEM, TextUtil.stripClips(entries.joinToString("; ")), pg.number))
             } else {
-                for (e in entries) out.add(PBlock(BlockKind.LIST_ITEM, e, pg.number))
+                for (e in entries) out.add(PBlock(BlockKind.LIST_ITEM, TextUtil.stripClips(e), pg.number))
             }
             entries.clear()
         }
@@ -838,7 +884,7 @@ internal class PdfStructurer(
                 if (heading != null) {
                     if (buffer.isNotBlank()) flushEntry()
                     flushEntries()
-                    out.add(PBlock(BlockKind.HEADING, l.text, l.pageNo, matched ?: 0, heading, l.size, l.bold))
+                    out.add(PBlock(BlockKind.HEADING, l.text, l.pageNo, matched ?: 0, heading, l.size, l.bold, clips = l.clips))
                     continue
                 }
                 if (buffer.isNotEmpty()) buffer.append(' ')
@@ -990,9 +1036,10 @@ internal class PdfStructurer(
                 BlockKind.TABLE, BlockKind.FORMULA, BlockKind.IMAGE, BlockKind.CODE -> Unit
                 else -> {
                     val letters = text.count { it.isLetter() }
-                    if (letters == 0 && text.length <= 8) continue
+                    // A line that is nothing but a formula taken from the page has no letter and is not noise.
+                    if (letters == 0 && text.length <= 8 && b.clips.isEmpty()) continue
                     // A term in the listing font may be one letter long (the "d" of a table of format codes).
-                    if (text.length <= 2 && !b.code) continue
+                    if (text.length <= 2 && !b.code && b.clips.isEmpty()) continue
                 }
             }
             result.add(b)

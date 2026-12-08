@@ -74,6 +74,10 @@ pages côte à côte, comme un livre ouvert ; on tourne les pages d'un toucher s
 d'un PDF s'affichent elles aussi par deux. Un réglage (« Deux pages côte à côte ») permet de les obtenir aussi en paysage sur un
 grand téléphone, ou de ne jamais les afficher.
 
+**Formules** — beaucoup de manuels en PDF dessinent leurs formules au lieu de les écrire : le texte du fichier a alors un trou à
+chaque formule. Lectio retrouve leur place et y remet le morceau de la page d'origine, dans la phrase ou sur sa propre ligne :
+la formule a exactement la forme que le livre lui donne, à la taille et à la couleur du texte, en thème clair comme en sombre.
+
 **Traduire** — du français vers l'anglais et de l'anglais vers le français, au fil de la lecture : le texte d'origine, la
 traduction, ou les deux (chaque paragraphe suivi de sa traduction), au choix pour chaque document ; un appui long sur un passage
 en montre la traduction et le sens du mot touché (il n'existe qu'une fois la traduction activée au moins une fois : avant, le

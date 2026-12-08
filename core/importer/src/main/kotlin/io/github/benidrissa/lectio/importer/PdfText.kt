@@ -17,10 +17,13 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
+import io.github.benidrissa.lectio.model.CLIP_CHAR
 import io.github.benidrissa.lectio.model.FixedWidthText
 import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.PdfOutlineEntry
+import io.github.benidrissa.lectio.model.PdfGap
 import io.github.benidrissa.lectio.model.PdfPage
+import io.github.benidrissa.lectio.model.PdfShapes
 import io.github.benidrissa.lectio.model.PdfTextLine
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -83,6 +86,7 @@ internal class PdfTextExtractor(private val context: Context, private val messag
 
             val stripper = LineStripper()
             val pages = ArrayList<PdfPage>(limit)
+            var shapesKept = 0
             val scans = ArrayList<Int>()
             for (number in 1..limit) {
                 currentCoroutineContext().ensureActive()
@@ -105,7 +109,11 @@ internal class PdfTextExtractor(private val context: Context, private val messag
                     }
                 val characters = lines.sumOf { line -> line.text.count { !it.isWhitespace() } }
                 if (characters < minCharsForText && page != null && hasPictures(page)) scans.add(number)
-                pages.add(PdfPage(number, width, height, lines))
+                // The shapes of a page are kept until the document is structured: a book that draws on every page must not fill the
+                // memory of the phone with them.
+                val shapes = if (lines.isEmpty() || shapesKept >= MAX_SHAPES_KEPT) PdfShapes.NONE else stripper.shapes()
+                shapesKept += shapes.size
+                pages.add(PdfPage(number, width, height, lines, shapes))
                 onPage(number, limit)
             }
             return PdfExtraction(pages, scans, total, total > limit, title, author, language, outline)
@@ -252,6 +260,9 @@ internal class PdfTextExtractor(private val context: Context, private val messag
     companion object {
         /** The document is closed and reopened this often, so that what PdfBox has parsed and buffered does not pile up. */
         const val REOPEN_EVERY = 100
+
+        /** Shapes kept for a whole document, at 18 bytes each: a textbook of 2 000 pages full of formulas has a third of this. */
+        const val MAX_SHAPES_KEPT = 1_500_000
         private const val MAX_XOBJECTS_CHECKED = 40
         private const val MAX_OUTLINE_ENTRIES = 20_000
         private const val MAX_OUTLINE_STEPS = 200_000
@@ -274,6 +285,10 @@ internal class LineStripper : PDFTextStripper() {
     private val positions = ArrayList<TextPosition>()
     private val styles = IdentityHashMap<PDFont, Style>()
 
+    /** What the page draws besides its text, noted during the same pass. */
+    private val tracker = PdfShapeTracker(this).also { it.install() }
+    private var drawn = PdfShapes.NONE
+
     init {
         // Keep the order of the content stream: sorting a whole page would weave the columns together.
         sortByPosition = false
@@ -290,8 +305,14 @@ internal class LineStripper : PDFTextStripper() {
     override fun processPages(pages: PDPageTree) {
         if (target < 1 || target > pages.count) return
         val page = pages.get(target - 1)
-        if (page.hasContents()) processPage(page)
+        if (page.hasContents()) {
+            tracker.begin(page)
+            processPage(page)
+        }
     }
+
+    /** The shapes drawn on the page that [linesOf] read last. */
+    fun shapes(): PdfShapes = drawn
 
     /** The lines of page [number] (1 based) of [document], in the order the stripper gives them. */
     fun linesOf(document: PDDocument, number: Int): List<PdfTextLine> {
@@ -299,10 +320,16 @@ internal class LineStripper : PDFTextStripper() {
         words.setLength(0)
         positions.clear()
         target = number
+        drawn = PdfShapes.NONE
+        tracker.begin(null)
         // The stripper counts pages itself and, since the loop that counts them is bypassed, it stays at zero: let it read from zero.
         startPage = 0
         endPage = Int.MAX_VALUE
-        writeText(document, DiscardingWriter)
+        try {
+            writeText(document, DiscardingWriter)
+        } finally {
+            drawn = tracker.end()
+        }
         flushLine()
         val found = ArrayList(lines)
         lines.clear()
@@ -350,6 +377,12 @@ internal class LineStripper : PDFTextStripper() {
         var boldChars = 0
         var italicChars = 0
         var monoChars = 0
+        val baselines = HashMap<Int, Int>()
+        // Wide blanks between two characters that follow each other: counted in characters that are not spaces, placed in the text below.
+        var gapsAt: ArrayList<Int>? = null
+        var gapEdges: ArrayList<Float>? = null
+        var solid = 0
+        var lastRight = Float.NaN
         for (position in source) {
             val unicode = position.unicode ?: continue
             var weight = 0
@@ -360,6 +393,20 @@ internal class LineStripper : PDFTextStripper() {
             val width = position.getWidthDirAdj()
             if (!x.isFinite() || !y.isFinite()) continue
             val size = position.fontSizeInPt
+            val glyphSolid = LineText.solid(unicode)
+            if (glyphSolid > 0) {
+                val reference = if (size.isFinite() && size > 0f) size else 10f
+                if (solid > 0 && lastRight.isFinite() && x - lastRight >= GAP_EMS * reference) {
+                    val at = gapsAt ?: ArrayList<Int>().also { gapsAt = it }
+                    val edges = gapEdges ?: ArrayList<Float>().also { gapEdges = it }
+                    at.add(solid)
+                    edges.add(lastRight)
+                    edges.add(x)
+                }
+                solid += glyphSolid
+                lastRight = x + if (width.isFinite() && width > 0f) width else 0f
+            }
+            baselines.merge(Math.round(y * 2f), weight) { a, b -> a + b }
             var height = position.heightDir
             if (!height.isFinite() || height <= 0f) height = if (size.isFinite() && size > 0f) size * 0.8f else 0f
             left = minOf(left, x)
@@ -379,6 +426,8 @@ internal class LineStripper : PDFTextStripper() {
         // only if its characters really sit on a grid ("American Typewriter" is a proportional face, whatever its name says).
         val code = if (monoChars * 10 >= total * 8) codeText(source) else null
         val monospace = code != null
+        // Where most of the characters stand: a line that ends on a subscript keeps the baseline of its words.
+        val baseline = baselines.maxByOrNull { it.value }?.key?.let { it / 2f } ?: bottom
         return PdfTextLine(
             text = code ?: text,
             x = left,
@@ -389,7 +438,30 @@ internal class LineStripper : PDFTextStripper() {
             bold = boldChars * 2 > total,
             italic = italicChars * 2 > total,
             monospace = monospace,
+            baseline = (baseline - top).coerceIn(0f, bottom - top),
+            gaps = if (monospace) emptyList() else gapsIn(text, solid, gapsAt, gapEdges),
         )
+    }
+
+    /** The blanks found among the characters, each given its place in the cleaned [text]. None when the two do not agree. */
+    private fun gapsIn(text: String, solid: Int, at: List<Int>?, edges: List<Float>?): List<PdfGap> {
+        if (at == null || edges == null) return emptyList()
+        var inText = 0
+        for (c in text) if (!c.isWhitespace()) inText++
+        // The words went through the stripper's own normalisation: when it changed their letters, the count no longer says where.
+        // (A soft hyphen that ends the line was turned into a real one: one character more, after every blank.)
+        if (inText != solid && !(inText == solid + 1 && text.endsWith('-'))) return emptyList()
+        val out = ArrayList<PdfGap>(at.size)
+        var seen = 0
+        var index = 0
+        for (k in at.indices) {
+            while (index < text.length && seen < at[k]) {
+                if (!text[index].isWhitespace()) seen++
+                index++
+            }
+            out.add(PdfGap(index, edges[2 * k], edges[2 * k + 1]))
+        }
+        return out
     }
 
     /** A line of code keeps its spacing: its characters are put back in their columns. Null when they do not sit on a grid. */
@@ -430,6 +502,9 @@ internal class LineStripper : PDFTextStripper() {
 
     private companion object {
         val NO_STYLE = Style(bold = false, italic = false, monospace = false)
+
+        /** A blank this wide, in font sizes, is more than the space between two words, even on a line stretched to fill its width. */
+        const val GAP_EMS = 0.8f
     }
 }
 
@@ -486,13 +561,28 @@ internal object LineText {
         mapOf('ﬀ' to "ff", 'ﬁ' to "fi", 'ﬂ' to "fl", 'ﬃ' to "ffi", 'ﬄ' to "ffl", 'ﬅ' to "st", 'ﬆ' to "st")
     private val spaces = Regex("[ \\t\\u000B\\u000C\\r\\n]+")
 
+    /** How many characters of the cleaned text [glyph] gives that are not spaces: what [clean] keeps of it. */
+    fun solid(glyph: String): Int {
+        var n = 0
+        for (c in glyph) {
+            val ligature = ligatures[c]
+            when {
+                ligature != null -> n += ligature.length
+                c.isISOControl() || c == '￾' || c == '￿' || c == CLIP_CHAR || c == '­' || c.isWhitespace() -> Unit
+                else -> n++
+            }
+        }
+        return n
+    }
+
     fun clean(raw: String): String {
         val out = StringBuilder(raw.length)
         for (c in raw) {
             val ligature = ligatures[c]
             when {
                 ligature != null -> out.append(ligature)
-                c.isISOControl() || c == '￾' || c == '￿' -> out.append(' ')
+                // The character that stands for a formula taken from the page is ours to place: one found in a file is a blank.
+                c.isISOControl() || c == '￾' || c == '￿' || c == CLIP_CHAR -> out.append(' ')
                 else -> out.append(c)
             }
         }

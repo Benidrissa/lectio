@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ce qu'un lecteur d'écran annonce pour une formule reprise de la page d'origine. -->
+    <string name="reader_formula_description">Formule</string>
+</resources>

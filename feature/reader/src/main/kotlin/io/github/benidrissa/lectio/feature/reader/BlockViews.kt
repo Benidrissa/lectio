@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.benidrissa.lectio.model.Block
@@ -89,6 +93,8 @@ import io.github.benidrissa.lectio.model.TranslatedBlock
 import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.model.TranslationView
 import io.github.benidrissa.lectio.model.asBlock
+import io.github.benidrissa.lectio.model.clips
+import io.github.benidrissa.lectio.model.isClipFormula
 import io.github.benidrissa.lectio.model.isProse
 import io.github.benidrissa.lectio.model.targetSentence
 import io.github.benidrissa.lectio.model.SkimLevel
@@ -191,6 +197,8 @@ internal class BlockEnv(
     val registry: BlockLayoutRegistry? = null,
     /** The button over a picture: the viewer opens on that block. A touch on the picture itself is not used. */
     val onOpenImage: (Int) -> Unit = {},
+    /** Draws the pieces of the original pages that stand in the text (formulas printed as shapes). Null without the original. */
+    val clips: ClipSource? = null,
 ) {
     /** How the skeleton treats [block], leaving pictures, and formulas, code and tables (which have no first sentence), whole. */
     private fun skeletonLevel(block: Block): SkimLevel {
@@ -393,8 +401,12 @@ private fun KindContent(block: Block, env: BlockEnv, rendering: Rendering, dimFr
         BlockKind.IMAGE -> ImageBlock(block, env)
         BlockKind.FORMULA ->
             DimmableBox(block, env, managed) {
-                Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    RichText(block, style, env, null, false, softWrap = false)
+                if (block.isClipFormula) {
+                    ClipFormula(block, env)
+                } else {
+                    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        RichText(block, style, env, null, false, softWrap = false)
+                    }
                 }
             }
         BlockKind.CODE ->
@@ -413,6 +425,44 @@ private fun KindContent(block: Block, env: BlockEnv, rendering: Rendering, dimFr
         BlockKind.TABLE -> DimmableBox(block, env, managed) { TableBlock(block, env) }
     }
 }
+
+/**
+ * A formula that the book prints as shapes: the piece of the original page, in the colour of the text and at its scale, centred. One
+ * wider than the column is reduced to fit, and scrolls sideways when that would make it too small to read. Its number, when the
+ * page gives one, stays at the end of the line.
+ */
+@Composable
+private fun ClipFormula(block: Block, env: BlockEnv) {
+    val span = block.clips.firstOrNull() ?: return
+    val clip = span.clip ?: return
+    val density = LocalDensity.current
+    val widthDp = clipRoomDp(block, env, under = false)
+    val label = remember(block) { block.text.substring(span.end.coerceAtMost(block.text.length)).trim() }
+    val labelRoom = if (label.isEmpty()) 0f else 56f
+    val maxSp = with(density) { (widthDp - labelRoom).coerceAtLeast(40f).dp.toSp().value }
+    val size = clipSize(clip, env.style.body.fontSize.value, maxSp, minScale = 0.6f)
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).horizontalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+            ClipBox(clip, size, LocalContentColor.current, env.clips, Modifier.testTag("reader_formula_${block.index}"))
+        }
+        if (label.isNotEmpty()) {
+            Text(label, style = env.style.small, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** The width, in dp, that the text of [block] has for its pieces of page: the column of the screen or of the page of a spread. */
+@Composable
+private fun clipRoomDp(block: Block, env: BlockEnv, under: Boolean): Float {
+    val metrics = rememberReaderMetrics()
+    val page = LocalPageColumn.current
+    val column = if (page != Dp.Unspecified) page.value else metrics.columnDp(env.zoom)
+    val width = metrics.textWidthDp(block.kind, block.level, env.marks.isNotEmpty(), env.zoom, column) - (if (under) TRANSLATED_UNDER_INSET_DP else 0f)
+    return (width * 0.98f).coerceAtLeast(40f)
+}
+
+/** What the rule and the padding of a translation shown under its original take from the width of its text. */
+private const val TRANSLATED_UNDER_INSET_DP = 17f
 
 /** Formulas, code and tables cannot be cut at a sentence: when the skeleton dims them, they dim whole, and a touch opens them. */
 @Composable
@@ -461,6 +511,24 @@ private fun RichText(
         }
     val locale = if (translated != null) env.translation.locale else null
     val annotated = remember(block, overlay, env.palette, env.linkListener, locale) { buildBlockText(block, overlay, env.palette, env.linkListener, locale) }
+    // The pieces of the original page that stand in this text, at the size of the text and no wider than its column.
+    val clips = remember(block) { block.clips }
+    val inline: Map<String, InlineTextContent> =
+        if (clips.isEmpty()) {
+            emptyMap()
+        } else {
+            val ink = textStyle.color.takeIf { it != Color.Unspecified } ?: LocalContentColor.current
+            val roomDp = if (softWrap) clipRoomDp(source, env, under = !rendering.drivesFocus) else Float.MAX_VALUE
+            val roomSp = if (softWrap) with(LocalDensity.current) { roomDp.dp.toSp().value } else 0f
+            val fontSp = textStyle.fontSize.value
+            remember(clips, fontSp, roomSp, ink, env.palette.dimmed, shownDim, env.clips, index) {
+                clips.associate { span ->
+                    val clip = checkNotNull(span.clip)
+                    val tint = if (shownDim != null && span.start >= shownDim) env.palette.dimmed else ink
+                    clipId(span) to clipInlineContent(span, clip, clipSize(clip, fontSp, roomSp), tint, env.clips, "reader_clip_${index}_${span.start}")
+                }
+            }
+        }
     val layout = remember(index) { mutableStateOf<TextLayoutResult?>(null) }
     // The text size the last layout was made at: after a change of size, the spoken sentence is brought into view only from a layout
     // made at the new size, never from the old one that is still held until the text is measured again.
@@ -500,6 +568,7 @@ private fun RichText(
         text = annotated,
         style = tagged,
         softWrap = softWrap,
+        inlineContent = inline,
         onTextLayout = {
             layoutZoom.floatValue = env.zoom
             layout.value = it

@@ -90,6 +90,12 @@ class SpeechTextTest {
         assertEquals("Source : DOI", fr("Source : doi:10.3758/s13423-023-02353-8"))
     }
 
+    @Test fun theSignOfAFormulaShownAsAPieceOfThePageIsNotSpoken() {
+        // The reader shows the formula; the voice goes on with the sentence around it.
+        assertEquals("La valeur de reste positive.", SpeechText.spoken("La valeur de […] reste positive.", "fr", emptyList()))
+        assertEquals("The result is or.", SpeechText.spoken("The result is […] or […].", "en", emptyList()))
+    }
+
     @Test fun repeatedPunctuationIsCalmed() {
         assertEquals("Vraiment ?", fr("Vraiment ???"))
         assertEquals("Non !", fr("Non !!!"))

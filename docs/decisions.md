@@ -495,7 +495,41 @@ la réponse en dépend. Pas encore de voix (la dictée et les voix de lecture ex
 réponse arrive d'un bloc, après quelques secondes de réflexion du modèle. Rien de tout cela n'a encore tourné avec une vraie
 clé ni sur un téléphone : la qualité réelle du dialogue reste à juger à l'usage.
 
-## 24. Ce que cette version ne fait pas
+## 24. Formules : le morceau de la page d'origine, pas une formule relue par la machine
+
+Beaucoup de manuels en PDF, ceux qui sont produits à partir de pages web surtout, ne mettent pas leurs formules dans le texte
+du fichier : chaque symbole est un tracé, dans les phrases comme sur les lignes à part. L'import n'en voyait rien. Les phrases
+gardaient un trou (« la valeur de est positive », sans la lettre) et les équations entre deux paragraphes disparaissaient.
+
+**Ce qui est fait.** À l'import, la passe qui lit le texte d'une page note aussi ce que la page dessine : la boîte et le ton de
+chaque tracé (`PdfShapeTracker`), et les blancs larges de chaque ligne. `PdfMath` regroupe les tracés de la taille d'un caractère
+en amas ; un amas qui tombe dans un blanc d'une ligne, ou juste avant ou après elle, entre dans la phrase à cet endroit ; les
+autres forment une formule sur sa propre ligne, les étapes d'un calcul posées l'une sous l'autre restant un seul morceau, pour
+que leurs signes « = » restent alignés. Le texte enregistré porte le signe « […] » à la place de chaque formule, avec le
+rectangle de la page (`PageClip`). Le lecteur dessine ce rectangle depuis le PDF d'origine, à l'échelle de son texte (le corps
+de la page devient le corps du lecteur), posé sur la ligne de base, à la couleur du texte : seule l'encre est gardée, donc le
+thème sombre, le survol et le zoom s'appliquent comme au texte.
+
+**Pourquoi pas une vraie reconnaissance, en LaTeX.** Relire une formule dessinée, c'est la deviner : un indice pris pour un
+facteur, une barre de fraction manquée, et l'écran affiche une formule fausse, bien composée, que rien ne signale. Dans un
+manuel, c'est pire qu'un trou. Le morceau de page ne peut pas être faux. Une composition de type LaTeX garde son sens là où la
+source dit la formule sans la deviner (MathML d'un EPUB ou d'une page web, `$…$` d'un texte) : c'est l'étape suivante, pas
+celle-ci.
+
+**Ce qui est écarté, exprès.** Les tracés clairs (fonds teintés), les aplats (pastilles, cases), l'encre posée sur les mots
+(soulignés), les petites marques placées devant une ligne (puces, pictogrammes d'encadré) et tout ce qui touche un dessin : un
+graphique a des axes qui se croisent, un schéma des courbes, un tableau des filets dans les deux sens. Les nombres le long d'un
+axe restent donc au graphique. Une page de plus de 6 000 tracés est un dessin et n'est pas analysée.
+
+**Limites connues.** Les formules des cellules d'un tableau ne sont pas reprises (le tableau est du texte brut). Les PDF
+composés avec LaTeX, dont les formules sont du texte, ne changent pas : leurs formules restent du texte à plat, exposants
+compris. La voix ne lit pas une formule : elle dit « Formule, voir l'écran » pour une ligne à part et passe sur celles d'une
+phrase. Les questions et les cartes tirées d'une phrase montrent « […] » à la place de la formule. Une traduction garde la
+formule seulement si elle garde le signe. Une formule en couleurs est rendue dans la seule couleur du texte. Sans le fichier
+d'origine, un cadre vide marque la place. Un document importé avant cette version garde ses trous : il faut l'importer de
+nouveau, et le supprimer d'abord efface sa position de lecture et son historique.
+
+## 25. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

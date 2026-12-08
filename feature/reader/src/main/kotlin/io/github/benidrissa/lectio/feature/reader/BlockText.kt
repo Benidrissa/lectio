@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -21,6 +22,8 @@ import androidx.compose.ui.unit.em
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.SpanKind
+import io.github.benidrissa.lectio.model.TextSpan
+import io.github.benidrissa.lectio.model.clips
 import java.io.File
 
 /** The colours that the text of a block can carry besides its own: skim dimming, the spoken sentence, the marks of the questions, search. */
@@ -72,7 +75,24 @@ internal fun buildBlockText(
     locale: LocaleList? = null,
 ): AnnotatedString {
     val text = block.text
-    val builder = AnnotatedString.Builder(text)
+    val clips = block.clips
+    val builder =
+        if (clips.isEmpty()) {
+            AnnotatedString.Builder(text)
+        } else {
+            // Each sign of a piece of the page is handed to the text as inline content, under the same characters: every offset
+            // of the block (sentences, marks, matches) keeps its meaning.
+            AnnotatedString.Builder().apply {
+                var from = 0
+                for (span in clips.sortedBy { it.start }) {
+                    if (span.start < from) continue
+                    append(text, from, span.start)
+                    appendInlineContent(clipId(span), text.substring(span.start, span.end))
+                    from = span.end
+                }
+                append(text, from, text.length)
+            }
+        }
     if (locale != null && text.isNotEmpty()) builder.addStyle(SpanStyle(localeList = locale), 0, text.length)
     // First, so that the bold words of the text itself stay bolder than the sentence around them.
     overlay.emphasis?.let { range ->
@@ -96,6 +116,8 @@ internal fun buildBlockText(
                     val styles = TextLinkStyles(SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline))
                     builder.addLink(LinkAnnotation.Url(span.href.orEmpty().trim(), styles, linkListener), start, end)
                 }
+            // Drawn as inline content, see above.
+            SpanKind.CLIP -> Unit
         }
     }
     if (block.kind == BlockKind.CODE) {
@@ -120,6 +142,9 @@ internal fun buildBlockText(
     overlay.currentMatch?.let { builder.addBackground(it, palette.currentMatch, text.length) }
     return builder.toAnnotatedString()
 }
+
+/** The name under which the inline content of a clip is known to its text. */
+internal fun clipId(span: TextSpan): String = "clip" + span.start
 
 private fun AnnotatedString.Builder.addBackground(range: TextRange, color: Color, length: Int) {
     val start = range.min.coerceIn(0, length)

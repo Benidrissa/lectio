@@ -36,11 +36,49 @@ enum class SectionRole {
 }
 
 @Serializable
-enum class SpanKind { BOLD, ITALIC, SUPERSCRIPT, SUBSCRIPT, LINK, CODE }
+enum class SpanKind { BOLD, ITALIC, SUPERSCRIPT, SUBSCRIPT, LINK, CODE, CLIP }
 
-/** Inline formatting over `[start, end)` of a block's text. [href] is set for [SpanKind.LINK]. */
+/**
+ * Inline formatting over `[start, end)` of a block's text. [href] is set for [SpanKind.LINK]. A [SpanKind.CLIP] span covers one
+ * [CLIP_MARK] of the text and carries in [clip] the piece of the original page that the reader shows in its place.
+ */
 @Serializable
-data class TextSpan(val start: Int, val end: Int, val kind: SpanKind, val href: String? = null)
+data class TextSpan(val start: Int, val end: Int, val kind: SpanKind, val href: String? = null, val clip: PageClip? = null)
+
+/**
+ * A rectangle of a page of the original PDF, shown as it is printed where the text of the file cannot say it: a formula that the
+ * book draws as shapes, not as characters. In points, origin at the top left of the page.
+ */
+@Serializable
+data class PageClip(
+    /** The page, 1 based. */
+    val page: Int,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    /** The size of the text around it on the page, in points: the reader scales the clip so that this becomes the size of its own text. */
+    val textSize: Float,
+    /** How far it reaches under the baseline of the line it stands in, in points. 0 for a clip that has a line to itself. */
+    val descent: Float = 0f,
+)
+
+/**
+ * What a block's text holds where a [PageClip] is shown: the sign of an omission, which reads as one wherever the text is used
+ * without its pictures (a question, a card, a translation). The sentence splitter never ends a sentence on it.
+ */
+const val CLIP_MARK: String = "[…]"
+
+/** Stands for a clip while a file is being read, before the text is final: the Unicode "object replacement character". Never stored. */
+const val CLIP_CHAR: Char = '\uFFFC'
+
+/** The clips of a block, in the order of its text. */
+val Block.clips: List<TextSpan>
+    get() = if (spans.isEmpty()) emptyList() else spans.filter { it.kind == SpanKind.CLIP && it.clip != null && it.start >= 0 && it.end <= text.length && it.start < it.end }
+
+/** True for a formula that is one piece of the original page and nothing else, save its number: it is shown alone, centred. */
+val Block.isClipFormula: Boolean
+    get() = kind == BlockKind.FORMULA && spans.count { it.kind == SpanKind.CLIP } == 1 && spans.any { it.kind == SpanKind.CLIP && it.start == 0 && it.clip != null }
 
 /**
  * One unit of the document in reading order: a heading, a paragraph, a caption, an image...

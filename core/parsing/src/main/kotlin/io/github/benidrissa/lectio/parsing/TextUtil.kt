@@ -17,6 +17,40 @@ internal object TextUtil {
     const val NB_HYPHEN: Char = 0x2011.toChar()
     const val REPLACEMENT: Char = 0xFFFD.toChar()
 
+    /** Stands in the text where a piece of the original page is shown (see `PageClip`). */
+    const val CLIP: Char = io.github.benidrissa.lectio.model.CLIP_CHAR
+
+    fun stripClips(s: String): String = if (s.indexOf(CLIP) < 0) s else collapse(s.replace(CLIP, ' '))
+
+    /**
+     * The blanks around each clip of a line, set as they are around a word: one on each side, none after an opening bracket and none
+     * before the punctuation that closes ("the mean ([clip]) is", "the term [clip], then"). Where it stands on the page does not
+     * say it: a formula is drawn with air of its own around it.
+     */
+    fun spaceClips(s: String): String {
+        if (s.indexOf(CLIP) < 0) return s
+        val sb = StringBuilder(s.length + 4)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c != CLIP) {
+                sb.append(c)
+                i++
+                continue
+            }
+            while (sb.isNotEmpty() && sb.last() == ' ') sb.setLength(sb.length - 1)
+            if (sb.isNotEmpty() && sb.last() !in CLIP_OPENERS) sb.append(' ')
+            sb.append(CLIP)
+            i++
+            while (i < s.length && s[i] == ' ') i++
+            if (i < s.length && s[i] !in CLIP_CLOSERS) sb.append(' ')
+        }
+        return sb.toString()
+    }
+
+    private const val CLIP_OPENERS = "([{«“‘"
+    private const val CLIP_CLOSERS = ".,;:!?)]}»”’%"
+
     private val ligatures =
         mapOf(
             0xFB00 to "ff",
@@ -128,7 +162,8 @@ internal object TextUtil {
         for (c in s) {
             if (c.isLetter()) return c.isUpperCase()
             if (c.isDigit()) return true
-            if (c in OPENERS || isNoBreakSpace(c) || isPlainSpace(c)) continue
+            // A formula taken from the page says nothing about the sentence it opens: the first word after it does.
+            if (c in OPENERS || isNoBreakSpace(c) || isPlainSpace(c) || c == CLIP) continue
             return false
         }
         return false
@@ -137,7 +172,8 @@ internal object TextUtil {
     fun startsLower(s: String): Boolean {
         for (c in s) {
             if (c.isLetter()) return c.isLowerCase()
-            if (c in OPENERS || isNoBreakSpace(c) || isPlainSpace(c)) continue
+            // A formula taken from the page says nothing about the sentence it opens: the first word after it does.
+            if (c in OPENERS || isNoBreakSpace(c) || isPlainSpace(c) || c == CLIP) continue
             return false
         }
         return false

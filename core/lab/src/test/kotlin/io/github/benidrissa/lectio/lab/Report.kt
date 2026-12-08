@@ -1,5 +1,7 @@
 package io.github.benidrissa.lectio.lab
 
+import io.github.benidrissa.lectio.model.isClipFormula
+import io.github.benidrissa.lectio.model.SpanKind
 import io.github.benidrissa.lectio.coach.LectioCoach
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.DocumentContent
@@ -91,6 +93,11 @@ internal fun buildReport(
 
     val kinds = content.blocks.groupingBy { it.kind }.eachCount()
     out.append("Block kinds: ").append(kinds).append('\n')
+    // Formulas that the file draws as shapes, shown as pieces of its pages: inside the text, and on lines of their own.
+    val clipSpans = content.blocks.sumOf { b -> b.spans.count { it.kind == SpanKind.CLIP } }
+    val clipFormulas = content.blocks.count { it.isClipFormula }
+    out.append("Page clips: ").append(clipSpans - clipFormulas).append(" in the text, ").append(clipFormulas).append(" on a line of their own, in ")
+        .append(content.blocks.count { b -> b.spans.any { it.kind == SpanKind.CLIP } }).append(" blocks\n")
 
     out.heading("Sections (index, level, role, words, title)")
     val cap = 700
