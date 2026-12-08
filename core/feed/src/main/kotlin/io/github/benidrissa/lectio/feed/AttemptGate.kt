@@ -5,12 +5,14 @@ import io.github.benidrissa.lectio.model.FeedAttempt
 import io.github.benidrissa.lectio.model.FeedEvent
 import io.github.benidrissa.lectio.model.FeedItem
 import io.github.benidrissa.lectio.model.ItemKind
-import io.github.benidrissa.lectio.text.Words
 
 /** The gate before any point: null when the attempt is one, else the reason, in French, why it is rejected. */
 object AttemptGate {
-    /** The reason shown for every refusal but one: junk, a copy, a repeat, a paste, too short. */
+    /** The reason shown for every refusal but two: junk, a copy, a repeat, a paste, too short. */
     const val REJECTED_REASON: String = "Réponse recopiée ou trop courte : reformulez avec vos mots."
+
+    /** The reason shown when a card is answered with a list of guesses: many different words where one answer was asked. */
+    const val GUESS_LIST_REASON: String = "Trop de réponses différentes : donnez-en une seule."
 
     /** The reason shown when the text was on screen while the person answered. */
     const val SOURCE_VISIBLE_REASON: String = "Le texte était visible : cette réponse ne compte pas."
@@ -24,7 +26,11 @@ object AttemptGate {
      * for typed text.
      *
      * The repeat test bears only on texts of at least [Thresholds.CARD_MIN_WORDS] words: a short right answer ("Paris", "oui",
-     * "1914") is the answer to more than one question, and giving it twice is no canned text.
+     * "1914") is the answer to more than one question, and giving it twice is no canned text. The repeat test is exact: the same
+     * words in the same order (case, accents and punctuation aside), not a text that looks like an earlier one.
+     *
+     * A text is refused with one of two reasons (or [SOURCE_VISIBLE_REASON]): [GUESS_LIST_REASON] when a card is answered with a
+     * list of guesses, [REJECTED_REASON] for every other check.
      */
     fun check(item: FeedItem, attempt: FeedAttempt, recentTextHashes: Set<Long>): String? {
         if (attempt.declined) return null
@@ -38,7 +44,7 @@ object AttemptGate {
         if (copiesQuestion(words, item, attempt.text)) return REJECTED_REASON
         if (AntiCopy.rejects(attempt.text, item.fact.sentence, attempt.pasted)) return REJECTED_REASON
         if (item.kind == ItemKind.CARD && isKeywordSalad(attempt.text, item)) return REJECTED_REASON
-        if (item.kind == ItemKind.CARD && isGuessList(attempt.text, item)) return REJECTED_REASON
+        if (item.kind == ItemKind.CARD && isGuessList(attempt.text, item)) return GUESS_LIST_REASON
         return null
     }
 
@@ -76,7 +82,7 @@ object AttemptGate {
 
     /**
      * A copy of the question: more than [Thresholds.QUESTION_COPY_SHARE] of the words of the attempt are words of the question in
-     * the same order, and the attempt adds no content key to the question (every key of the attempt is a key of the question).
+     * the same order, and the attempt adds no content key to the question (every key of the attempt has a form among those the question says).
      * The second condition lets through an answer that says the question again and then gives the answer ("La capitale de la
      * France est Paris"). Only for attempts of at least [Thresholds.CARD_MIN_WORDS] words: a short answer may well reuse two
      * words of the question.
@@ -86,8 +92,9 @@ object AttemptGate {
         val common = TextKit.commonInOrder(words, TextKit.words(item.prompt))
         if (common.toDouble() / words.size <= Thresholds.QUESTION_COPY_SHARE.toDouble()) return false
         val language = item.fact.language
-        val questionKeys = TextKit.keys(item.prompt, language).toHashSet()
-        return TextKit.keys(text, language).all { it in questionKeys }
+        // Typed without accents, a word of the question is still the question's word: it is looked for under all its forms.
+        val asked = TextKit.saidForms(item.prompt, language)
+        return TextKit.keyForms(text, language).values.all { forms -> forms.any { it in asked } }
     }
 
     /**
@@ -104,17 +111,16 @@ object AttemptGate {
 
     /**
      * Many words, nearly all of them keywords of the expected answer, almost no little words: the key stems of the answer thrown
-     * together rather than said. Words are read as the toolkit of the app reads them, so that they meet the keys of the answer.
+     * together rather than said. Words are read as the judge reads them: a word is a keyword when one of its forms is among the
+     * forms of an expected key, so the keywords typed without accents are a salad like the same ones with accents.
      */
     private fun isKeywordSalad(text: String, item: FeedItem): Boolean {
         val language = item.fact.language
-        val tokens = Words.tokens(TextKit.normalizeNumbers(text))
+        val tokens = TextKit.tokens(text)
         if (tokens.size < Thresholds.SALAD_MIN_WORDS) return false
-        val keys = TextKit.keys(item.expected, language).toHashSet()
-        val keywords = tokens.count { token ->
-            val key = if (token.any { it.isDigit() }) TextKit.number(token) else Words.stem(token, language)
-            key in keys
-        }
+        val forms = TextKit.keyForms(item.expected, language).values.flatten().toHashSet()
+        // A token is a text of one word: its forms are the forms of the word.
+        val keywords = tokens.count { token -> TextKit.saidForms(token, language).any { it in forms } }
         val little = tokens.count { TextKit.isFunctionWord(it, language) }
         return keywords.toDouble() / tokens.size >= Thresholds.SALAD_KEYWORD_SHARE.toDouble() &&
             little.toDouble() / tokens.size < Thresholds.SALAD_FUNCTION_WORD_SHARE.toDouble()
