@@ -43,6 +43,9 @@ internal class StubScreens(
 ) : Screens {
     var consumedImports = 0
 
+    /** False for a Flux that never finishes its first load: it then never reports a good start. */
+    var fluxLoads = true
+
     @Composable
     override fun FeedTab(
         available: Boolean,
@@ -52,7 +55,7 @@ internal class StubScreens(
         onFirstFrame: () -> Unit,
         modifier: Modifier,
     ) {
-        LaunchedEffect(Unit) { onFirstFrame() }
+        LaunchedEffect(Unit) { if (fluxLoads) onFirstFrame() }
         Stub(
             "feed",
             "available=$available",

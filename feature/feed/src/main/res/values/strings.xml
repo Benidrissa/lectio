@@ -36,8 +36,6 @@
     <!-- Header: streak, ring, level, backlog, menu. -->
     <string name="flux_menu_description">Menu de Flux</string>
     <string name="flux_menu_how">Comment ça marche</string>
-    <string name="flux_menu_settings">Réglages de Flux</string>
-    <string name="flux_menu_feed">Créer des défis sur ce que j\'ai lu</string>
     <string name="flux_menu_disable">Désactiver Flux</string>
     <string name="flux_streak">Série %d j</string>
     <plurals name="flux_streak_description">
@@ -178,7 +176,7 @@
     <!-- How it works. -->
     <string name="flux_how_title">Comment ça marche</string>
     <string name="flux_how_pays_title">Ce qui rapporte</string>
-    <string name="flux_how_pays">Une réponse donnée de mémoire. Elle rapporte davantage quand l\'idée revient après un long délai, et rien quand elle revient moins d\'une heure après la précédente.</string>
+    <string name="flux_how_pays">Une réponse donnée de mémoire. Elle rapporte davantage quand l\'idée revient après un long délai, et rien quand elle revient moins d\'une heure après la précédente, sauf la seconde chance d\'une carte manquée, qui rapporte la moitié.</string>
     <string name="flux_how_nothing_title">Ce qui ne rapporte rien</string>
     <string name="flux_how_nothing">Lire, faire défiler, le temps passé, copier une réponse, ou appuyer sur un bouton sans répondre.</string>
     <string name="flux_how_today_title">Aujourd\'hui</string>

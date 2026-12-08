@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -26,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +49,7 @@ private const val RUN_SIZE = 5
 /** The strip above the feed: flame and streak, the ring of the day, the level, and the menu. Sober mode keeps only the menu and the backlog. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onSettings: () -> Unit, onDisable: () -> Unit, onFed: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onDisable: () -> Unit, modifier: Modifier = Modifier) {
     val board = state.board
     val showGame = board != null && !state.prefs.sober
     Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -69,7 +66,7 @@ internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onSettings: () -> U
                     PointsRing(board.todayPoints, board.goalPoints)
                 }
             }
-            FluxMenu(onHow, onSettings, onFed, onDisable)
+            FluxMenu(onHow, onDisable)
         }
         if (board != null && showGame) {
             // The level and the welcome days wrap below a width: a large font never cuts them.
@@ -144,9 +141,8 @@ private fun LevelChip(board: Scoreboard) {
 }
 
 @Composable
-private fun FluxMenu(onHow: () -> Unit, onSettings: () -> Unit, onFed: () -> Unit, onDisable: () -> Unit) {
+private fun FluxMenu(onHow: () -> Unit, onDisable: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var feeding by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).testTag(MenuTag)) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.flux_menu_description))
@@ -161,22 +157,6 @@ private fun FluxMenu(onHow: () -> Unit, onSettings: () -> Unit, onFed: () -> Uni
                 modifier = Modifier.testTag(MenuHowTag),
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.flux_menu_settings)) },
-                onClick = {
-                    open = false
-                    onSettings()
-                },
-                modifier = Modifier.testTag(MenuSettingsTag),
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.flux_menu_feed)) },
-                onClick = {
-                    open = false
-                    feeding = true
-                },
-                modifier = Modifier.testTag(MenuFeedTag),
-            )
-            DropdownMenuItem(
                 text = { Text(stringResource(R.string.flux_menu_disable)) },
                 onClick = {
                     open = false
@@ -185,22 +165,5 @@ private fun FluxMenu(onHow: () -> Unit, onSettings: () -> Unit, onFed: () -> Uni
                 modifier = Modifier.testTag(MenuDisableTag),
             )
         }
-    }
-    if (feeding) {
-        AlertDialog(
-            onDismissRequest = { feeding = false },
-            title = { Text(stringResource(R.string.flux_menu_feed)) },
-            text = {
-                FeedTheFlux(
-                    onFed = {
-                        feeding = false
-                        onFed()
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { feeding = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.flux_close)) }
-            },
-        )
     }
 }

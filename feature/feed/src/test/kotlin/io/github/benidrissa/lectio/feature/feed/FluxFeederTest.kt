@@ -163,6 +163,50 @@ class FluxFeederTest {
         }
 
     @Test
+    fun aDocumentWithNoTextIsSetAsideAndTheNextOneIsOffered() =
+        runTest {
+            read(Samples.ARTICLE_ID, 1)
+            read(Samples.NOVEL_ID, 2)
+            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed(FluxFeeder.QUIZ_NO_TEXT)) } })
+            val feeder = feeder(spy, this)
+            feeder.refresh()
+            feeder.press()
+            val now = feeder.state.value as FeederState.Unusable
+            assertEquals(FeederState.Why.NO_TEXT, now.why)
+            assertEquals(Samples.novel().title, now.nextTitle)
+            feeder.press()
+            assertEquals(listOf(Samples.ARTICLE_ID, Samples.NOVEL_ID), spy.calls.map { it.documentId })
+            assertNull((feeder.state.value as FeederState.Unusable).nextTitle)
+        }
+
+    @Test
+    fun aMissingDocumentIsSetAsideForGood() =
+        runTest {
+            read(Samples.ARTICLE_ID, 1)
+            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed(FluxFeeder.QUIZ_MISSING_DOCUMENT)) } })
+            val feeder = feeder(spy, this)
+            feeder.refresh()
+            feeder.press()
+            assertEquals(FeederState.Why.MISSING, (feeder.state.value as FeederState.Unusable).why)
+            feeder.press()
+            assertEquals(1, spy.calls.size)
+        }
+
+    @Test
+    fun aPassingFailureKeepsTheSameDocumentForTheNextPress() =
+        runTest {
+            read(Samples.ARTICLE_ID, 1)
+            read(Samples.NOVEL_ID, 2)
+            val spy = Spy(onGenerate = { flow { emit(GenerationProgress.Failed("Les questions n'ont pas pu être préparées.")) } })
+            val feeder = feeder(spy, this)
+            feeder.refresh()
+            feeder.press()
+            assertTrue(feeder.state.value is FeederState.Failed)
+            feeder.press()
+            assertEquals(listOf(Samples.ARTICLE_ID, Samples.ARTICLE_ID), spy.calls.map { it.documentId })
+        }
+
+    @Test
     fun theCloudAsksBeforeAnythingIsSent() =
         runTest {
             graph.questions.currentEngine = AiEngineKind.CLOUD

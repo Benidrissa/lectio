@@ -178,7 +178,10 @@ private fun PointsBlock(outcome: FeedOutcome, gold: Boolean) {
                 scaleY = scale.value
             },
         )
-        gapLine(outcome.event.gapDays, outcome.event.freshness)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        // The delay and its factor read as a success: only a right answer says them.
+        if (outcome.judgement.verdict == Verdict.RIGHT) {
+            gapLine(outcome.event.gapDays, outcome.event.freshness)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
         if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium)
         if (gold) Text(stringResource(R.string.flux_gold), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }

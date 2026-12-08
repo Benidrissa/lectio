@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -45,6 +46,8 @@ import io.github.benidrissa.lectio.ui.LocalGraph
 /**
  * The Flux tab: a feed of memory challenges drawn from the reader's own cards. Everything it shows comes from [LocalFeed]; when
  * that fails, the screen says so and the way to the library stays open.
+ *
+ * [onOpenSettings] is not called by anything yet: the menu has no entry for it until the settings have a page about Flux.
  */
 @Composable
 fun FluxScreen(
@@ -96,11 +99,23 @@ internal fun FluxRoute(
     // unavailable the marker stays, so that the next start of the app opens on the library and not on this line again.
     val settled = state.screen != FluxScreenKind.LOADING && state.screen != FluxScreenKind.UNAVAILABLE
     var reported by remember { mutableStateOf(false) }
+    val report by rememberUpdatedState(onFirstFrame)
     LaunchedEffect(settled) {
         if (settled && !reported) {
             withFrameNanos { }
             reported = true
-            onFirstFrame()
+            report()
+        }
+    }
+    // Leaving while the first load is still running (another tab, the activity closed) is not a crash: the marker is cleared.
+    // Leaving while "unavailable" keeps it. Read the latest state when the entry leaves.
+    val leavingIsFine by rememberUpdatedState(state.screen != FluxScreenKind.UNAVAILABLE)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (leavingIsFine && !reported) {
+                reported = true
+                report()
+            }
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -120,7 +135,7 @@ internal fun FluxRoute(
             viewModel.stopDictation()
         }
     }
-    FluxContent(state, viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier)
+    FluxContent(state, viewModel, onOpenLibrary, onOpenDocument, modifier)
 }
 
 @Composable
@@ -129,7 +144,6 @@ internal fun FluxContent(
     vm: FluxViewModel,
     onOpenLibrary: () -> Unit,
     onOpenDocument: (String) -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showHow by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +164,7 @@ internal fun FluxContent(
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     val withHeader = state.screen == FluxScreenKind.CARDS || state.screen == FluxScreenKind.RECAP || state.screen == FluxScreenKind.END
                     if (withHeader) {
-                        FluxHeader(state, onHow = { showHow = true }, onSettings = onOpenSettings, onDisable = { vm.disable { onOpenLibrary() } }, onFed = vm::fed)
+                        FluxHeader(state, onHow = { showHow = true }, onDisable = { vm.disable { onOpenLibrary() } })
                     }
                     state.notice?.let { NoticeBar(stringResource(it.message), vm::dismissNotice) }
                     when (state.screen) {

@@ -69,9 +69,13 @@ internal fun LectioApp(
 ) {
     // Chosen once per start (saved with the activity's state, so that a rotation does not choose again, nor mark a new start on Flux while
     // the reader is elsewhere): a change of the preferences while the app runs does not move the reader to another tab.
+    // The start is marked as "on Flux" only when Flux is what the reader will see: a start that a reminder or a document handed over
+    // by another app sends to another tab at once would leave the mark behind, and the next start would wrongly open on the library.
     val startRoute =
         rememberSaveable {
-            StartRoute.choose(feed?.startPrefs()).also { if (it == Routes.FEED) feed?.onStartingOnFlux() }
+            StartRoute.choose(feed?.startPrefs()).also {
+                if (it == Routes.FEED && pendingTab == null && pendingImport == null) feed?.onStartingOnFlux()
+            }
         }
     CompositionLocalProvider(
         LocalGraph provides graph,

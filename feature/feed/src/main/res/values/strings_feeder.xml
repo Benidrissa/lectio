@@ -15,5 +15,7 @@
         <item quantity="other">%d questions créées.</item>
     </plurals>
     <string name="flux_feeder_nothing_new">Rien de nouveau à tirer de ce document.</string>
+    <string name="flux_feeder_no_text">Ce document ne contient pas assez de texte pour créer des défis.</string>
+    <string name="flux_feeder_missing">Ce document est introuvable dans la bibliothèque.</string>
     <string name="flux_feeder_failed">Les questions n\'ont pas pu être créées. Réessayez.</string>
 </resources>

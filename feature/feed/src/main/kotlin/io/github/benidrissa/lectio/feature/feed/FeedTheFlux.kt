@@ -38,7 +38,7 @@ internal const val FeedCancelTag: String = "flux-feed-cancel"
  * only. Draws nothing when no document has been read. [onFed] is called once when questions were created.
  */
 @Composable
-internal fun FeedTheFlux(onFed: () -> Unit, modifier: Modifier = Modifier, onOffer: (Boolean) -> Unit = {}) {
+internal fun FeedTheFlux(onFed: () -> Unit, modifier: Modifier = Modifier, onOffer: (Boolean?) -> Unit = {}) {
     val graph = LocalGraph.current
     // The question service builds the AI stack: it is asked for through a lambda, never at composition.
     val feeder = remember { FluxFeeder(documents = graph.documents, questions = { graph.questions }) }
@@ -50,19 +50,20 @@ internal fun FeedTheFlux(onFed: () -> Unit, modifier: Modifier = Modifier, onOff
 }
 
 @Composable
-internal fun FeedTheFluxContent(feeder: FluxFeeder, onFed: () -> Unit, modifier: Modifier = Modifier, onOffer: (Boolean) -> Unit = {}) {
+internal fun FeedTheFluxContent(feeder: FluxFeeder, onFed: () -> Unit, modifier: Modifier = Modifier, onOffer: (Boolean?) -> Unit = {}) {
     val state by feeder.state.collectAsState()
     val fed by rememberUpdatedState(onFed)
     val current = state
-    // Says whether something was read that can be turned into questions: the empty state words itself after it.
-    val offered = current != FeederState.NothingToOffer
+    // Says whether something was read that can be turned into questions (null until the feeder has answered): the empty state
+    // words itself after it.
+    val offered = if (current == FeederState.Checking) null else current != FeederState.NothingToOffer
     val offer by rememberUpdatedState(onOffer)
     LaunchedEffect(offered) { offer(offered) }
     if (current is FeederState.Done) {
         LaunchedEffect(current) { fed() }
     }
     when (current) {
-        FeederState.NothingToOffer -> Unit
+        FeederState.Checking, FeederState.NothingToOffer -> Unit
         is FeederState.Ready ->
             Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (current.confirming) {
@@ -103,6 +104,16 @@ internal fun FeedTheFluxContent(feeder: FluxFeeder, onFed: () -> Unit, modifier:
                     stringResource(R.string.flux_feeder_nothing_new),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
+                )
+                current.nextTitle?.let { FeedButton(it, current.engine, feeder::press) }
+            }
+        is FeederState.Unusable ->
+            Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(if (current.why == FeederState.Why.NO_TEXT) R.string.flux_feeder_no_text else R.string.flux_feeder_missing),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 current.nextTitle?.let { FeedButton(it, current.engine, feeder::press) }
             }

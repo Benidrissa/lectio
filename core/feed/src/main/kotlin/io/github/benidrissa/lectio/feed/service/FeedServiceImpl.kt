@@ -159,8 +159,15 @@ class FeedServiceImpl(
             when {
                 rejectedReason != null -> Judgement(Verdict.REJECTED, EvidenceClass.RULES, AiEngineKind.RULES)
                 attempt.declined -> Judgement(Verdict.DECLINED, EvidenceClass.RULES, AiEngineKind.RULES)
+                // The verdict is the person's and the evidence SELF; the coverage and the matched words stay those of the rules, so
+                // that a miss does not count as coverage 0 (it would never be among the facts of the day).
                 prefs.judgeMode == JudgeMode.SELF ->
-                    Judgement(attempt.selfGrade?.takeIf { it in VALID } ?: Verdict.WRONG, EvidenceClass.SELF, AiEngineKind.RULES)
+                    RulesJudge.judge(item, attempt, fact.language).copy(
+                        verdict = attempt.selfGrade?.takeIf { it in VALID } ?: Verdict.WRONG,
+                        evidence = EvidenceClass.SELF,
+                        engine = AiEngineKind.RULES,
+                        note = null,
+                    )
                 else -> RulesJudge.judge(item, attempt, fact.language)
             }
         val verdict = judgement.verdict
@@ -212,9 +219,13 @@ class FeedServiceImpl(
             )
         val change = FactLevels.change(snapshot, earlierCounted, draft, now)
         val written = draft.copy(anchorPoints = change.anchorPoints)
-        val event = written.copy(id = store.append(written))
-
-        review(item, verdict, now)
+        // The event and the card are written together, even when the caller is cancelled between the two.
+        val event =
+            withContext(NonCancellable) {
+                val saved = written.copy(id = store.append(written))
+                review(item, verdict, snapshot, now)
+                saved
+            }
 
         return FeedOutcome(
             event = event,
@@ -233,10 +244,11 @@ class FeedServiceImpl(
 
     /**
      * Tells the old review card how the answer went, so that the Fiches screen and the feed agree on the due date. Not for a
-     * rejected attempt; not for a right answer given early (the card would climb the ladder before its time); not for a second
-     * chance (the miss already reset the card). A failure is dropped: the event is written and the answer must not crash.
+     * rejected attempt; not for a right answer given early (the card would climb the ladder before its time), nor on a card that
+     * was reviewed in the Révisions tab since the run was made (it has already climbed for this recall); not for a second chance
+     * (the miss already reset the card). A failure is dropped: the event is written and the answer must not crash.
      */
-    private suspend fun review(item: FeedItem, verdict: Verdict, now: Long) {
+    private suspend fun review(item: FeedItem, verdict: Verdict, snapshot: FactSnapshot, now: Long) {
         val cardId = item.fact.cardId ?: return
         val grade =
             when (verdict) {
@@ -246,6 +258,14 @@ class FeedServiceImpl(
             }
         if (item.freshness == Freshness.RELEARN) return
         if (grade == ReviewGrade.GOOD && item.freshness == Freshness.EARLY) return
+        // The card as it was when the run was made, against the card as it is at the answer: a review in between has already
+        // moved it. A card that was never reviewed has its first due date ahead from its creation: that alone is no reason.
+        val planned = planned[item.fact.id]?.legacy
+        val current = snapshot.legacy
+        val reviewedSince =
+            planned != null && current != null &&
+                (current.reviews > planned.reviews || (current.lastReviewedAt ?: 0L) > (planned.lastReviewedAt ?: 0L))
+        if (grade == ReviewGrade.GOOD && reviewedSince) return
         bestEffort { reviews.review(cardId, grade, now) }
     }
 

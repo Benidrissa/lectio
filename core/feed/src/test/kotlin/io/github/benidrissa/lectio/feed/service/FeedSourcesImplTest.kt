@@ -1,8 +1,10 @@
 package io.github.benidrissa.lectio.feed.service
 
+import io.github.benidrissa.lectio.feed.FeedPlanner
 import io.github.benidrissa.lectio.feed.Thresholds
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AnswerMode
+import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.FactSourceKind
 import io.github.benidrissa.lectio.model.Passage
 import io.github.benidrissa.lectio.model.Question
@@ -22,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneOffset
 
 class FeedSourcesImplTest {
     private val documents = FakeDocuments(listOf(Samples.article(), Samples.novel()))
@@ -176,19 +179,24 @@ class FeedSourcesImplTest {
     }
 
     @Test
-    fun theFactsOfTheCapAreTheMostUrgentAndTheCountsAreTakenBeforeIt() = runTest {
-        val total = Thresholds.FACTS_MAX + 50
+    fun manyCardsNeverPushOutTheQuestionsWithoutACardAndTheCountsSeeAll() = runTest {
+        val cards = Thresholds.FACTS_MAX + 20
+        val now = 10_000L
+        // 250 cards are due, the others are resting: the planner has room for the new questions after the due cards.
         reviews.all.value =
-            List(total) { i ->
-                cardOf(sample[0].copy(id = i + 1L, passage = Passage(block = i, start = 0, end = 10)), dueAt = (total - i).toLong())
+            List(cards) { i ->
+                cardOf(sample[0].copy(id = i + 1L, passage = Passage(block = i, start = 0, end = 10)), dueAt = if (i < 250) i + 1L else now + 1_000 + i)
             }
+        val fresh = List(12) { i -> sample[1].copy(id = 1_000L + i, passage = Passage(block = 1_000 + i, start = 0, end = 10), flagged = false, createdAt = 50L + i) }
+        questions.all.value = fresh
 
-        val snapshots = sources.snapshots(0)
+        val snapshots = sources.snapshots(now)
 
-        assertEquals(Thresholds.FACTS_MAX, snapshots.size)
-        assertEquals((1L..Thresholds.FACTS_MAX).toList(), snapshots.map { it.legacy!!.dueAt })
-        assertEquals(FeedSupply(cards = total), sources.supply(0))
-        assertEquals(total, sources.supply(0).total)
+        assertEquals(cards + 12, snapshots.size)
+        assertEquals(12, snapshots.count { it.fact.source == FactSourceKind.QUESTION })
+        assertEquals(FeedSupply(cards = cards, questions = 12), sources.supply(now))
+        val plan = FeedPlanner.plan(snapshots, emptyMap(), emptyList(), EngagementPrefs(), now, seed = 1, size = 300, zone = ZoneOffset.UTC)
+        assertEquals(12, plan.items.count { it.fact.source == FactSourceKind.QUESTION })
     }
 
     @Test

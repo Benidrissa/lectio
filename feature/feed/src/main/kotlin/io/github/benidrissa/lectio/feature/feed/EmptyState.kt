@@ -34,13 +34,14 @@ internal fun EmptyState(state: FluxState, vm: FluxViewModel, onOpenLibrary: () -
     val appointment = if (state.neverAny) null else nextAppointmentText(state.appointmentAt, state.appointmentCount)
     val supply = state.supply
     // True when a document was read: the button « Créer des défis » is then offered, and it is the way forward when nothing exists.
-    var offered by remember { mutableStateOf(false) }
+    // Null until the feeder has answered: no sentence and no button are drawn before, so that nothing changes under the thumb.
+    var offered by remember { mutableStateOf<Boolean?>(null) }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag(EmptyTag),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (state.neverAny) {
-            Text(stringResource(if (offered) R.string.flux_end_never_read else R.string.flux_end_never), style = MaterialTheme.typography.titleLarge)
+            offered?.let { Text(stringResource(if (it) R.string.flux_end_never_read else R.string.flux_end_never), style = MaterialTheme.typography.titleLarge) }
         } else {
             Text(stringResource(R.string.flux_end_title), style = MaterialTheme.typography.titleLarge)
             if (appointment != null) Text(stringResource(R.string.flux_with_period, appointment), style = MaterialTheme.typography.bodyLarge)
@@ -59,7 +60,7 @@ internal fun EmptyState(state: FluxState, vm: FluxViewModel, onOpenLibrary: () -
         if (lastDocument != null) {
             val resume = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(ResumeTag)
             // Only one filled button: with nothing in the flux the way forward is to create challenges.
-            if (state.neverAny && offered) {
+            if (state.neverAny && offered == true) {
                 OutlinedButton(onClick = { onOpenDocument(lastDocument) }, modifier = resume) { Text(stringResource(R.string.flux_resume)) }
             } else {
                 Button(onClick = { onOpenDocument(lastDocument) }, modifier = resume) { Text(stringResource(R.string.flux_resume)) }

@@ -210,15 +210,17 @@ phrase du texte, avec des points dans un anneau du jour, une série de jours et 
 et c'est voulu. Mais chaque point est payé par une tentative de rappel jugée, texte caché : lire, faire défiler, passer du
 temps, recopier la phrase ou appuyer sans répondre ne rapporte rien. Un rappel fait longtemps après le précédent rapporte plus,
 un rappel refait dans l'heure ne rapporte rien, et au-delà d'un certain nombre de réponses par jour les points baissent puis
-s'arrêtent. Le niveau du lecteur ne monte pas avec les points mais avec les idées retrouvées après de vrais délais (7 jours,
-puis 30). Tous les nombres de ces règles sont dans un seul fichier (`core/feed`, `Thresholds`) ; ils sont indicatifs et seront
-revus après trois semaines d'usage.
+s'arrêtent. Le niveau du lecteur ne monte pas avec les points mais avec des points d'ancrage : quelques-uns pour une idée
+retrouvée une première fois, l'essentiel pour une idée retrouvée après de vrais délais (7 jours, puis 30). Tous les nombres de
+ces règles sont dans un seul fichier (`core/feed`, `Thresholds`) ; ils sont indicatifs et seront revus après trois semaines
+d'usage.
 
 **Une base de données à part.** Tout l'état du jeu vit dans `lectio_engagement.db` (module `core/engagement`) : un journal
 auquel on ne fait qu'ajouter, ce qu'il y avait à retrouver chaque jour, et quelques préférences. La base de la bibliothèque
-n'est ni migrée ni modifiée ; la seule écriture de Flux dans les données existantes est celle que fait déjà l'écran
-« Révisions » quand on répond à une fiche (`ReviewRepository.review`), pour que les deux écrans ne divergent jamais. Un test le
-vérifie table par table. Le texte d'une réponse n'est jamais enregistré : seulement son nombre de mots, une empreinte et la
+n'est ni migrée ni modifiée. Flux n'y écrit que de deux façons, que d'autres écrans font déjà : répondre à une fiche la révise
+(`ReviewRepository.review`, comme l'écran « Révisions »), pour que les deux écrans ne divergent jamais ; et le bouton décrit
+plus bas crée des questions, à la demande, comme le font les séances (`QuestionService.generate`). Un test vérifie, table par
+table, qu'une réponse ne change que la fiche et le journal des révisions. Le texte d'une réponse n'est jamais enregistré : seulement son nombre de mots, une empreinte et la
 part de la réponse attendue qu'il contient. La série, l'anneau et les niveaux ne sont pas stockés : ils sont rejoués depuis le
 journal, si bien qu'ils ne peuvent pas se dérégler.
 

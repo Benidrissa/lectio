@@ -2,6 +2,9 @@ package io.github.benidrissa.lectio.feature.feed
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -30,14 +33,21 @@ import io.github.benidrissa.lectio.model.FeedRun
 import io.github.benidrissa.lectio.model.FeedService
 import io.github.benidrissa.lectio.model.Freshness
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.Verdict
 import io.github.benidrissa.lectio.testing.FakeFeedService
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.FeedSamples
 import io.github.benidrissa.lectio.testing.Samples
 import io.github.benidrissa.lectio.testing.typedAttempt
 import io.github.benidrissa.lectio.ui.LectioTheme
+import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.LectioGraph
 import io.github.benidrissa.lectio.ui.LocalGraph
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -80,7 +90,7 @@ class FluxScreenTest {
         service: FeedService,
         supply: FeedSupplySource? = null,
         mode: ThemeMode = ThemeMode.DARK,
-        graph: FakeGraph = FakeGraph(),
+        graph: LectioGraph = FakeGraph(),
         fontScale: Float = 1f,
     ) {
         val viewModel = FluxViewModel(feed = service, supply = supply, documents = graph.documents, dictation = { graph.dictation }, workDispatcher = Dispatchers.Unconfined)
@@ -236,11 +246,31 @@ class FluxScreenTest {
         show(service)
         val item = FeedSamples.item(0)
         val base = FeedSamples.outcome(item, typedAttempt("Pendant le sommeil"), 1, FeedSamples.NOW, FeedSamples.board())
-        service.outcomes.add(base.copy(event = base.event.copy(gapDays = 9f)))
+        service.outcomes.add(base.copy(judgement = base.judgement.copy(verdict = Verdict.RIGHT), event = base.event.copy(gapDays = 9f)))
         typeAnswer()
         compose.onNodeWithTag(SureTag).performClick()
         compose.waitForIdle()
         compose.onNodeWithText(text(R.string.flux_gap_line, plural(R.plurals.flux_gap_days, 9, 9), "2,5")).assertIsDisplayed()
+    }
+
+    @Test
+    fun aWrongAnswerNeverStatesTheDelayAsAFeat() {
+        val service = FakeFeedService()
+        show(service)
+        val item = FeedSamples.item(0)
+        val base = FeedSamples.outcome(item, typedAttempt("Pendant le sommeil"), 1, FeedSamples.NOW, FeedSamples.board())
+        service.outcomes.add(
+            base.copy(
+                judgement = base.judgement.copy(verdict = Verdict.WRONG),
+                event = base.event.copy(gapDays = 9f, points = 1, verdict = Verdict.WRONG),
+            ),
+        )
+        typeAnswer()
+        compose.onNodeWithTag(SureTag).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(PointsTag).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_gap_line, plural(R.plurals.flux_gap_days, 9, 9), "2,5")).assertDoesNotExist()
+        compose.onNodeWithText(plural(R.plurals.flux_gap_days, 9, 9)).assertDoesNotExist()
     }
 
     @Test
@@ -257,12 +287,13 @@ class FluxScreenTest {
     }
 
     @Test
-    fun theMenuOffersToFeedTheFluxInASmallDialog() {
+    fun theMenuHasNoEntryThatCouldLoseARunOrLeadToAnEmptyPage() {
         show(FakeFeedService())
         compose.onNodeWithTag(MenuTag).performClick()
-        compose.onNodeWithTag(MenuFeedTag).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText(text(R.string.flux_menu_feed)).assertIsDisplayed()
+        compose.onNodeWithTag(MenuHowTag).assertIsDisplayed()
+        compose.onNodeWithTag(MenuDisableTag).assertIsDisplayed()
+        compose.onNodeWithText("Créer des défis sur ce que j'ai lu").assertDoesNotExist()
+        compose.onNodeWithText("Réglages de Flux").assertDoesNotExist()
     }
 
     @Test
@@ -340,7 +371,7 @@ class FluxScreenTest {
     }
 
     @Test
-    fun theMenuOpensTheHelpTheSettingsAndDisablesFlux() {
+    fun theMenuOpensTheHelpAndDisablesFlux() {
         show(FakeFeedService())
         compose.onNodeWithTag(MenuTag).performClick()
         compose.onNodeWithTag(MenuHowTag).performClick()
@@ -351,10 +382,6 @@ class FluxScreenTest {
 
         compose.onNodeWithContentDescription(text(io.github.benidrissa.lectio.ui.R.string.ui_back)).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(MenuTag).performClick()
-        compose.onNodeWithTag(MenuSettingsTag).performClick()
-        assertEquals(1, settings)
-
         compose.onNodeWithTag(MenuTag).performClick()
         compose.onNodeWithTag(MenuDisableTag).performClick()
         compose.waitForIdle()
@@ -440,6 +467,71 @@ class FluxScreenTest {
         compose.onNodeWithTag(HintTag).performClick()
         compose.waitForIdle()
         compose.onRoot().saveScreenshot("flux_hint_dark")
+    }
+
+    /** A service whose first run never comes, so that the first load stays LOADING. */
+    private class Slow(val inner: FakeFeedService) : FeedService by inner {
+        override suspend fun nextRun(now: Long, size: Int): FeedRun = kotlinx.coroutines.awaitCancellation()
+    }
+
+    private fun showRemovable(service: FeedService, frames: () -> Unit): (Boolean) -> Unit {
+        var visible by mutableStateOf(true)
+        val graph = FakeGraph()
+        val viewModel = FluxViewModel(feed = service, supply = null, documents = graph.documents, dictation = { graph.dictation }, workDispatcher = Dispatchers.Unconfined)
+        compose.setContent {
+            CompositionLocalProvider(LocalGraph provides graph, LocalFeed provides service) {
+                LectioTheme(ThemeMode.DARK) {
+                    if (visible) FluxRoute(viewModel, onOpenLibrary = {}, onOpenDocument = {}, onOpenSettings = {}, onFirstFrame = frames)
+                }
+            }
+        }
+        compose.waitForIdle()
+        return { visible = it }
+    }
+
+    @Test
+    fun leavingDuringTheFirstLoadReportsTheStartOnce() {
+        var frames = 0
+        val setVisible = showRemovable(Slow(FakeFeedService())) { frames++ }
+        compose.onNodeWithTag(LoadingTag).assertIsDisplayed()
+        assertEquals(0, frames)
+        setVisible(false)
+        compose.waitForIdle()
+        assertEquals(1, frames)
+    }
+
+    @Test
+    fun leavingWhileUnavailableKeepsTheStartMarker() {
+        var frames = 0
+        val setVisible = showRemovable(Broken(FakeFeedService())) { frames++ }
+        compose.onNodeWithTag(FluxUnavailableTag).assertIsDisplayed()
+        setVisible(false)
+        compose.waitForIdle()
+        assertEquals(0, frames)
+    }
+
+    /** A library that answers the question « what was read? » only when [gate] opens. */
+    private class LateGraph(private val inner: FakeGraph, val gate: CompletableDeferred<Unit>) : LectioGraph by inner {
+        override val documents: DocumentRepository =
+            object : DocumentRepository by inner.documents {
+                override fun observeAll() = flow { gate.await(); emitAll(inner.documents.observeAll()) }
+            }
+    }
+
+    @Test
+    fun theEmptyStateSaysNothingAboutReadingUntilTheFeederHasAnswered() {
+        val graph = FakeGraph()
+        graph.documents.seen[Samples.ARTICLE_ID] = mutableSetOf(1, 2)
+        val gate = CompletableDeferred<Unit>()
+        show(FakeFeedService(run = emptyRun()), supply = FeedSupplySource { FeedSupply() }, graph = LateGraph(graph, gate))
+        compose.onNodeWithTag(EmptyTag).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_end_never)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.flux_end_never_read)).assertDoesNotExist()
+        compose.onNodeWithTag(FeedButtonTag).assertDoesNotExist()
+        gate.complete(Unit)
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(text(R.string.flux_end_never_read)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.flux_end_never)).assertDoesNotExist()
+        compose.onNodeWithTag(FeedButtonTag).assertIsDisplayed()
     }
 
     @Test

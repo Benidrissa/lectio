@@ -21,7 +21,10 @@ import kotlinx.coroutines.launch
 
 /** What the "feed the flux" button shows. */
 internal sealed interface FeederState {
-    /** No document has a block seen (or nothing is known yet): nothing is drawn. */
+    /** The feeder has not answered yet whether it has something to offer: nothing is drawn. */
+    data object Checking : FeederState
+
+    /** No document has a block seen: nothing is drawn. */
     data object NothingToOffer : FeederState
 
     /**
@@ -38,8 +41,14 @@ internal sealed interface FeederState {
     /** The engine created no question for the document; [nextTitle] is the document the next press would use, if any. */
     data class NothingNew(val title: String, val nextTitle: String?, val engine: AiEngineKind?) : FeederState
 
-    /** A quiet note; the button stays, on the same document. */
+    /** A passing failure: a quiet note; the button stays, on the same document. */
     data class Failed(val title: String, val engine: AiEngineKind?) : FeederState
+
+    /** Why a document can give nothing, for good. */
+    enum class Why { NO_TEXT, MISSING }
+
+    /** The document can give nothing and is not offered again; [nextTitle] is the document the next press would use, if any. */
+    data class Unusable(val title: String, val why: Why, val nextTitle: String?, val engine: AiEngineKind?) : FeederState
 }
 
 /**
@@ -57,7 +66,7 @@ internal class FluxFeeder(
     private class Candidate(val id: String, val title: String, val plan: ReadingPlan)
 
     private val scope = CoroutineScope(SupervisorJob() + workDispatcher)
-    private val mutableState = MutableStateFlow<FeederState>(FeederState.NothingToOffer)
+    private val mutableState = MutableStateFlow<FeederState>(FeederState.Checking)
     val state: StateFlow<FeederState> = mutableState
 
     private var candidates: List<Candidate> = emptyList()
@@ -131,6 +140,15 @@ internal class FluxFeeder(
                                     FeederState.NothingNew(candidate.title, next()?.title, engine)
                                 }
                         }
+                        is GenerationProgress.Failed -> {
+                            val why = permanentReason(result.reason)
+                            if (why == null) {
+                                mutableState.value = FeederState.Failed(candidate.title, engine)
+                            } else {
+                                used.add(candidate.id)
+                                mutableState.value = FeederState.Unusable(candidate.title, why, next()?.title, engine)
+                            }
+                        }
                         else -> mutableState.value = FeederState.Failed(candidate.title, engine)
                     }
                 } catch (e: CancellationException) {
@@ -157,7 +175,19 @@ internal class FluxFeeder(
             if (seen.isEmpty()) null else Candidate(info.id, info.title, ReadingPlan(firstBlock = seen.min(), lastBlock = seen.max()))
         }
 
+    /** Whether the reason of a failure is one that a second try will not change; null for a passing one. */
+    private fun permanentReason(reason: String): FeederState.Why? =
+        when (reason) {
+            QUIZ_NO_TEXT -> FeederState.Why.NO_TEXT
+            QUIZ_MISSING_DOCUMENT -> FeederState.Why.MISSING
+            else -> null
+        }
+
     companion object {
+        // The two reasons that the question service reports for a document that cannot give anything (its own constants).
+        const val QUIZ_NO_TEXT: String = "Ce document ne contient pas assez de texte courant pour préparer des questions."
+        const val QUIZ_MISSING_DOCUMENT: String = "Ce document est introuvable dans la bibliothèque."
+
         /** One press, one document, at most this many questions. */
         const val MAX_QUESTIONS: Int = 12
     }

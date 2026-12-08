@@ -31,15 +31,20 @@ class FeedSourcesImpl(
     private val questionsOf: suspend (documentId: String) -> List<Question>,
     private val recallsOf: suspend (documentId: String) -> List<RecallResult>,
 ) : FeedSources, FeedSupplySource {
-    /** At most [Thresholds.FACTS_MAX] facts, the most urgent first: cards by due date, then the others, newest first. */
+    /**
+     * Every fact, the most urgent first: cards by due date, then the others, newest first. There is no cap here: the planner cuts
+     * by class itself (due, new, early, up to [Thresholds.FACTS_MAX] looked at), and a cap by order of this list would starve the
+     * questions without a card behind hundreds of cards, and hide facts from the board. The cost is one read of the stores and
+     * one pass over their rows, as in [supply]; it grows with the library, not with the run.
+     */
     override suspend fun snapshots(now: Long): List<FactSnapshot> {
         val (cards, others) = gather().partition { it.legacy != null }
         val urgent = cards.sortedWith(compareBy<FactSnapshot> { it.legacy?.dueAt }.thenBy { it.fact.id.value })
         val newest = others.sortedWith(compareByDescending<FactSnapshot> { it.fact.createdAt }.thenBy { it.fact.id.value })
-        return (urgent + newest).take(Thresholds.FACTS_MAX)
+        return urgent + newest
     }
 
-    /** All the facts by source, before the cap. */
+    /** All the facts by source. */
     override suspend fun supply(now: Long): FeedSupply {
         val facts = gather().map { it.fact }
         return FeedSupply(

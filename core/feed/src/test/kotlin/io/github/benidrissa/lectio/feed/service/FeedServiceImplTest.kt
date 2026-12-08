@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -55,10 +56,12 @@ class FeedServiceImplTest {
     /** The library's review store, recording what the feed asked of it. */
     private class RecordingReviews(val inner: FakeReviews = FakeReviews()) : ReviewRepository by inner {
         val calls = ArrayList<Pair<Long, ReviewGrade>>()
+        var suspendFirst = false
         val reviewedAt = HashMap<Long, Long>()
         var failure: Exception? = null
 
         override suspend fun review(cardId: Long, grade: ReviewGrade, now: Long) {
+            if (suspendFirst) yield()
             calls += cardId to grade
             reviewedAt[cardId] = now
             failure?.let { throw it }
@@ -335,6 +338,75 @@ class FeedServiceImplTest {
         assertEquals(EvidenceClass.SELF, outcome.event.evidence)
         assertFalse(outcome.contestable)
         assertEquals(Verdict.WRONG, silent.judgement.verdict)
+    }
+
+    @Test
+    fun inSelfModeAMissKeepsTheCoverageAndTheWordsOfTheRules() = runTest {
+        service.updatePrefs { it.copy(judgeMode = JudgeMode.SELF) }
+
+        val outcome = answer(FeedSamples.item(0), right().copy(selfGrade = Verdict.WRONG))
+
+        assertEquals(Verdict.WRONG, outcome.event.verdict)
+        assertEquals(EvidenceClass.SELF, outcome.event.evidence)
+        assertTrue(outcome.event.coverage > 0f)
+        assertTrue(outcome.judgement.matched.isNotEmpty())
+    }
+
+    @Test
+    fun aCancellationBetweenTheEventAndTheCardLosesNeitherWrite() = runTest {
+        lateinit var outer: kotlinx.coroutines.Job
+        val cutting =
+            object : FeedEventStore by store {
+                override suspend fun append(event: FeedEvent): Long = store.append(event).also { outer.cancel() }
+            }
+        val cut = FeedServiceImpl(cutting, sources, reviews, zone = { ZoneOffset.UTC }, dispatcher = Dispatchers.Unconfined, clock = { now })
+        reviews.suspendFirst = true
+
+        val job = launch(Dispatchers.Unconfined, start = kotlinx.coroutines.CoroutineStart.LAZY) { cut.submit(FeedSamples.item(0), right(), runId = 1, now = now) }
+        outer = job
+        job.start()
+        job.join()
+
+        assertEquals(1, store.all().size)
+        assertEquals(listOf(100L to ReviewGrade.GOOD), reviews.calls)
+    }
+
+    @Test
+    fun aCardReviewedSinceTheRunIsNotToldGoodASecondTime() = runTest {
+        // The run is made with the card as it was; the person then reviews it in the Révisions tab, and answers it here after.
+        service.nextRun(now)
+        sources.snapshots =
+            FeedSamples.snapshots().map { snapshot ->
+                if (snapshot.fact.id == FeedSamples.fact(0).id) {
+                    snapshot.copy(legacy = snapshot.legacy?.let { it.copy(reviews = it.reviews + 1, lastReviewedAt = now - 1_000, dueAt = now + 3 * FeedSamples.DAY) })
+                } else {
+                    snapshot
+                }
+            }
+
+        answer(FeedSamples.item(0), right())
+        assertTrue(reviews.calls.isEmpty())
+
+        answer(FeedSamples.item(0), typedAttempt(wrongAnswer))
+        assertEquals(listOf(100L to ReviewGrade.FORGOT), reviews.calls)
+    }
+
+    @Test
+    fun aNewCardIsToldGoodAlthoughItsFirstDueDateIsAhead() = runTest {
+        // A card that was never reviewed is due the day after its creation: asked as new and answered right, it is reviewed.
+        sources.snapshots =
+            FeedSamples.snapshots().map { snapshot ->
+                if (snapshot.fact.id == FeedSamples.fact(2).id) {
+                    snapshot.copy(legacy = LegacyCard(step = 0, reviews = 0, lastReviewedAt = null, dueAt = now + FeedSamples.DAY))
+                } else {
+                    snapshot
+                }
+            }
+        service.nextRun(now)
+
+        answer(FeedSamples.item(2, Freshness.NEW), typedAttempt(FeedSamples.fact(2).answer.orEmpty()))
+
+        assertEquals(listOf(102L to ReviewGrade.GOOD), reviews.calls)
     }
 
     @Test

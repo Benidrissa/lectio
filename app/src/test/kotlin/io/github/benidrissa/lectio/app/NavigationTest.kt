@@ -257,6 +257,23 @@ class NavigationTest {
     }
 
     @Test
+    fun `a start on Flux is marked until Flux has loaded`() {
+        screens.fluxLoads = false
+        launch(feed = fluxModule())
+        assertEquals("starting", context.getSharedPreferences(FluxSwitch.FILE, Context.MODE_PRIVATE).getString(FluxSwitch.KEY_START, null))
+    }
+
+    @Test
+    fun `a start that a reminder or a document handed over sends elsewhere is not marked as a start on Flux`() {
+        // Flux would not finish loading before the reader is taken to another tab: the next start must still open on Flux.
+        screens.fluxLoads = false
+        launch(pendingTab = Routes.REVIEWS, feed = fluxModule())
+        assertEquals(Routes.REVIEWS, route)
+        assertEquals(null, context.getSharedPreferences(FluxSwitch.FILE, Context.MODE_PRIVATE).getString(FluxSwitch.KEY_START, null))
+        assertEquals(true, FeedModule(FakeFeedService(), null, FluxSwitch(context)).startPrefs()?.enabled)
+    }
+
+    @Test
     fun `an import handed over while on Flux brings the library to the front`() {
         val request = ImportRequest.FromUrl("https://example.org/a")
         launch(pendingImport = request, feed = fluxModule())
