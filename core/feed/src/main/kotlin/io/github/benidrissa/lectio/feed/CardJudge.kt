@@ -19,16 +19,13 @@ object CardJudge : KindJudge {
     const val DISAGREEMENT_NOTE: String = "disagreement"
 
     override fun judge(item: FeedItem, attempt: FeedAttempt, language: String): Judgement {
-        val wanted = TextKit.keys(item.expected, language)
-        val said = TextKit.keys(attempt.text, language).toSet()
-        val matched = wanted.filter { it in said }
-        val coverage =
-            if (wanted.isEmpty()) {
-                if (Words.fold(item.expected) == Words.fold(attempt.text)) 1f else 0f
-            } else {
-                matched.size.toFloat() / wanted.size
-            }
-        val numberMissing = wanted.any { TextKit.isNumber(it) && it !in said }
+        // A key is found under any of its forms: the answer may be typed without its accents.
+        val wantedForms = TextKit.keyForms(item.expected, language)
+        val wanted = wantedForms.keys.toList()
+        val said = TextKit.saidForms(attempt.text, language)
+        val matched = wanted.filter { key -> wantedForms.getValue(key).any { it in said } }
+        val coverage = if (wanted.isEmpty()) littleWordsCoverage(item.expected, attempt.text) else matched.size.toFloat() / wanted.size
+        val numberMissing = wanted.any { TextKit.isNumber(it) && it !in matched }
         val rules = rulesVerdict(wanted.size, matched.size, coverage, numberMissing)
 
         val self = attempt.selfGrade?.takeIf { it == Verdict.RIGHT || it == Verdict.PARTIAL || it == Verdict.WRONG }
@@ -38,6 +35,18 @@ object CardJudge : KindJudge {
             return Judgement(Verdict.PARTIAL, EvidenceClass.SELF, AiEngineKind.RULES, coverage, matched, DISAGREEMENT_NOTE)
         }
         return Judgement(stricter(rules, self), EvidenceClass.SELF, AiEngineKind.RULES, coverage, matched)
+    }
+
+    /**
+     * An expected answer made of little words only ("Oui", "Non", "Pas du tout") has no key: it is right when the attempt
+     * begins with it, word for word ("Oui, effectivement" for "Oui"; not "Non... oui"). An expected answer without any word
+     * falls back to the folded text.
+     */
+    private fun littleWordsCoverage(expected: String, given: String): Float {
+        val wanted = TextKit.words(expected)
+        if (wanted.isEmpty()) return if (Words.fold(expected) == Words.fold(given)) 1f else 0f
+        val said = TextKit.words(given)
+        return if (said.size >= wanted.size && said.subList(0, wanted.size) == wanted) 1f else 0f
     }
 
     private fun rulesVerdict(wantedCount: Int, matchedCount: Int, coverage: Float, numberMissing: Boolean): Verdict {

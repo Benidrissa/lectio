@@ -100,10 +100,14 @@ object FeedPlanner {
             regular.add(Entry(snapshot, state, exposed, freshness, own, item))
         }
 
-        // At most FACTS_MAX facts are looked at: the most urgent by due date, then the new ones.
+        // At most FACTS_MAX facts are looked at, class by class: what is due (the most urgent first), then the new facts, then
+        // those asked ahead of time, which are the first to go. A reader with hundreds of facts seen and not yet due must
+        // still be given new ones.
+        val byDueDate = compareBy<Entry>({ it.state.dueAt ?: Long.MIN_VALUE }, { it.snapshot.fact.id.value })
         val looked =
-            regular.filter { it.exposed }.sortedWith(compareBy<Entry>({ it.state.dueAt ?: Long.MIN_VALUE }, { it.snapshot.fact.id.value })) +
-                regular.filter { !it.exposed }.sortedWith(newOrder)
+            regular.filter { it.freshness == Freshness.OVERDUE || it.freshness == Freshness.DUE }.sortedWith(byDueDate) +
+                regular.filter { it.freshness == Freshness.NEW }.sortedWith(newOrder) +
+                regular.filter { it.freshness == Freshness.EARLY }.sortedWith(byDueDate)
         val kept = looked.take(Thresholds.FACTS_MAX)
 
         // Supply order: due first, then new, then early (as many as still pay today).

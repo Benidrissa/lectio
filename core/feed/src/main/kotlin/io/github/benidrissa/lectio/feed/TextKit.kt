@@ -36,6 +36,31 @@ internal object TextKit {
         return out.toList()
     }
 
+    /**
+     * For each key of [text] (see [keys]), in order, the forms under which the word may be typed: its stem as written, and the
+     * stem of the same word without its accents. A French stem depends on the accents ("durée" gives "dur", "duree" gives
+     * "dure"), so an answer typed without accents would lose its keys: a word is found when any of its forms is among the
+     * forms of what was typed ([saidForms]). A number has one form.
+     */
+    fun keyForms(text: String, language: String): Map<String, Set<String>> {
+        val out = LinkedHashMap<String, MutableSet<String>>()
+        for (token in Words.tokens(normalizeNumbers(text))) {
+            if (token.any { it.isDigit() }) {
+                val number = number(token)
+                out.getOrPut(number) { LinkedHashSet() }.add(number)
+            } else if (token.length > 1 && !Words.isStopword(token, language)) {
+                val key = Words.stem(token, language)
+                val forms = out.getOrPut(key) { LinkedHashSet() }
+                forms.add(key)
+                forms.add(Words.stem(Words.fold(token).replace(" ", ""), language))
+            }
+        }
+        return out
+    }
+
+    /** Every form of every content word and number of [text]: what an answer says, with or without its accents. */
+    fun saidForms(text: String, language: String): Set<String> = keyForms(text, language).values.flatMapTo(HashSet()) { it }
+
     fun isNumber(key: String): Boolean = key.any { it.isDigit() }
 
     /** A function word ("le", "de", "the", "of"): it carries no content. */

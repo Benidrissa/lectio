@@ -20,7 +20,8 @@ object AttemptGate {
      * decides: declined (never refused here: the caller handles it), source visible, blank, too few words, too many repeated
      * words, too few words made of letters (a number counts as one when the expected answer holds a number), a text already
      * given on another fact ([recentTextHashes]), a copy of the question, a copy of the source sentence or a paste, and, for a
-     * card, a salad of keywords. A paste is refused whatever the mode; the caller sets `pasted` only for typed text.
+     * card, a salad of keywords or a list of guesses. A paste is refused whatever the mode; the caller sets `pasted` only
+     * for typed text.
      *
      * The repeat test bears only on texts of at least [Thresholds.CARD_MIN_WORDS] words: a short right answer ("Paris", "oui",
      * "1914") is the answer to more than one question, and giving it twice is no canned text.
@@ -37,6 +38,7 @@ object AttemptGate {
         if (copiesQuestion(words, item, attempt.text)) return REJECTED_REASON
         if (AntiCopy.rejects(attempt.text, item.fact.sentence, attempt.pasted)) return REJECTED_REASON
         if (item.kind == ItemKind.CARD && isKeywordSalad(attempt.text, item)) return REJECTED_REASON
+        if (item.kind == ItemKind.CARD && isGuessList(attempt.text, item)) return REJECTED_REASON
         return null
     }
 
@@ -62,15 +64,15 @@ object AttemptGate {
     private fun repeatedShare(words: List<String>): Double = (words.size - words.toSet().size).toDouble() / words.size
 
     /**
-     * The share of the words made of letters only (no digit, no sign). When [numbersAllowed], a number counts as a word made of
-     * letters: the expected answer holds figures, so "1914" and "1915" are answers (the second one is simply judged wrong), while
-     * a row of numbers on an answer without figures is still refused.
+     * The share of the words made of letters only (no digit, no sign). When [numbersAllowed], a word with a figure counts as a
+     * word made of letters: the expected answer holds figures, so "1914" and "1915" are answers (the second one is simply judged
+     * wrong), and so are "H2O", "CO2" or "B12"; a row of numbers on an answer without figures is still refused.
      */
     private fun alphabeticShare(words: List<String>, numbersAllowed: Boolean): Double =
-        words.count { word -> word.all { it.isLetter() } || (numbersAllowed && isNumber(word)) }.toDouble() / words.size
+        words.count { word -> word.all { it.isLetter() } || (numbersAllowed && hasFigure(word)) }.toDouble() / words.size
 
-    /** A word the toolkit made of a number: digits, with a point for decimals. */
-    private fun isNumber(word: String): Boolean = word.any { it.isDigit() } && word.all { it.isDigit() || it == '.' }
+    /** A word with a figure in it: a number as the toolkit writes it ("1914", "3.5") or a formula ("h2o", "b12"). */
+    private fun hasFigure(word: String): Boolean = word.any { it.isDigit() } && word.all { it.isLetterOrDigit() || it == '.' }
 
     /**
      * A copy of the question: more than [Thresholds.QUESTION_COPY_SHARE] of the words of the attempt are words of the question in
@@ -86,6 +88,18 @@ object AttemptGate {
         val language = item.fact.language
         val questionKeys = TextKit.keys(item.prompt, language).toHashSet()
         return TextKit.keys(text, language).all { it in questionKeys }
+    }
+
+    /**
+     * A list of guesses rather than an answer: more different content words than [Thresholds.GUESS_LIST_MIN_KEYS] and than
+     * [Thresholds.GUESS_LIST_KEYS_PER_EXPECTED] times those of the expected answer. The judge only counts the expected keys it
+     * finds, so twenty capitals would "hold" the right one; a real answer, even one that explains itself, stays far below.
+     */
+    private fun isGuessList(text: String, item: FeedItem): Boolean {
+        val language = item.fact.language
+        val said = TextKit.keys(text, language).size
+        val wanted = TextKit.keys(item.expected, language).size
+        return said > maxOf(Thresholds.GUESS_LIST_MIN_KEYS, Thresholds.GUESS_LIST_KEYS_PER_EXPECTED * wanted)
     }
 
     /**

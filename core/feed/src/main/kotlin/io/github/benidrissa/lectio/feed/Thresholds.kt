@@ -98,6 +98,14 @@ object Thresholds {
     /** ...in an attempt of this many words or more. */
     const val SALAD_MIN_WORDS: Int = 8
 
+    /**
+     * A list of guesses: a card answer with more different content words than this, and more than
+     * [GUESS_LIST_KEYS_PER_EXPECTED] times those of the expected answer, is refused (twenty capitals for "Paris" would hold
+     * the right one). Set high on purpose: an answer that explains itself at length must pass.
+     */
+    const val GUESS_LIST_MIN_KEYS: Int = 12
+    const val GUESS_LIST_KEYS_PER_EXPECTED: Int = 4
+
     // ---- points ----
 
     const val BASE_CLOZE: Int = 2

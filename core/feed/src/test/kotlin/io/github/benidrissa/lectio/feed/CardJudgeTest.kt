@@ -123,6 +123,34 @@ class CardJudgeTest {
     }
 
     @Test
+    fun anAnswerTypedWithoutItsAccentsIsRight() {
+        // A French stem depends on the accents ("durée" and "duree" do not give the same one): either form finds the key.
+        assertEquals(Verdict.RIGHT, judge("La durée de la répétition espacée", "la duree de la repetition espacee").verdict)
+        assertEquals(1f, judge("La durée de la répétition espacée", "la duree de la repetition espacee").coverage, 0.0001f)
+        assertEquals(Verdict.RIGHT, judge("Capacité limitée", "capacite limitee").verdict)
+        // And the other way round: a card written without accents, an answer with them.
+        assertEquals(Verdict.RIGHT, judge("Capacite limitee", "capacité limitée").verdict)
+        // Accents do not make another word right.
+        assertEquals(Verdict.WRONG, judge("Capacité limitée", "vitesse elevee").verdict)
+    }
+
+    @Test
+    fun aFormulaIsAKeyLikeANumber() {
+        assertEquals(Verdict.RIGHT, judge("H2O", "h2o").verdict)
+        assertEquals(Verdict.WRONG, judge("H2O", "CO2").verdict)
+    }
+
+    @Test
+    fun anExpectedAnswerOfLittleWordsIsRightWhenTheAttemptBeginsWithIt() {
+        assertEquals(Verdict.RIGHT, judge("Oui", "Oui, effectivement").verdict)
+        assertEquals(Verdict.RIGHT, judge("Oui", "oui").verdict)
+        assertEquals(Verdict.WRONG, judge("Oui", "Non").verdict)
+        assertEquals(Verdict.WRONG, judge("Oui", "Non, ou plutôt oui").verdict)
+        assertEquals(Verdict.RIGHT, judge("Pas du tout", "Pas du tout, au contraire").verdict)
+        assertEquals(Verdict.WRONG, judge("Pas du tout", "Pas tout").verdict)
+    }
+
+    @Test
     fun anExpectedAnswerOfLittleWordsFallsBackToTheFoldedText() {
         val same = judge("Pour le moins", "POUR LE MOINS !")
         assertEquals(Verdict.RIGHT, same.verdict)

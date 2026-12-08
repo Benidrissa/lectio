@@ -428,6 +428,34 @@ class FeedPlannerTest {
     }
 
     @Test
+    fun hundredsOfFactsSeenAndNotYetDueDoNotPushTheNewOnesOut() {
+        // 320 facts seen: 10 due, 310 asked ahead of time. 20 new facts. The cut keeps the due, then the new, then the early.
+        val due = (0 until 10).map { seen(it) }
+        val early = (10 until 320).map { seen(it, dueAt = now + 5 * day) }
+        val fresh = (320 until 340).map { Fx.fresh(it) }
+        val states =
+            (0 until 10).map { state(it) } +
+                (10 until 320).map { state(it, dueAt = now + 5 * day) } +
+                (320 until 340).map { state(it, level = FactLevel.NEW, r = 1f, dueAt = null) }
+        val plan = planOf(due + early + fresh, states)
+        assertEquals(5, plan.items.size)
+        assertTrue(plan.items.any { it.freshness == Freshness.NEW })
+        assertFalse(plan.exhausted)
+    }
+
+    @Test
+    fun withOnlyFactsAheadOfTimeAndNewOnesTheNewOnesAreServed() {
+        val early = (0 until 400).map { seen(it, dueAt = now + 5 * day) }
+        val fresh = (400 until 450).map { Fx.fresh(it) }
+        val states =
+            (0 until 400).map { state(it, dueAt = now + 5 * day) } +
+                (400 until 450).map { state(it, level = FactLevel.NEW, r = 1f, dueAt = null) }
+        val plan = planOf(early + fresh, states)
+        assertEquals(5, plan.items.size)
+        assertTrue(plan.items.count { it.freshness == Freshness.NEW } >= 2)
+    }
+
+    @Test
     fun threeHundredFactsWithoutQuestionOrAnswerDoNotPushTheFiveCardsOutOfTheRun() {
         // The 300 facts that cannot be asked are the most recently created, so they would fill the cut to FACTS_MAX first.
         val cards = (0..4).map { Fx.fresh(it) }

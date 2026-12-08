@@ -230,6 +230,28 @@ class AttemptGateTest {
     }
 
     @Test
+    fun aFormulaAnswersAFormula() {
+        val water = made("Quelle est la formule de l'eau ?", "H2O", "La formule de l'eau s'écrit H2O dans tous les manuels.")
+        assertEquals(1, water.minWords)
+        assertNull(check("H2O", water))
+        assertNull(check("CO2", water))
+        // Letters and figures mixed on an answer without figures are still no words.
+        assertEquals(AttemptGate.REJECTED_REASON, check("a1 b2 c3"))
+    }
+
+    @Test
+    fun aListOfGuessesIsRefusedAndALongAnswerThatExplainsItselfPasses() {
+        val capital = made("Quelle est la capitale de la France ?", "Paris", "La capitale de la France est Paris depuis des siècles.")
+        val twenty =
+            "Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo " +
+                "Stockholm Helsinki Varsovie Budapest Athènes Sofia Bucarest Bruxelles Amsterdam Copenhague"
+        assertEquals(AttemptGate.REJECTED_REASON, check(twenty, capital))
+        assertNull(check("La capitale de la France est Paris, sur la Seine", capital))
+        // Twelve different content words are still an answer (the expected answer has one key: the limit is twelve).
+        assertNull(check("Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki", capital))
+    }
+
+    @Test
     fun fourNumbersOnAnAnswerWithoutFiguresAreRefused() {
         assertEquals(AttemptGate.REJECTED_REASON, check("12 34 56 78"))
         assertEquals(AttemptGate.REJECTED_REASON, check("1914 1915 1916 1917"))
