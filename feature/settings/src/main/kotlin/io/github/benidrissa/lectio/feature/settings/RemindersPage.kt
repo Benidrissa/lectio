@@ -113,13 +113,15 @@ internal fun RemindersContent(
             SwitchRow(
                 title = stringResource(R.string.settings_reminders_switch),
                 supporting =
-                    stringResource(
-                        when (flux) {
-                            null -> R.string.settings_reminders_switch_help
-                            NudgeMode.NONE -> R.string.settings_reminders_switch_help_flux_none
-                            else -> R.string.settings_reminders_switch_help_flux
-                        },
-                    ),
+                    when (flux) {
+                        FluxNudges.Absent -> stringResource(R.string.settings_reminders_switch_help)
+                        // Not guessed while Flux's settings are being read: the line comes with them.
+                        FluxNudges.Loading -> null
+                        is FluxNudges.On ->
+                            stringResource(
+                                if (flux.mode == NudgeMode.NONE) R.string.settings_reminders_switch_help_flux_none else R.string.settings_reminders_switch_help_flux,
+                            )
+                    },
                 checked = settings.remindersEnabled,
                 onCheckedChange = onEnabled,
                 modifier = Modifier.testTag(RemindersSwitchTag),
@@ -140,7 +142,11 @@ internal fun RemindersContent(
             enabled = settings.remindersEnabled,
             modifier = Modifier.testTag(ReminderHourTag),
         )
-        InfoNote(stringResource(if (flux == null) R.string.settings_reminders_how else R.string.settings_reminders_how_flux))
+        when (flux) {
+            FluxNudges.Absent -> InfoNote(stringResource(R.string.settings_reminders_how))
+            FluxNudges.Loading -> Unit
+            is FluxNudges.On -> InfoNote(stringResource(R.string.settings_reminders_how_flux))
+        }
         InfoNote(stringResource(R.string.settings_reminders_indicative))
         FeedRemindersSection(settings, notificationsAllowed, onNotificationsNeeded)
     }

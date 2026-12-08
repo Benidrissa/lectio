@@ -11,7 +11,8 @@
     <string name="settings_reminders_how_flux">Aucun serveur n\'est utilisé&#160;: les rappels sont programmés sur le téléphone, et ils ne s\'affichent que lorsqu\'il y a quelque chose à raviver.</string>
 
     <!-- The line of the main page of the settings, once Flux is on -->
-    <string name="settings_main_reminders_flux">Vers %1$s, s\'il y a quelque chose à raviver</string>
+    <string name="settings_main_reminders_flux_daily">Un par jour au plus, s\'il y a quelque chose à raviver</string>
+    <string name="settings_main_reminders_flux_streak">Deux par jour au plus, s\'il y a quelque chose à raviver</string>
     <string name="settings_main_reminders_flux_none">Aucun rappel</string>
 
     <!-- Flux on or off -->
@@ -29,7 +30,7 @@
     <string name="settings_flux_nudges_streak">Un par jour et série en danger</string>
     <string name="settings_flux_nudges_streak_description">Une notification par jour, plus une le soir quand une série d\'au moins 3 jours est vraiment menacée&#160;: deux par jour au plus.</string>
     <string name="settings_flux_nudges_blocked">Les rappels sont désactivés plus haut&#160;: Flux n\'enverra aucune notification.</string>
-    <string name="settings_flux_nudges_note">Le rappel du jour arrive vers l\'heure choisie plus haut, ou au rendez-vous que vous avez fixé dans Flux. Celui de la série vient en soirée, deux heures au moins après lui&#160;; si l\'heure choisie est déjà en soirée, il n\'y a que le rappel du jour. Chaque notification propose «&#160;Pas ce soir&#160;» et «&#160;Plus de rappels&#160;».</string>
+    <string name="settings_flux_nudges_note">Le rappel du jour arrive vers l\'heure choisie plus haut, ou au rendez-vous que vous avez fixé dans Flux. Celui de la série vient entre 20&#160;h et 21&#160;h&#160;30, deux heures au moins après le rappel du jour&#160;; quand ce n\'est pas possible, il n\'est pas envoyé. Chaque notification propose «&#160;Pas ce soir&#160;» et «&#160;Plus de rappels&#160;».</string>
 
     <!-- Quiet hours -->
     <string name="settings_flux_quiet">Heures calmes</string>
@@ -82,7 +83,7 @@
     <string name="settings_flux_pause_title">Pause</string>
     <string name="settings_flux_pause_help">La pause couvre aujourd\'hui et les sept jours suivants&#160;: votre série de jours est gardée même sans réponse, et aucun rappel n\'est envoyé. Les réponses données pendant la pause comptent comme d\'habitude.</string>
     <string name="settings_flux_pause_button">Pause d\'une semaine</string>
-    <string name="settings_flux_pause_running">Pause en cours, jusqu\'au %1$s inclus. Votre série de jours est gardée et aucun rappel n\'est envoyé.</string>
+    <string name="settings_flux_pause_running">Pause en cours, jusqu\'au %1$s inclus. Votre série de jours est gardée et aucun rappel n\'est envoyé. Si vous la terminez aujourd\'hui, les rappels reprennent demain.</string>
     <string name="settings_flux_pause_end">Terminer la pause</string>
 
     <!-- Reset -->

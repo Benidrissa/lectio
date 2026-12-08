@@ -176,9 +176,16 @@ private fun stateLine(page: SettingsPage, state: MainState, version: String?): S
             val flux = activeFluxNudges()
             when {
                 !settings.remindersEnabled -> stringResource(R.string.settings_main_reminders_off)
-                flux == null -> stringResource(R.string.settings_main_reminders_on, hourLabel(settings.reminderHour))
-                flux == NudgeMode.NONE -> stringResource(R.string.settings_main_reminders_flux_none)
-                else -> stringResource(R.string.settings_main_reminders_flux, hourLabel(settings.reminderHour))
+                flux is FluxNudges.Loading -> ""
+                flux is FluxNudges.On ->
+                    stringResource(
+                        when (flux.mode) {
+                            NudgeMode.NONE -> R.string.settings_main_reminders_flux_none
+                            NudgeMode.DAILY -> R.string.settings_main_reminders_flux_daily
+                            NudgeMode.DAILY_AND_STREAK -> R.string.settings_main_reminders_flux_streak
+                        },
+                    )
+                else -> stringResource(R.string.settings_main_reminders_on, hourLabel(settings.reminderHour))
             }
         }
         SettingsPage.PRONUNCIATION ->

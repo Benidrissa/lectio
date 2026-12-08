@@ -133,9 +133,14 @@ class FeedRemindersSectionTest {
         openPage()
         compose.onNodeWithTag(FluxSectionTag).assertDoesNotExist()
         compose.onNodeWithTag(FluxEnabledTag).assertDoesNotExist()
+        // While Flux's settings are being read the page guesses nothing: neither the sentence of before Flux nor the one of Flux.
+        compose.onNodeWithText("Une notification discrète par jour au plus, seulement quand des fiches sont à revoir.").assertDoesNotExist()
+        compose.onNodeWithText("Les rappels de Flux remplacent", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Aucun serveur n'est utilisé", substring = true).assertDoesNotExist()
         gate.complete(Unit)
         compose.settle()
         compose.onNodeWithTag(FluxSectionTag).assertExists()
+        compose.onNodeWithText("Les rappels de Flux remplacent", substring = true).assertExists()
     }
 
     // ---- each control writes what it shows, and shows it again after the write ----
@@ -584,7 +589,7 @@ class FeedRemindersSectionTest {
         compose.onNodeWithText("Aucun rappel n'est envoyé pendant ces heures.", substring = true).performScrollTo().assertExists()
         compose.onNodeWithText("Si l'heure du rappel du jour y tombe, il arrive à leur fin.", substring = true).assertExists()
         compose.onNodeWithText("Les rappels ne parlent plus de série, de points ni de niveau", substring = true).performScrollTo().assertExists()
-        compose.onNodeWithText("deux heures au moins après lui", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("deux heures au moins après le rappel du jour", substring = true).performScrollTo().assertExists()
         compose.onNodeWithText("Si trois rappels", substring = true).assertDoesNotExist()
     }
 
@@ -604,10 +609,35 @@ class FeedRemindersSectionTest {
     }
 
     @Test
-    fun `with Flux on the main page names its reminders, and none when none is chosen`() {
+    fun `with Flux on the main page says how many reminders a day, without an hour the quiet hours could move`() {
         openMain()
-        compose.onNodeWithText("Vers 18${NB}h, s'il y a quelque chose à raviver").performScrollTo().assertExists()
+        compose.onNodeWithText("Deux par jour au plus, s'il y a quelque chose à raviver").performScrollTo().assertExists()
         compose.onNodeWithText("si des fiches sont à revoir", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `with Flux on and one reminder a day the main page says one`() {
+        fake.preferences = EngagementPrefs(nudges = NudgeMode.DAILY)
+        openMain()
+        compose.onNodeWithText("Un par jour au plus, s'il y a quelque chose à raviver").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun `the note about the evening reminder states the window and the gap of the planner`() {
+        val note = ApplicationProvider.getApplicationContext<Context>().getString(R.string.settings_flux_nudges_note)
+        val start = io.github.benidrissa.lectio.feed.NudgeThresholds.STREAK_WINDOW_START_MINUTE
+        val end = io.github.benidrissa.lectio.feed.NudgeThresholds.STREAK_WINDOW_END_MINUTE
+        assertEquals(0, start % 60)
+        assertTrue(note, note.contains("entre ${start / 60}${NB}h et ${end / 60}${NB}h${NB}${end % 60}"))
+        assertEquals(120, io.github.benidrissa.lectio.feed.NudgeThresholds.MIN_GAP_MINUTES)
+        assertTrue(note, note.contains("deux heures au moins"))
+    }
+
+    @Test
+    fun `a pause that is running says when the reminders come back if it is ended`() {
+        fake.preferences = EngagementPrefs(pausedUntil = now + week, pausedFrom = now)
+        openSection()
+        compose.onNodeWithText("les rappels reprennent demain", substring = true).performScrollTo().assertExists()
     }
 
     @Test

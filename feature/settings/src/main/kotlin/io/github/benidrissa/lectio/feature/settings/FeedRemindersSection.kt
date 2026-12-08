@@ -188,17 +188,32 @@ internal fun feedRemindersViewModel(): FeedRemindersViewModel? {
     return viewModel(factory = viewModelFactory { initializer { FeedRemindersViewModel(service) } })
 }
 
+/** What the pages need to know of Flux's reminders to say what is true. */
+internal sealed interface FluxNudges {
+    /** No Flux, Flux switched off, or settings that cannot be read: the reminders are those of before Flux. */
+    data object Absent : FluxNudges
+
+    /** Flux is there and its settings are being read: the sentences that depend on them wait, they are not guessed. */
+    data object Loading : FluxNudges
+
+    /** Flux is on, with this reminder mode. */
+    data class On(val mode: NudgeMode) : FluxNudges
+}
+
 /**
- * The mode of the reminders when Flux is on and its settings could be read; null with no Flux, with Flux off, or when its
- * settings cannot be read (then the reminders are those of before Flux). The sentences of the page follow this, and so does the
- * line of the main page of the settings. Each time the page comes back to the front the preferences are read again.
+ * What Flux's reminders are, for the sentences of the reminders page and the line of the main page of the settings. Each time the
+ * page comes back to the front the preferences are read again.
  */
 @Composable
-internal fun activeFluxNudges(): NudgeMode? {
-    val viewModel = feedRemindersViewModel() ?: return null
+internal fun activeFluxNudges(): FluxNudges {
+    val viewModel = feedRemindersViewModel() ?: return FluxNudges.Absent
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    return (state as? FeedRemindersState.Ready)?.prefs?.takeIf { it.enabled }?.nudges
+    return when (val current = state) {
+        FeedRemindersState.Loading -> FluxNudges.Loading
+        FeedRemindersState.Failed -> FluxNudges.Absent
+        is FeedRemindersState.Ready -> if (current.prefs.enabled) FluxNudges.On(current.prefs.nudges) else FluxNudges.Absent
+    }
 }
 
 // ---- the section ----
