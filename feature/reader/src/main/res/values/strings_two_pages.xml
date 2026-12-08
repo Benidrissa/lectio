@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Two pages side by side -->
+    <string name="reader_display_two_pages">Deux pages côte à côte</string>
+    <string name="reader_two_pages_auto_title">Sur grand écran</string>
+    <string name="reader_two_pages_auto_description">Sur une tablette ou un écran déplié</string>
+    <string name="reader_two_pages_landscape_title">Aussi en paysage</string>
+    <string name="reader_two_pages_landscape_description">Même sur un grand téléphone tenu en largeur</string>
+    <string name="reader_two_pages_never_title">Jamais</string>
+    <string name="reader_two_pages_never_description">Toujours une seule page</string>
+    <string name="reader_two_pages_needs_pages">Le texte s\'affiche sur deux pages avec la mise en page «&#160;Pages&#160;».</string>
+    <string name="reader_progress_pages">p.&#160;%1$d–%2$d</string>
+    <string name="reader_progress_pages_spoken">pages %1$d à %2$d</string>
+    <string name="reader_page_next">Page suivante</string>
+    <string name="reader_page_previous">Page précédente</string>
+
+    <!-- Original pages (PDF), two per row -->
+    <string name="reader_original_pages">Pages %1$d–%2$d sur %3$d</string>
+    <string name="reader_original_pages_spoken">Pages %1$d à %2$d sur %3$d</string>
+</resources>

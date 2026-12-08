@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
@@ -20,6 +22,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
+        // The screen is tested at phone size and at tablet size (two pages): together that takes more than the six minutes every
+        // test task gets (see the root build file).
+        unitTests.all { it.timeout.set(Duration.ofMinutes(12)) }
     }
 }
 

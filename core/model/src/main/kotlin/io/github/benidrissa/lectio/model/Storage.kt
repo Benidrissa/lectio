@@ -46,6 +46,19 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, SEPIA }
 @Serializable
 enum class ReaderFont { SERIF, SANS }
 
+/** When the reader shows two pages side by side. It only does so in the "Pages" layout. */
+@Serializable
+enum class TwoPages {
+    /** On wide screens: a tablet held in landscape, a large unfolded screen. */
+    AUTO,
+
+    /** Also in landscape on narrower screens, such as a large phone. */
+    LANDSCAPE,
+
+    /** Always one page. */
+    NEVER,
+}
+
 @Serializable
 data class ReaderSettings(
     /** Text size multiplier, 0.8 to 2.0. */
@@ -57,6 +70,7 @@ data class ReaderSettings(
     /** True: pages turned with a touch on the sides. False: free scrolling. */
     val paged: Boolean = false,
     val keepScreenOn: Boolean = true,
+    val twoPages: TwoPages = TwoPages.AUTO,
 )
 
 @Serializable

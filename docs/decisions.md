@@ -136,7 +136,35 @@ en haut ou en bas de page n'est pas pris pour le numéro de la page.
 
 Limite : un document importé avant cette version garde son ancien découpage ; il faut l'importer de nouveau.
 
-## 17. Ce que cette version ne fait pas
+## 17. Deux pages côte à côte : une mise en pages à la volée
+
+Sur un écran large, la mise en page « Pages » montre deux pages côte à côte. Le texte n'est pas paginé d'avance : Lectio n'a pas
+de pages fixes, puisque le texte est redistribué (voir 1) et que la taille du texte, la largeur de l'écran ou un paragraphe ouvert
+en mode survol déplacent tout ce qui suit. Une double page est donc composée **à partir de l'endroit où elle commence** : les
+blocs sont mesurés l'un après l'autre à la largeur d'une page, et la page s'arrête entre deux lignes quand la suite ne tient
+plus. L'endroit où une double page s'arrête est celui où la suivante commence : en avançant, aucune ligne n'est montrée deux
+fois ni sautée. Pour revenir en arrière, l'application retient le début des doubles pages déjà tournées et repart de ces mêmes
+débuts (la fin peut tomber ailleurs si la hauteur des pages a changé entre-temps, par exemple quand les barres ont disparu) ;
+après un saut (table des matières, recherche), elle remplit deux pages à rebours.
+
+Les blocs sont dessinés par le même code que dans la liste : le surlignage de la voix, les résultats de recherche, le survol et
+les repères des questions fonctionnent donc de la même façon. Un paragraphe à cheval sur les deux pages est composé deux fois,
+chaque copie étant rognée à sa partie. La position est un bloc et un caractère : elle tient quand la mise en page change
+(rotation, taille du texte) et passe de la liste aux pages et retour.
+
+Deux pages s'affichent à partir de 840 dp de large (la classe « étendue » des règles Material : tablette en paysage, grand écran
+déplié), ou dès 600 dp en paysage si la personne le demande, et seulement si chaque page garde des lignes d'une longueur lisible
+et en nombre suffisant : avec un très gros texte, une seule colonne se lit mieux. Les barres glissent par-dessus les pages, comme
+dans une liseuse, pour laisser toute la hauteur au texte ; mais une double page qui arrive pendant que les barres sont affichées
+(à l'ouverture, après un saut, pendant une recherche) est composée entre les barres, pour que ses premières et dernières lignes
+ne soient pas cachées. Les pages d'origine d'un PDF s'affichent par deux sur les mêmes écrans.
+
+Limites : un tableau ou une image ne se coupent pas entre deux pages (plus hauts qu'une page, ils sont coupés à la hauteur de la
+page) ; la position enregistrée dans la bibliothèque reste le bloc, comme pour la liste ; la charnière d'un écran pliable n'est
+pas détectée (la marge centrale tombe sur le pli quand l'application occupe tout l'écran déplié) ; le défilement libre garde
+une seule colonne.
+
+## 18. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

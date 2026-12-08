@@ -186,7 +186,7 @@ internal fun BlockItem(block: Block, env: BlockEnv, modifier: Modifier = Modifie
             if (env.part?.first == index) PartStartMarker()
             Row(Modifier.fillMaxWidth()) {
                 if (hasGutter) {
-                    Box(Modifier.width(MarkGutter).heightIn(min = 48.dp), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.followsBand().width(MarkGutter).heightIn(min = 48.dp), contentAlignment = Alignment.TopCenter) {
                         if (marksHere != null) {
                             IconButton(onClick = { env.onShowMarks(marksHere) }, modifier = Modifier.touchTarget().testTag("reader_mark_$index")) {
                                 Icon(
@@ -329,6 +329,7 @@ private fun RichText(
         modifier =
             modifier
                 .bringIntoViewRequester(requester)
+                .reportsLines(layout)
                 .textTap(enabled = skimManaged || audioActive, layout = layout) { offset ->
                     when (tapAction(skimManaged, dimFrom, offset, audioActive)) {
                         TapAction.TOGGLE_REVEAL -> {
@@ -405,7 +406,7 @@ private fun ImageBlock(block: Block, env: BlockEnv) {
                 bitmap = remember(current.bitmap) { current.bitmap.asImageBitmap() },
                 contentDescription = description,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = minOf(560.dp, LocalBlockMaxHeight.current)).padding(vertical = 8.dp),
             )
         else ->
             Box(
