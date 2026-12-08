@@ -70,6 +70,11 @@ class FluxScreenTest {
 
     private var library = 0
     private var settings = 0
+    private var reminders by mutableStateOf<FluxReminders?>(null)
+    private var accepted = 0
+    private var later = 0
+    private var fewer = 0
+    private var kept = 0
     private val opened = mutableListOf<String>()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -102,7 +107,7 @@ class FluxScreenTest {
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                     LectioTheme(mode) {
-                        FluxRoute(viewModel, onOpenLibrary = { library++ }, onOpenDocument = { opened.add(it) }, onOpenSettings = { settings++ })
+                        FluxRoute(viewModel, onOpenLibrary = { library++ }, onOpenDocument = { opened.add(it) }, onOpenSettings = { settings++ }, reminders = reminders)
                     }
                 }
             }
@@ -305,7 +310,143 @@ class FluxScreenTest {
         compose.onNodeWithTag(MenuHowTag).assertIsDisplayed()
         compose.onNodeWithTag(MenuDisableTag).assertIsDisplayed()
         compose.onNodeWithText("Créer des défis sur ce que j'ai lu").assertDoesNotExist()
-        compose.onNodeWithText("Réglages de Flux").assertDoesNotExist()
+        compose.onNodeWithTag(MenuSettingsTag).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_menu_settings)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSettingsEntryOfTheMenuOpensTheSettings() {
+        show(FakeFeedService())
+        compose.onNodeWithTag(MenuTag).performClick()
+        compose.onNodeWithTag(MenuSettingsTag).performClick()
+        compose.waitForIdle()
+        assertEquals(1, settings)
+        compose.onNodeWithTag(MenuSettingsTag).assertDoesNotExist()
+    }
+
+    private fun offering(offer: Boolean, askFewer: Boolean = false) =
+        FluxReminders(
+            offer = offer,
+            onAccept = { accepted++ },
+            onLater = { later++ },
+            askFewer = askFewer,
+            onFewer = { fewer++ },
+            onKeep = { kept++ },
+        )
+
+    private fun reachTheRecap() {
+        show(FakeFeedService())
+        repeat(5) { answerAndContinue() }
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithTag(RecapTag).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun theRecapOffersAReminderAndYesCallsTheAppOnceAndTheCardGoes() {
+        reminders = offering(offer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderOfferTag).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_reminder_offer)).assertIsDisplayed()
+        compose.onNodeWithTag(ReminderLaterTag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag(ReminderYesTag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitForIdle()
+        assertEquals(1, accepted)
+        assertEquals(0, later)
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+        compose.onNodeWithTag(MoreTag).assertIsDisplayed()
+        compose.onNodeWithTag(FinishTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun notNowCallsTheAppOnceAndTheCardGoes() {
+        reminders = offering(offer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderLaterTag).performClick()
+        compose.waitForIdle()
+        assertEquals(1, later)
+        assertEquals(0, accepted)
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun noCardWithoutRemindersOrWithoutOffer() {
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+        reminders = offering(offer = false)
+        compose.waitForIdle()
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+        compose.onNodeWithTag(MoreTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewInstanceWithTheOfferShowsTheCardAgain() {
+        reminders = offering(offer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderYesTag).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+        // The app answers « no more question », then, on a later run, asks again.
+        reminders = offering(offer = false)
+        compose.waitForIdle()
+        reminders = offering(offer = true)
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithTag(ReminderOfferTag).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(ReminderLaterTag).performClick()
+        compose.waitForIdle()
+        assertEquals(1, accepted)
+        assertEquals(1, later)
+    }
+
+    @Test
+    fun theFewerQuestionHasItsTwoButtons() {
+        reminders = offering(offer = false, askFewer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderOfferTag).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_reminder_fewer_question)).assertIsDisplayed()
+        compose.onNodeWithTag(ReminderYesTag).assertDoesNotExist()
+        compose.onNodeWithTag(ReminderKeepTag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag(ReminderFewerTag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitForIdle()
+        assertEquals(1, fewer)
+        assertEquals(0, kept)
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun keepCallsTheAppOnceAndTheCardGoes() {
+        reminders = offering(offer = false, askFewer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderKeepTag).performClick()
+        compose.waitForIdle()
+        assertEquals(1, kept)
+        assertEquals(0, fewer)
+        compose.onNodeWithTag(ReminderOfferTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun theOfferTakesPrecedenceOverTheFewerQuestion() {
+        reminders = offering(offer = true, askFewer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderYesTag).assertIsDisplayed()
+        compose.onNodeWithTag(ReminderFewerTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun theCardIsAlsoThereInSoberMode() {
+        reminders = offering(offer = true)
+        show(FakeFeedService().also { it.preferences = EngagementPrefs(sober = true) })
+        repeat(5) { answerAndContinue() }
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithTag(RecapTag).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(ReminderOfferTag).assertIsDisplayed()
+        compose.onNodeWithTag(FinishTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun screenshotOfTheRecapWithTheReminderOfferInDark() {
+        reminders = offering(offer = true)
+        reachTheRecap()
+        compose.onNodeWithTag(ReminderOfferTag).assertIsDisplayed()
+        compose.onNodeWithTag(MoreTag).assertIsDisplayed()
+        compose.onNodeWithTag(FinishTag).assertIsDisplayed()
+        compose.onRoot().saveScreenshot("flux_recap_reminder_dark")
     }
 
     @Test

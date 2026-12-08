@@ -54,6 +54,13 @@ rappel : lire, faire défiler ou passer du temps ne rapporte rien, et un rappel 
 n'avez encore aucune fiche, un bouton crée des défis sur ce que vous avez déjà lu, un document à la fois. Tout le jeu vit dans
 un fichier à part de la bibliothèque, et l'application s'ouvre sur la bibliothèque si Flux ne démarre pas.
 
+**Rappels de Flux** — au plus deux notifications par jour, programmées sur le téléphone : l'une à l'heure choisie dans
+Réglages > Rappels, quand des idées sont à raviver, l'autre en soirée quand une série de jours est vraiment menacée (selon le
+mode choisi). Jamais la nuit (de 22 h à 8 h au moins), jamais une fois l'objectif du jour atteint ni pendant une pause, moins
+souvent si vous les ignorez, et chaque texte est calculé sur vos propres données. Chaque notification se quitte d'un
+toucher : « Pas ce soir » ou « Plus de rappels ». Sur un téléphone qui restreint le travail en arrière-plan, un rappel peut
+arriver en retard ou pas du tout (Samsung : Paramètres > Applications > Lectio > Batterie > Non restreinte).
+
 **Écouter** — uniquement avec des voix naturelles : une voix neuronale du téléphone si elle est assez bonne, sinon un modèle
 vocal téléchargé qui fonctionne hors ligne. Sans voix de qualité, l'audio reste désactivé : jamais de voix robotique. Phrase lue
 surlignée, vitesse de 0,8× à 2×, lecture en arrière-plan, minuterie de mise en veille, retour de 10 ou 30 secondes, dictionnaire
@@ -81,11 +88,12 @@ affichée comme un score.
 
 ## Vie privée
 
-Vos documents restent sur le téléphone. Pas de compte, pas de statistiques d'usage, pas de publicité. Le réseau ne sert que
-lorsque vous le demandez : importer un lien, télécharger une voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée
-vous-même (désactivée par défaut, avec votre propre clé). Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous
-lisez, avec le titre du document, celui de la section et quelques lignes voisines pour le contexte ; tant que le texte
-d'origine est affiché, rien n'est envoyé, sauf le passage sur lequel vous appuyez longuement pour en demander la traduction.
+Vos documents restent sur le téléphone. Pas de compte, pas de statistiques d'usage, pas de publicité. Les rappels sont
+programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vous le demandez : importer un lien, télécharger une
+voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée vous-même (désactivée par défaut, avec votre propre clé).
+Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
+et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
+sur lequel vous appuyez longuement pour en demander la traduction.
 
 ## Qui écrit les questions ?
 

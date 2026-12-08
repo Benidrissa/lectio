@@ -37,6 +37,8 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(project(":core:testing"))
+    // Only to hold the quiet hours shown by the settings against those of the reminder planner (see FeedQuietHoursTest).
+    testImplementation(project(":core:feed"))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }

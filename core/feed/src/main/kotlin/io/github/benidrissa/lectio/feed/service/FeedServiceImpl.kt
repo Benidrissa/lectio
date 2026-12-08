@@ -14,6 +14,7 @@ import io.github.benidrissa.lectio.feed.Scoring
 import io.github.benidrissa.lectio.feed.SurpriseDraw
 import io.github.benidrissa.lectio.feed.Thresholds
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.AnswerMode
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.EvidenceClass
 import io.github.benidrissa.lectio.model.Fact
@@ -24,6 +25,7 @@ import io.github.benidrissa.lectio.model.FeedAttempt
 import io.github.benidrissa.lectio.model.FeedEvent
 import io.github.benidrissa.lectio.model.FeedEventStore
 import io.github.benidrissa.lectio.model.FeedItem
+import io.github.benidrissa.lectio.model.FeedOffer
 import io.github.benidrissa.lectio.model.FeedOutcome
 import io.github.benidrissa.lectio.model.FeedRun
 import io.github.benidrissa.lectio.model.FeedService
@@ -339,6 +341,70 @@ class FeedServiceImpl(
         }
 
     override suspend fun events(): List<FeedEvent> = withContext(dispatcher) { store.all() }
+
+    /**
+     * What a run asked at [now] would draw from, read without the side effects of [nextRun]: the supply of the day is not
+     * recorded, no run is numbered, the first use is not marked. The same filter as the feed: the ideas flagged useless and
+     * those that cannot be asked in any form that day (no card, and no blank or one too recent) are left out, and so are those
+     * seen less than an hour before; the ideas skipped twice or already asked on the day of [now] rest until it ends.
+     */
+    override suspend fun offer(now: Long): FeedOffer =
+        withContext(dispatcher) {
+            val zone = zone()
+            val day = DayClock.dayOf(now, zone)
+            val prefs = loadPrefs()
+            val events = store.all()
+            val counted = FeedHistory.counted(events, prefs, day)
+            val useless = bestEffortValue(emptySet()) { kv.useless() }
+            val skipped = bestEffortValue(emptySet()) { kv.skippedTwice(day) }
+            val asked = counted.filter { it.day == day && FeedHistory.isExposure(it) }.map { it.factId }.toSet()
+            val byFact = events.groupBy { it.factId }
+            val facts = ArrayList<FactState>()
+            val resting = HashSet<FactId>()
+            val anchor = HashMap<FactId, Int>()
+            for (snapshot in sources.snapshots(now)) {
+                val id = snapshot.fact.id
+                if (id in useless) continue
+                if (!FeedPlanner.askable(snapshot, counted, now, zone)) continue
+                // The gap is measured on the whole log, as for an answer. Under an hour, an answer pays nothing: not offered.
+                val gap = FactLevels.gapDays(snapshot, byFact[id].orEmpty(), now)
+                val rested = id in skipped || id in asked
+                if (!rested && gap != null && Scoring.delayFactor(gap, Freshness.DUE) == 0f) continue
+                val state = FactLevels.replay(snapshot, counted, now)
+                facts += state
+                if (rested) {
+                    resting += id
+                    continue
+                }
+                val ahead = state.dueAt?.let { it > now } ?: false
+                if (!ahead) anchorIfRight(snapshot, counted, gap, prefs, now, day).takeIf { it > 0 }?.let { anchor[id] = it }
+            }
+            val paidLeft = maxOf(0, Thresholds.DAILY_REDUCED_UP_TO - counted.count { it.day == day && FeedHistory.isValidAttempt(it) })
+            FeedOffer(facts, resting, anchor, paidLeft)
+        }
+
+    /**
+     * The anchor points a right answer at [now], without a hint, would pay for the idea, in the form the feed would use for a
+     * fact that is due (a card when the idea can be one, else a blank) and with the judge that would grade it: the person in
+     * the self-graded mode and for a long answer, the rules otherwise, and the exact comparison for a blank.
+     */
+    private fun anchorIfRight(snapshot: FactSnapshot, counted: List<FeedEvent>, gap: Float?, prefs: EngagementPrefs, now: Long, day: Long): Int {
+        val card = ItemFactories.make(snapshot, ItemKind.CARD, Freshness.DUE, now, 0)
+        val evidence =
+            when {
+                card == null -> EvidenceClass.EXACT
+                prefs.judgeMode == JudgeMode.SELF || card.longAnswer -> EvidenceClass.SELF
+                else -> EvidenceClass.RULES
+            }
+        val draft =
+            FeedEvent(
+                at = now, day = day, documentId = snapshot.fact.documentId, factId = snapshot.fact.id, itemKey = "",
+                kind = if (card != null) ItemKind.CARD else ItemKind.CLOZE, variant = 0, freshness = Freshness.DUE,
+                verdict = Verdict.RIGHT, evidence = evidence, engine = AiEngineKind.RULES, confidence = null, mode = AnswerMode.TYPED,
+                words = 0, hintUsed = false, contested = false, points = 0, anchorPoints = 0, gapDays = gap, runId = 0, durationMs = 0,
+            )
+        return FactLevels.change(snapshot, counted, draft, now).anchorPoints
+    }
 
     private suspend fun loadPrefs(): EngagementPrefs = PrefsJson.decode(store.kvGet(PREFS))
 

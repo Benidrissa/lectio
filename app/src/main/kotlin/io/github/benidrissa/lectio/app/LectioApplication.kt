@@ -7,7 +7,16 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.benidrissa.lectio.app.feed.FeedModule
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
+import io.github.benidrissa.lectio.app.reminders.AndroidNudgePoster
+import io.github.benidrissa.lectio.app.reminders.GateNudgePermission
+import io.github.benidrissa.lectio.app.reminders.NudgeMemory
+import io.github.benidrissa.lectio.app.reminders.NudgeOfferBridge
+import io.github.benidrissa.lectio.app.reminders.NudgeOffers
+import io.github.benidrissa.lectio.app.reminders.NudgePlanning
+import io.github.benidrissa.lectio.app.reminders.ReplanningFeedService
 import io.github.benidrissa.lectio.app.reminders.ReviewReminders
+import io.github.benidrissa.lectio.app.reminders.WorkNudgeJobs
+import io.github.benidrissa.lectio.model.FeedService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,13 +30,49 @@ import java.util.concurrent.atomic.AtomicBoolean
  * start of the process is as short as it can be.
  */
 class LectioApplication : Application() {
-    internal val notificationGate: NotificationGate by lazy { NotificationGate(this) }
+    internal val notificationGate: NotificationGate by lazy {
+        NotificationGate(this).also { gate ->
+            // The permission was answered, whatever asked for it: the offer of a reminder on the Flux screen is read again.
+            gate.onAnswered = { nudgeBridge?.refresh() }
+        }
+    }
 
     internal val graph: AppGraph by lazy { AppGraph(this, notificationGate) }
 
     internal val feed: FeedModule by lazy { FeedModule.create(this) }
 
+    private val nudgeMemory: NudgeMemory by lazy { NudgeMemory(this) }
+
+    /** The reminders of Flux. One instance, so that planning and firing never run at the same time. */
+    internal val nudges: NudgePlanning by lazy {
+        NudgePlanning(feed.service, graph.settings, nudgeMemory, WorkNudgeJobs(this), AndroidNudgePoster(this), foreground = { inForeground.get() })
+    }
+
+    /** The two questions the Flux screen puts about reminders: whether to ask them, and what an answer does. */
+    internal val nudgeOffers: NudgeOffers by lazy {
+        NudgeOffers(feed.service, graph.settings, nudgeMemory, GateNudgePermission(notificationGate), replan = { nudges.plan() })
+    }
+
+    /** What the Flux screen is told about reminders, and what its answers do; null without Flux. */
+    internal val nudgeBridge: NudgeOfferBridge? by lazy { feed.service?.let { NudgeOfferBridge(nudgeOffers, appScope) } }
+
+    /** Flux for the settings: each change of its preferences plans the reminders again. Null when Flux could not be built. */
+    internal val feedSettings: FeedService? by lazy {
+        feed.service?.let { service ->
+            ReplanningFeedService(service, written = { nudges.preferencesChosen() }) {
+                appScope.launch {
+                    runCatching { nudges.plan() }
+                    // The reminders were changed in the settings: what the Flux screen may ask has changed with them.
+                    runCatching { nudgeBridge?.refresh() }
+                }
+            }
+        }
+    }
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** True while the app is in front: set by the lifecycle's observer on the main thread, read by the jobs on any thread. */
+    private val inForeground = AtomicBoolean(false)
     private val planningStarted = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -35,8 +80,19 @@ class LectioApplication : Application() {
         // When the app leaves the screen, what the reader still holds in memory (the position, the blocks seen) is written.
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    inForeground.set(true)
+                    appScope.launch {
+                        runCatching { nudges.appSeen() }
+                        // After the planning: it may have found the three ignored reminders that the Flux screen asks about.
+                        runCatching { nudgeBridge?.refresh() }
+                    }
+                }
+
                 override fun onStop(owner: LifecycleOwner) {
+                    inForeground.set(false)
                     appScope.launch { runCatching { graph.flush() } }
+                    appScope.launch { runCatching { nudges.appSeen() } }
                 }
             },
         )
@@ -45,7 +101,8 @@ class LectioApplication : Application() {
     /**
      * Keeps the daily review job planned for the hour chosen in the settings: planned at app start and again whenever the hour or the
      * switch changes. It runs from the activity, not from [onCreate], so that the process the job itself wakes does not re-plan the job
-     * it is running. Calling it again does nothing.
+     * it is running. The daily planning job is made, or cancelled, by each planning as reminders can, or cannot, be sent. Calling it
+     * again does nothing.
      */
     internal fun startReminderPlanning() {
         if (!planningStarted.compareAndSet(false, true)) return
@@ -53,7 +110,11 @@ class LectioApplication : Application() {
             graph.settings.settings
                 .map { it.remindersEnabled to it.reminderHour }
                 .distinctUntilChanged()
-                .collect { (enabled, hour) -> runCatching { ReviewReminders.plan(this@LectioApplication, enabled, hour) } }
+                .collect { (enabled, hour) ->
+                    runCatching { ReviewReminders.plan(this@LectioApplication, enabled, hour) }
+                    runCatching { nudges.plan() }
+                    runCatching { nudgeBridge?.refresh() }
+                }
         }
     }
 

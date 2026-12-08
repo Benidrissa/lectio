@@ -92,7 +92,13 @@ class ReviewReminderWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val app = applicationContext as? LectioApplication ?: return Result.success()
         return try {
-            ReminderRunner(app.graph.settings, app.graph.reviews, AndroidReminderNotifier(app), PreferencesReminderMemory(app)).run()
+            ReminderRunner(
+                app.graph.settings,
+                app.graph.reviews,
+                AndroidReminderNotifier(app),
+                PreferencesReminderMemory(app),
+                fluxReplaces = { fluxReplacesReviewReminder(app.feed.service, known = { app.feed.startPrefs()?.enabled }) },
+            ).run()
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

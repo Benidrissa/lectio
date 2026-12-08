@@ -14,6 +14,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import io.github.benidrissa.lectio.feature.feed.FluxReminders
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.feature.settings.SettingsPage
 import io.github.benidrissa.lectio.ui.LocalGraph
@@ -32,6 +33,7 @@ internal fun LectioNavHost(
     startDestination: String = Routes.LIBRARY,
     feedAvailable: Boolean = false,
     onFluxFirstFrame: () -> Unit = {},
+    fluxReminders: FluxReminders? = null,
 ) {
     val sessions = LocalGraph.current.sessions
     val scope = rememberCoroutineScope()
@@ -72,6 +74,7 @@ internal fun LectioNavHost(
                 onOpenDocument = openDocument,
                 onOpenSettings = { navController.navigate(Routes.settingsPage(SettingsPage.REMINDERS)) { launchSingleTop = true } },
                 onFirstFrame = onFluxFirstFrame,
+                reminders = fluxReminders,
                 modifier = fill,
             )
         }

@@ -15,6 +15,7 @@ import io.github.benidrissa.lectio.model.FeedAttempt
 import io.github.benidrissa.lectio.model.FeedEvent
 import io.github.benidrissa.lectio.model.FeedEventStore
 import io.github.benidrissa.lectio.model.FeedItem
+import io.github.benidrissa.lectio.model.FeedOffer
 import io.github.benidrissa.lectio.model.FeedOutcome
 import io.github.benidrissa.lectio.model.FeedRun
 import io.github.benidrissa.lectio.model.FeedService
@@ -227,6 +228,9 @@ class FakeFeedService(var run: FeedRun = FeedSamples.run(), board: Scoreboard = 
     var states: List<FactState> = emptyList()
     var runsAsked = 0
 
+    /** What [offer] answers; when null, every one of [states], none resting, nothing to gain. */
+    var offered: FeedOffer? = null
+
     override suspend fun nextRun(now: Long, size: Int): FeedRun {
         runsAsked++
         return run.copy(items = run.items.take(size))
@@ -251,6 +255,8 @@ class FakeFeedService(var run: FeedRun = FeedSamples.run(), board: Scoreboard = 
     override suspend fun flagUseless(item: FeedItem) {
         flagged.add(item)
     }
+
+    override suspend fun offer(now: Long): FeedOffer = offered ?: FeedOffer(states)
 
     override suspend fun prefs(): EngagementPrefs = preferences
 

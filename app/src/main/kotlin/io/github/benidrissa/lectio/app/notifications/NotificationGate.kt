@@ -8,8 +8,11 @@ import io.github.benidrissa.lectio.model.AudioRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Why the app asks for the notification permission: the explanation shown first depends on it. */
-internal enum class NotificationReason { REVIEWS, VOICE }
+/**
+ * Why the app asks for the notification permission: the explanation shown first depends on it. [FLUX] has none: the Flux screen
+ * has just offered a reminder and the person said yes, so Android's own question comes at once.
+ */
+internal enum class NotificationReason { REVIEWS, VOICE, FLUX }
 
 /** One question to the person, with what to do once they have answered (whatever the answer). */
 internal class NotificationAsk(val reason: NotificationReason, val onAnswered: () -> Unit)
@@ -78,10 +81,18 @@ internal class NotificationGate(context: Context) {
         return taken
     }
 
+    /**
+     * Called each time the person has answered the question, whatever asked it: what depends on the permission being undecided
+     * (the offer of a reminder on the Flux screen) is read again.
+     */
+    @Volatile
+    var onAnswered: (() -> Unit)? = null
+
     /** The person answered the question (or dismissed it). It is not asked again. */
     fun answered() {
         prefs.edit().putBoolean(KEY_ASKED, true).apply()
         takePending()?.onAnswered?.invoke()
+        onAnswered?.invoke()
     }
 
     private companion object {

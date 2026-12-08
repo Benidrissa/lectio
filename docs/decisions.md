@@ -243,8 +243,8 @@ l'application elle-même, n'est pas mesuré. Le juge par règles compare des mot
 (le lien « Ma réponse était juste » rend alors la moitié des points) et il se laisse tromper par une suite de mots-clés sur une
 réponse courte.
 
-**Limites de cette version.** Seules les fiches à réponse libre existent ; les phrases à trou, les surprises, « Mon capital »,
-les rappels du soir et le suivi honnête de la rétention dans « Progrès » arrivent dans des lots séparés. Le journal de Flux
+**Limites de cette version.** Seules les fiches à réponse libre existent ; les phrases à trou, les surprises, « Mon capital »
+et le suivi honnête de la rétention dans « Progrès » arrivent dans des lots séparés. Le journal de Flux
 n'est pas encore dans la sauvegarde de Lectio : une restauration sur un autre téléphone rend la bibliothèque sans l'historique
 du jeu. L'écran n'a été vérifié que par des tests et des captures, pas sur un appareil ; la dictée, le retour haptique et le
 comportement du clavier restent à essayer sur un téléphone.
@@ -333,7 +333,76 @@ fois le corps à 150 %, au lieu de 1,55) ; et, avec « Justifier » activé, le 
 quand la ligne devient trop courte (au-dessus d'environ 130 % sur un téléphone, 150 % sur un grand téléphone), sans que le
 réglage enregistré change.
 
-## 22. Ce que cette version ne fait pas
+## 22. Les rappels de Flux : une seule règle, peu de bruit, rien d'inventé
+
+Un rappel n'a qu'une raison d'exister : donner un motif vrai de revenir. Les rappels de Flux sont donc décidés à un seul endroit,
+un planificateur en code pur (`core/feed`, `NudgePlanner`), sans horloge, sans stockage et sans Android : à partir des données du
+lecteur, il dit quoi rappeler, quand, et quand se taire. Le côté Android ne fait que programmer ce qu'il renvoie et le lui
+redemander au moment où un rappel va s'afficher ; il ne réécrit aucune règle. Les nombres propres aux rappels sont dans un seul
+fichier (`NudgeThresholds`), à part de ceux du jeu.
+
+**Ce qui est dit.** Deux rappels par jour au plus, de deux sortes. Le rappel du jour arrive à l'heure choisie dans Réglages >
+Rappels (ou au rendez-vous fixé dans Flux) et dit la chose la plus parlante qui soit vraie à ce moment-là : un retour après trois
+jours d'absence, un niveau à une idée de distance, le nombre d'idées à raviver (avec la série de jours un jour sur deux, ou la
+phrase d'un jour double quand une idée due est vraiment mieux payée), ou une idée sur le point de s'effacer. L'autre est la série
+de jours menacée, en soirée, deux heures au moins après le premier, sinon pas du tout ; il n'existe que dans le mode « Un par jour
+et série en danger », jamais à la place du rappel du jour. Aucun texte ne donne une durée ni un nombre qui ne soit pas calculé sur
+les données du lecteur, et aucun ne promet ce que les règles du jeu n'accordent pas : « un niveau à une idée de distance » n'est
+dit que si le service du fil confirme qu'une bonne réponse sur une idée due rapporterait les points qui manquent, dans la forme où
+elle serait posée et avec le juge qui la noterait.
+
+**Quand se taire.** Jamais la nuit : de 22 h à 8 h, que le lecteur peut seulement élargir ; une heure choisie dans la nuit passe à
+la fin de la nuit, et le rappel de la série est abandonné, jamais déplacé. Rien non plus quand les rappels sont coupés (le réglage
+existant de Réglages > Rappels veut toujours dire aucune notification), quand Flux est sur « Aucun », pendant une pause, le jour
+de « Pas ce soir », une fois l'objectif du jour atteint ou quand le fil ne paie plus rien ce jour-là, ni pendant que le lecteur
+est dans l'application, ni dans l'heure qui suit sa sortie. Dans le mode sobre, aucun rappel ne parle de points, de série ni de
+niveau : celui de la série disparaît. Un lecteur qui ignore les rappels en reçoit moins : après trois rappels de suite sans
+ouverture de l'application dans les 24 heures, un par jour au plus et un jour sur deux. Après trois jours d'absence, un seul
+message, puis le silence dès le septième jour, et un dernier le quatorzième, qui dit que c'est le dernier. Cette retenue est
+voulue : un rappel de trop apprend à les ignorer tous.
+
+**Les sortir en un geste.** Chaque notification propose « Pas ce soir » (plus rien le jour de ce rappel, même si elle est touchée
+le lendemain) et « Plus de rappels » (le mode devient « Aucun » et tous les rappels en attente sont annulés ; la demande tient
+même si le réglage n'a pas pu être écrit sur le moment). Une notification ne survit pas à ce qu'elle dit : elle s'efface
+d'elle-même à 4 h, quand le jour du jeu change, et dès que le lecteur ouvre l'application. Sur un écran verrouillé réglé pour
+masquer le contenu sensible, seul apparaît un texte générique. Il y a deux canaux Android, « Rendez-vous » et « Série en danger »,
+qui sonnent avec le son de notification du téléphone (l'ancien rappel de révision était silencieux) ; chacun se coupe dans les
+réglages d'Android. Quand Flux est activé, ses rappels remplacent l'ancien rappel de révision (« N fiches à revoir ») à la même
+heure, y compris sur « Aucun » ; quand Flux est désactivé ou indisponible, l'ancien rappel est exactement ce qu'il était.
+
+**Comment c'est programmé.** Un travail WorkManager à usage unique par rappel : pas d'alarme exacte, pas d'autre permission que
+celle des notifications. Le plan est refait quand l'application s'ouvre ou se ferme, quand un réglage change, après chaque rappel
+et une fois par jour, tant qu'un rappel peut être envoyé ; au moment de l'heure, le planificateur est interrogé de nouveau et le
+texte est recalculé, ou le rappel n'est pas montré s'il n'est plus vrai. Si Flux ne peut pas être lu à ce moment-là, le travail
+revient deux fois avant que le rappel du jour soit perdu. Le prix de ce choix : sur un téléphone qui restreint le travail en
+arrière-plan (Samsung : Paramètres > Applications > Lectio > Batterie > Non restreinte), un rappel peut arriver en retard ou ne
+pas arriver, et un rappel en retard de plus de deux heures n'est pas montré. Autre garde-fou côté Android : un rappel tenté pour
+un jour, montré ou non, n'est pas replanifié ce jour-là, pour qu'un rappel « dû tout de suite » ne puisse pas réveiller le
+téléphone en boucle.
+
+**Trois choses de plus, pour que le lecteur garde la main.** Le compte d'un rappel (« 6 idées à raviver ») ne compte que les idées
+que le fil demanderait vraiment : pas celles marquées comme inutiles, pas celles passées deux fois ou déjà posées le jour même ;
+au-delà de 300, le rappel dit « Plus de 300 idées ». Après une manche terminée, l'écran de Flux propose « Un rappel demain à votre
+heure ? » tant que la permission de notification n'a jamais été tranchée ; « Oui » ouvre la question d'Android, et si elle y est
+refusée l'application ne la repose pas ; « Pas maintenant » n'est reproposé qu'une semaine plus tard au plus tôt. L'explication
+qui précède la question d'Android, quand elle vient des fiches de révision, dit ce que le mode choisi enverra (une fois ou deux
+fois par jour au plus), et n'est pas posée du tout quand Flux est sur « Aucun ». Après trois rappels ignorés, l'écran demande une
+fois « Moins de rappels ? », et seulement dans le mode « Un par jour et série en danger » : « Moins de rappels » ne garde que le
+rappel du jour, « Garder » ne change rien. Moins ne veut jamais dire aucun : avec un seul rappel par jour la question n'est pas
+posée, et tout couper reste l'affaire de « Plus de rappels » et des réglages. Les réglages de Flux (mode des rappels, heures
+calmes, objectif du jour, exercices, jugement, vibration, mode sobre, pause d'une semaine, remise à zéro du jeu) sont une section
+de Réglages > Rappels.
+
+**Ce que cela ne fait pas, et ce qui n'a pas été vérifié.** Rien n'a été essayé sur un téléphone : ni l'affichage d'un rappel à
+son heure sur un Samsung, ni l'aspect de la notification et de ses deux actions sous One UI, ni la question de permission sur
+Android 13 et plus. Les tests tournent sur la JVM (tests unitaires et tests d'écran Robolectric). Une idée jamais demandée ne
+déclenche aucun rappel : quelqu'un qui n'ouvre jamais Flux n'est rappelé que pour des fiches déjà révisées. Par les règles du jeu,
+un jour où Flux n'est pas ouvert n'interrompt pas la série de jours : le rappel de la série ne peut donc venir qu'un jour où Flux
+a été ouvert et le jour laissé inachevé. Enfin, le compte du rappel peut être plus petit que « À raviver » dans l'en-tête de
+Flux : l'en-tête compte toutes les idées dues, y compris celles marquées comme inutiles ou passées deux fois ce jour-là, et ne
+s'affiche qu'au-delà de cinq ; le rappel compte celles qui seront dues à son heure.
+
+## 23. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

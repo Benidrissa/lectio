@@ -83,6 +83,11 @@
                 <data android:mimeType="text/x-markdown" />
             </intent-filter>
         </activity>
+
+        <!-- The two actions of a reminder. Only the app's own pending intents reach it. -->
+        <receiver
+            android:name=".reminders.NudgeActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

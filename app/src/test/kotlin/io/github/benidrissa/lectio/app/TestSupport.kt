@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import io.github.benidrissa.lectio.app.navigation.Screens
+import io.github.benidrissa.lectio.feature.feed.FluxReminders
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.feature.reader.ReaderExit
 import io.github.benidrissa.lectio.feature.settings.SettingsPage
@@ -53,6 +54,7 @@ internal class StubScreens(
         onOpenDocument: (documentId: String) -> Unit,
         onOpenSettings: () -> Unit,
         onFirstFrame: () -> Unit,
+        reminders: FluxReminders?,
         modifier: Modifier,
     ) {
         LaunchedEffect(Unit) { if (fluxLoads) onFirstFrame() }
