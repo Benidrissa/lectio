@@ -29,7 +29,7 @@ internal fun HowItWorks(state: FluxState, onBack: () -> Unit, modifier: Modifier
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Section(R.string.flux_how_pays_title) { Body(stringResource(R.string.flux_how_pays)) }
+            Section(R.string.flux_how_pays_title) { Body(stringResource(R.string.flux_how_pays)); Body(stringResource(R.string.flux_how_gold)) }
             Section(R.string.flux_how_nothing_title) { Body(stringResource(R.string.flux_how_nothing)) }
             val today = state.answersToday
             val left = state.answersLeftAtFullPay
@@ -44,7 +44,7 @@ internal fun HowItWorks(state: FluxState, onBack: () -> Unit, modifier: Modifier
                     Body(line)
                 }
             }
-            Section(R.string.flux_how_levels_title) { Body(stringResource(R.string.flux_how_levels)) }
+            Section(R.string.flux_how_levels_title) { Body(stringResource(R.string.flux_how_levels)); Body(stringResource(R.string.flux_how_cloze_level)) }
             Section(R.string.flux_how_caveats_title) {
                 Body(stringResource(R.string.flux_how_caveat_measure))
                 Body(stringResource(R.string.flux_how_caveat_thresholds))

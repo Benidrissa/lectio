@@ -192,14 +192,14 @@ internal class FluxViewModel(
     }
 
     /**
-     * « Sûr » or « Pas sûr ». Ignored under the minimum of words. A long answer, or self-evaluation mode, goes to GRADING first;
+     * « Sûr » or « Pas sûr ». Ignored under the minimum of words. A long answer, or self-evaluation mode (never for a blank, which the rules judge), goes to GRADING first;
      * otherwise the attempt is submitted.
      */
     fun answer(confidence: Confidence) {
         val s = mutable.value
         val card = s.current ?: return
         if (!s.canAnswer) return
-        if (card.item.longAnswer || s.prefs.judgeMode == JudgeMode.SELF) {
+        if (card.item.longAnswer || (s.prefs.judgeMode == JudgeMode.SELF && card.item.kind != io.github.benidrissa.lectio.model.ItemKind.CLOZE)) {
             speech.cancel()
             reveal(s.index, card, confidence, s.runId)
         } else {

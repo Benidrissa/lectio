@@ -379,6 +379,8 @@ class FluxScreenTest {
         compose.onNodeWithTag(HowTag).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.flux_how_caveat_thresholds)).assertIsDisplayed()
         compose.onNodeWithText(plural(R.plurals.flux_how_today_left, 3, 3, 27)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_how_gold)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.flux_how_cloze_level)).assertIsDisplayed()
 
         compose.onNodeWithContentDescription(text(io.github.benidrissa.lectio.ui.R.string.ui_back)).performClick()
         compose.waitForIdle()

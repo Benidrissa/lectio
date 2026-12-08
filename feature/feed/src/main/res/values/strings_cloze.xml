@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The sentence with a blank (ClozeItemFace) and the two lines of « Comment ça marche » that came with it. -->
+    <string name="flux_cloze_instruction">Quel mot manque&#160;?</string>
+    <string name="flux_how_gold">Une carte sur dix rapporte le double, au hasard.</string>
+    <string name="flux_how_cloze_level">Une phrase à trou donne un indice&#160;: elle rapporte moins et ne fait pas monter une idée au-delà de «&#160;Retrouvée&#160;».</string>
+</resources>
