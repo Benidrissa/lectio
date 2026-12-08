@@ -282,8 +282,9 @@ du bouton il remet au tuteur l'endroit de l'idée dans le document, la question 
 la réponse attendue n'en fait jamais partie (le tuteur a le passage, et il est là pour la faire retrouver). Ce que le tuteur
 en fait, son coût et ses réglages sont les siens. Le tuteur ne répond qu'avec l'IA en ligne : la discussion n'est donc proposée
 que lorsqu'elle est prête (clé et accord), parce qu'une relance qui ouvre sur une page de réglages n'en est pas une ; le
-tuteur reste accessible par ailleurs. L'écran ne propose rien, et « Comment ça marche » n'en dit rien, tant que l'application ne
-lui donne pas de tuteur à ouvrir (`FluxScreen(onOpenTutor = …)`).
+tuteur reste accessible par ailleurs. L'application ouvre le tuteur sur le bloc qui porte l'idée, avec la question et la réponse
+en ouverture (`Routes.tutor`) ; l'écran de Flux lui-même ne sait rien du tuteur : sans chemin vers lui
+(`FluxScreen(onOpenTutor = null)`), il ne propose rien et « Comment ça marche » n'en dit rien.
 
 **Ce que ce suivi ne dit pas.** Les défis portent sur des phrases : ils mesurent ce que l'on retient, pas ce que l'on comprend.
 Les études sur le rappel et l'espacement portent sur des étudiants et des textes courts ; l'effet de cette combinaison, et de

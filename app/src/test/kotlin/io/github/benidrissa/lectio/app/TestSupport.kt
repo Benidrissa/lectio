@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import io.github.benidrissa.lectio.app.navigation.Screens
 import io.github.benidrissa.lectio.feature.feed.FluxReminders
+import io.github.benidrissa.lectio.feature.feed.FluxTutorInvite
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.feature.reader.ReaderExit
 import io.github.benidrissa.lectio.feature.settings.SettingsPage
@@ -47,6 +48,9 @@ internal class StubScreens(
     /** False for a Flux that never finishes its first load: it then never reports a good start. */
     var fluxLoads = true
 
+    /** What Flux hands over when « En parler avec le tuteur » is touched; null answer: « Je ne sais pas ». */
+    var resistingIdea = FluxTutorInvite("doc-article", 4, "Que garde la mémoire de travail ?", "Tout, pour toujours")
+
     @Composable
     override fun FeedTab(
         available: Boolean,
@@ -55,13 +59,19 @@ internal class StubScreens(
         onOpenSettings: () -> Unit,
         onFirstFrame: () -> Unit,
         reminders: FluxReminders?,
+        onOpenTutor: (FluxTutorInvite) -> Unit,
         modifier: Modifier,
     ) {
         LaunchedEffect(Unit) { if (fluxLoads) onFirstFrame() }
         Stub(
             "feed",
             "available=$available",
-            listOf("open-library" to onOpenLibrary, "open-document" to { onOpenDocument("doc-article") }, "open-settings" to onOpenSettings),
+            listOf(
+                "open-library" to onOpenLibrary,
+                "open-document" to { onOpenDocument("doc-article") },
+                "open-settings" to onOpenSettings,
+                "open-tutor" to { onOpenTutor(resistingIdea) },
+            ),
             modifier,
         )
     }

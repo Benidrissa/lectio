@@ -76,6 +76,10 @@ internal fun LectioNavHost(
                 onOpenSettings = { navController.navigate(Routes.settingsPage(SettingsPage.REMINDERS)) { launchSingleTop = true } },
                 onFirstFrame = onFluxFirstFrame,
                 reminders = fluxReminders,
+                // The tutor opens on the block that holds the idea, with the question that was missed and the answer given.
+                onOpenTutor = { invite ->
+                    navController.navigate(Routes.tutor(invite.documentId, invite.block, invite.block, invite.question, invite.given)) { launchSingleTop = true }
+                },
                 modifier = fill,
             )
         }
