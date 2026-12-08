@@ -590,6 +590,18 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun whenTheServiceSaysNothingMoreIsPaidTodayNothingIsSaidTodayAndTomorrowIsPlanned() {
+        val o = plainOffset()
+        val plan = next(t(o, 9), NudgeInput(EngagementPrefs(), true, 18, board(), due(6), NudgeHistory(), utc, paidLeftToday = 0))
+        assertTrue(plan.none { it.at < t(o + 1, 0) })
+        assertTrue(plan.any { it.at == t(o + 1, 18) })
+        // and a reminder planned before the cap was reached is not shown after it
+        val planned = next(t(o, 9), input()).single { it.at == t(o, 18) }
+        assertNull(NudgePlanner.recheck(planned, t(o, 18), NudgeInput(EngagementPrefs(), true, 18, board(), due(6), NudgeHistory(), utc, paidLeftToday = 0)))
+        assertNotNull(NudgePlanner.recheck(planned, t(o, 18), NudgeInput(EngagementPrefs(), true, 18, board(), due(6), NudgeHistory(), utc, paidLeftToday = 1)))
+    }
+
+    @Test
     fun whenTheServiceSaysWhatARightAnswerPaysThatIsWhatAlmostThereGoesBy() {
         val o = plainOffset()
         val facts = due(3, FactLevel.RECALLED)

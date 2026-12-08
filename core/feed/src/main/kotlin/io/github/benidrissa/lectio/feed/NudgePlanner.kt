@@ -64,6 +64,9 @@ data class NudgeHistory(
  * [anchorIfRight] is what the feed service says a right answer would really pay, in anchor points, for each idea due at the moment
  * of the planning (the form the feed would choose, the judge that would grade it); an idea that is absent has nothing to gain.
  * Null when nobody can say: then only the step that every form and every judge allows is promised.
+ *
+ * [paidLeftToday] is how many more answers are paid on the day of the planning, as the feed service counts them; at 0 nothing
+ * more is said that day, there is nothing left to gain.
  */
 data class NudgeInput(
     val prefs: EngagementPrefs,
@@ -75,6 +78,7 @@ data class NudgeInput(
     val zone: ZoneId,
     val restingToday: Set<FactId> = emptySet(),
     val anchorIfRight: Map<FactId, Int>? = null,
+    val paidLeftToday: Int = Int.MAX_VALUE,
 )
 
 /**
@@ -315,7 +319,8 @@ object NudgePlanner {
         if (input.history.skippedDay == day) return null
         if (quiet(input).isQuiet(at, zone)) return null
         val board = input.board
-        if (day == today && (board.goalReached || board.validAttemptsToday >= Thresholds.DAILY_REDUCED_UP_TO)) return null
+        val nothingMorePaid = board.validAttemptsToday >= Thresholds.DAILY_REDUCED_UP_TO || input.paidLeftToday <= 0
+        if (day == today && (board.goalReached || nothingMorePaid)) return null
         val lastOpen = input.history.lastOpenAt
         if (lastOpen != null && at >= lastOpen && at - lastOpen < NudgeThresholds.AFTER_OPEN_MINUTES * MINUTE) return null
         val away = lastOpen?.let { maxOf(0L, day - DayClock.dayOf(it, zone)).toInt() }
