@@ -27,7 +27,9 @@ object CardJudge : KindJudge {
         val wanted = wantedForms.keys.toList()
         // The little words of the answer are heard only when it is about as short as the expected one: "sur" for "Sûr" is the
         // word typed without its accent; "sur" inside a sentence is the preposition, and must not make a wrong answer right.
-        val terse = TextKit.words(attempt.text).size <= TextKit.words(item.expected).size + Thresholds.LITTLE_WORD_SLACK
+        // Single letters (an elision: "c'est sur") are not counted on either side.
+        fun length(text: String): Int = TextKit.words(text).count { it.length > 1 }
+        val terse = length(attempt.text) <= length(item.expected) + Thresholds.LITTLE_WORD_SLACK
         val said = TextKit.saidForms(attempt.text, language, littleWords = terse)
         val matched = wanted.filter { key -> wantedForms.getValue(key).any { it in said } }
         val coverage = if (wanted.isEmpty()) littleWordsCoverage(item.expected, attempt.text) else matched.size.toFloat() / wanted.size
@@ -86,9 +88,15 @@ object CardJudge : KindJudge {
         return if (said.size >= wanted.size && said.subList(0, wanted.size) == wanted) 1f else 0f
     }
 
-    /** The words without a first article when more words follow: "L'été" and "été", "Le même" and "même" are one answer. */
-    private fun withoutLeadingArticle(words: List<String>): List<String> =
-        if (words.size > 1 && words[0] in ARTICLES) words.subList(1, words.size) else words
+    /**
+     * The words without the articles and single letters they begin with, as long as a word follows: "L'été", "été" and
+     * "à l'été" are one answer, and so are "Le même" and "même".
+     */
+    private fun withoutLeadingArticle(words: List<String>): List<String> {
+        var from = 0
+        while (from < words.size - 1 && (words[from].length == 1 || words[from] in ARTICLES)) from++
+        return words.subList(from, words.size)
+    }
 
     private val ARTICLES = setOf("le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "the", "a", "an")
 

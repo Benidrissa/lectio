@@ -133,8 +133,10 @@ internal object TextKit {
         val folded = fold(token)
         if (folded.isEmpty()) return out
         out.add(Words.stem(folded, language))
-        // French only: in English the final e or s is part of the word ("plane" is not "plan", "state" is not "stat").
-        if (language.lowercase().startsWith("fr")) {
+        // Not in English, where the final e or s is part of the word ("plane" is not "plan", "state" is not "stat"). In French
+        // and in a document whose language is not known (it has no stemmer at all: this form is then the only thing that
+        // brings "souvenirs" and "souvenir" together).
+        if (!language.lowercase().startsWith("en")) {
             val bare = folded.removeSuffix("s").removeSuffix("e")
             if (bare != folded && bare.length >= BARE_WORD_MIN_LETTERS) out.add(Words.stem(bare, language))
         }

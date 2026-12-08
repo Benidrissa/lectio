@@ -444,4 +444,17 @@ class TextKitTest {
         assertEquals(setOf(Words.stem("state", "en"), "=state"), TextKit.keyForms("state", "en").values.single())
         assertTrue(Words.stem("dernier", "fr") in TextKit.keyForms("derniere", "fr").values.single())
     }
+    @Test
+    fun aDocumentOfUnknownLanguageStillBringsSingularAndPluralTogether() {
+        // No stemmer for a language that is not known: the form without the final e, s or es is what makes them meet.
+        for (language in listOf("und", "")) {
+            val wanted = TextKit.keyForms("souvenir", language).values.single()
+            assertTrue(TextKit.saidForms("souvenirs", language).any { it in wanted })
+            val plural = TextKit.keyForms("les grandes villes", language).values
+            val said = TextKit.saidForms("grande ville", language)
+            assertTrue(plural.all { forms -> forms.any { it in said } })
+        }
+        // English keeps its endings.
+        assertEquals(setOf(Words.stem("state", "en"), "=state"), TextKit.keyForms("state", "en").values.single())
+    }
 }

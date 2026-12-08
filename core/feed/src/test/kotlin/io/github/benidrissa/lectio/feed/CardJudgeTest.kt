@@ -409,4 +409,14 @@ class CardJudgeTest {
         assertEquals(Verdict.RIGHT, judge("Il y a", "il y a").verdict)
         assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
     }
+    @Test
+    fun littleWordsBeforeTheAnswerDoNotHideIt() {
+        assertEquals(Verdict.RIGHT, judge("Est", "à l'est").verdict)
+        assertEquals(Verdict.RIGHT, judge("L'été", "à l'été").verdict)
+        assertEquals(Verdict.RIGHT, judge("Sûr", "c'est sur").verdict)
+        // Still not in a sentence, and still not another answer.
+        assertEquals(Verdict.WRONG, judge("Sûr", "Il compte sur ses amis").verdict)
+        assertEquals(Verdict.WRONG, judge("Est", "à l'ouest").verdict)
+        assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
+    }
 }
