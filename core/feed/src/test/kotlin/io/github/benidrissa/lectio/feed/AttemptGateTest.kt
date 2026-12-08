@@ -350,4 +350,14 @@ class AttemptGateTest {
         assertEquals(AttemptGate.REJECTED_REASON, check("Quelle est la capitale de la France ?", capital))
         assertEquals(AttemptGate.REJECTED_REASON, check("la capitale de la France", capital))
     }
+    @Test
+    fun aFigureGluedToItsUnitIsNotTooShortForTheSameAnswerWrittenApart() {
+        val distance = made("Quelle distance sépare les deux villages ?", "10 km", "Les deux villages sont séparés par dix kilomètres de route.")
+        assertEquals(2, distance.minWords)
+        assertNull(check("10km", distance))
+        val weight = made("Combien pèse le colis ?", "3,5 kg", "Le colis posé sur la balance pèse un peu plus de trois kilos.")
+        assertNull(check("3,5kg", weight))
+        val size = made("Quelle est la taille du fichier ?", "2 GB", "Le fichier occupe deux gigaoctets sur le disque.")
+        assertNull(check("2GB", size))
+    }
 }

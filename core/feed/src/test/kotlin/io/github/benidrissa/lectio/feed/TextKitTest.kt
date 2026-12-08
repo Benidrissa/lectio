@@ -159,7 +159,7 @@ class TextKitTest {
     @Test
     fun aWordOfThreeLettersHasNoBareForm() {
         // "bus" without its "s" would be "bu": a word that short has no ending to take off.
-        assertEquals(mapOf("bus" to setOf("bus")), TextKit.keyForms("bus", fr))
+        assertEquals(mapOf("bus" to setOf("bus", "=bus")), TextKit.keyForms("bus", fr))
     }
 
     @Test
@@ -173,9 +173,11 @@ class TextKitTest {
 
     @Test
     fun saidFormsKeepTheLittleWordsToo() {
-        assertTrue("sur" in TextKit.saidForms("sur", fr))
+        // A little word speaks under its exact spelling only, never through a stem; the content word says its stem.
+        assertEquals(setOf("=sur"), TextKit.saidForms("sur", fr))
         assertTrue("sur" in TextKit.saidForms("sûr", fr))
-        assertTrue(Words.stem("le", fr) in TextKit.saidForms("le", fr))
+        assertEquals(emptySet<String>(), TextKit.saidForms("sur", fr, littleWords = false))
+        assertEquals(setOf("=le"), TextKit.saidForms("le", fr))
     }
 
     @Test
@@ -400,5 +402,59 @@ class TextKitTest {
         assertFalse(TextKit.isFunctionWord("guerre", "fr"))
         assertEquals(TextKit.keys("après la guerre", "fr"), TextKit.keys("apres la guerre", "fr"))
         assertEquals(1, TextKit.keys("apres la guerre", "fr").size)
+    }
+    // ---- third round ----
+
+    @Test
+    fun aLittleWordNeverSpeaksThroughAStem() {
+        // "par" is a little word: it is not "Paris", whatever the stems say; nor is "entre" the word "entrée".
+        assertFalse(found("Paris", "par"))
+        assertFalse(found("Paris", "Lyon, par exemple"))
+        assertFalse(found("entrée", "entre"))
+        assertTrue(found("Paris", "paris"))
+        assertTrue(found("entrée", "entree"))
+    }
+
+    @Test
+    fun aRaisedFigureAfterANumberIsAPowerNotOneMoreDigit() {
+        assertEquals("10^6", TextKit.plain("10⁶"))
+        assertEquals("10^23", TextKit.plain("10²³"))
+        assertEquals("m2", TextKit.plain("m²"))
+        assertEquals("x2", TextKit.plain("x²"))
+        assertEquals(listOf("10", "6"), TextKit.tokens("10⁶"))
+        assertTrue(found("10⁶", "10^6"))
+        assertTrue(found("10⁶", "10 puissance 6"))
+        assertFalse(found("10⁶", "106"))
+        assertTrue(found("6,02 × 10²³", "6,02 x 10^23"))
+    }
+
+    @Test
+    fun aFigureGluedToLettersCountsAsItsPieces() {
+        assertEquals(2, TextKit.termCount("10km"))
+        assertEquals(2, TextKit.termCount("10 km"))
+        assertEquals(2, TextKit.termCount("3,5kg"))
+        assertEquals(2, TextKit.termCount("2GB"))
+        assertEquals(1, TextKit.termCount("Paris"))
+        assertEquals(3, TextKit.termCount("la vitamine C"))
+        assertEquals(0, TextKit.termCount(" ... "))
+    }
+
+    @Test
+    fun theFinalLetterOfAnEnglishWordIsNotTakenOff() {
+        assertEquals(setOf(Words.stem("state", "en"), "=state"), TextKit.keyForms("state", "en").values.single())
+        assertTrue(Words.stem("dernier", "fr") in TextKit.keyForms("derniere", "fr").values.single())
+    }
+    @Test
+    fun aDocumentOfUnknownLanguageStillBringsSingularAndPluralTogether() {
+        // No stemmer for a language that is not known: the form without the final e, s or es is what makes them meet.
+        for (language in listOf("und", "")) {
+            val wanted = TextKit.keyForms("souvenir", language).values.single()
+            assertTrue(TextKit.saidForms("souvenirs", language).any { it in wanted })
+            val plural = TextKit.keyForms("les grandes villes", language).values
+            val said = TextKit.saidForms("grande ville", language)
+            assertTrue(plural.all { forms -> forms.any { it in said } })
+        }
+        // English keeps its endings.
+        assertEquals(setOf(Words.stem("state", "en"), "=state"), TextKit.keyForms("state", "en").values.single())
     }
 }
