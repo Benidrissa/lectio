@@ -8,5 +8,6 @@
     <string name="app_nudge_channel_appointment_description">Le rappel du jour, à l\'heure que vous avez choisie&#160;: des idées à raviver, ou une idée qui risque de s\'effacer. Un par jour au plus, jamais pendant les heures calmes.</string>
     <string name="app_nudge_channel_streak">Série en danger</string>
     <string name="app_nudge_channel_streak_description">Un rappel le soir, quand votre série de jours risque de s\'arrêter. Un par jour au plus, jamais pendant les heures calmes.</string>
+    <string name="app_nudge_permission_text_daily">Lectio peut vous prévenir, une fois par jour au plus, quand des idées sont à raviver. Rien ne quitte votre téléphone. Vous pouvez choisir moins de rappels, ou aucun, à tout moment dans les réglages.</string>
     <string name="app_nudge_permission_text">Lectio peut vous prévenir, deux fois par jour au plus, quand des idées sont à raviver. Rien ne quitte votre téléphone. Vous pouvez choisir moins de rappels, ou aucun, à tout moment dans les réglages.</string>
 </resources>

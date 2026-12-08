@@ -17,7 +17,7 @@ import io.github.benidrissa.lectio.feed.NudgeChannel
 
 /**
  * The notification of a reminder. Two channels, created when first needed, so that Android's settings can switch each off; no badge.
- * The lock screen shows only the generic text. Two actions, each one tap, each to a receiver that is not exported and is addressed
+ * The lock screen shows only the generic text. The notification removes itself when the day of the game ends. Two actions, each one tap, each to a receiver that is not exported and is addressed
  * by its class.
  */
 internal class AndroidNudgePoster(context: Context) : NudgePoster {
@@ -44,8 +44,17 @@ internal class AndroidNudgePoster(context: Context) : NudgePoster {
         return existing == null || existing.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    override fun post(nudge: Nudge) = show(nudge, null)
+
+    override fun post(nudge: Nudge, life: NudgeLife) = show(nudge, life)
+
+    override fun withdrawAll() {
+        val manager = NotificationManagerCompat.from(app)
+        for (channel in NudgeChannel.values()) manager.cancel(notificationId(channel))
+    }
+
     @SuppressLint("MissingPermission")
-    override fun post(nudge: Nudge) {
+    private fun show(nudge: Nudge, life: NudgeLife?) {
         ensureChannel(nudge.channel)
         if (!canPost(nudge.channel)) return
         val id = notificationId(nudge.channel)
@@ -74,17 +83,20 @@ internal class AndroidNudgePoster(context: Context) : NudgePoster {
                 .setPublicVersion(lockScreen)
                 .setAutoCancel(true)
                 .setContentIntent(tap)
-                .addAction(0, app.getString(R.string.app_nudge_action_tonight), action(NudgeActionReceiver.ACTION_TONIGHT, id))
-                .addAction(0, app.getString(R.string.app_nudge_action_stop), action(NudgeActionReceiver.ACTION_STOP, id))
+                .addAction(0, app.getString(R.string.app_nudge_action_tonight), action(NudgeActionReceiver.ACTION_TONIGHT, id, life?.day))
+                .addAction(0, app.getString(R.string.app_nudge_action_stop), action(NudgeActionReceiver.ACTION_STOP, id, life?.day))
+                .apply { if (life != null) setTimeoutAfter(life.timeoutMs) }
                 .build()
         NotificationManagerCompat.from(app).notify(id, notification)
     }
 
-    private fun action(name: String, notificationId: Int): PendingIntent {
+    private fun action(name: String, notificationId: Int, day: Long?): PendingIntent {
         val intent =
             Intent(app, NudgeActionReceiver::class.java)
                 .setAction(name)
                 .putExtra(NudgeActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        // The day of the reminder: "Pas ce soir" tapped on a notification left in the shade skips that day, not the day of the tap.
+        if (day != null) intent.putExtra(NudgeActionReceiver.EXTRA_DAY, day)
         return PendingIntent.getBroadcast(app, notificationId * 10 + if (name == NudgeActionReceiver.ACTION_STOP) 1 else 0, intent, FLAGS)
     }
 

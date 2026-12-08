@@ -15,17 +15,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.benidrissa.lectio.app.R
+import io.github.benidrissa.lectio.app.reminders.ReminderPromise
 import io.github.benidrissa.lectio.model.ReviewRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
  * Shows the explanation of [gate]'s pending question, then the system's own question. Place it once, inside the theme.
- * [fluxReminders] says whether Flux's reminders replace the review reminder: with them there can be two a day, so the sentence of
- * "one a day at most" is not the one shown.
+ * [promise] says what the reminders will send, from the mode the reader chose: the sentence is the one that tells the truth about it.
  */
 @Composable
-internal fun NotificationPermissionHost(gate: NotificationGate, fluxReminders: () -> Boolean = { false }) {
+internal fun NotificationPermissionHost(gate: NotificationGate, promise: () -> ReminderPromise = { ReminderPromise.REVIEWS }) {
     val ask by gate.pending.collectAsStateWithLifecycle()
     DisposableEffect(gate) {
         gate.attachInterface()
@@ -46,8 +46,7 @@ internal fun NotificationPermissionHost(gate: NotificationGate, fluxReminders: (
                 text =
                     stringResource(
                         when (current.reason) {
-                            NotificationReason.REVIEWS, NotificationReason.FLUX ->
-                                if (fluxReminders()) R.string.app_nudge_permission_text else R.string.app_permission_notifications_reviews
+                            NotificationReason.REVIEWS, NotificationReason.FLUX -> promiseText(promise())
                             NotificationReason.VOICE -> R.string.app_permission_notifications_voice
                         },
                     ),
@@ -65,15 +64,29 @@ internal fun NotificationPermissionHost(gate: NotificationGate, fluxReminders: (
     )
 }
 
+/** The explanation that says what [promise] will send. With nothing to send, nothing is asked, so the old sentence is never seen. */
+internal fun promiseText(promise: ReminderPromise): Int =
+    when (promise) {
+        ReminderPromise.ONCE_A_DAY -> R.string.app_nudge_permission_text_daily
+        ReminderPromise.TWICE_A_DAY -> R.string.app_nudge_permission_text
+        ReminderPromise.REVIEWS, ReminderPromise.NOTHING -> R.string.app_permission_notifications_reviews
+    }
+
 /**
  * Asks for the permission once review cards exist (design: the reminders only make sense then), unless the person switched the
- * reminders off. Nothing happens at first launch, when there are no cards.
+ * reminders off, or chose Flux with no reminder at all: then nothing would be sent. Nothing happens at first launch, when there are
+ * no cards. [promise] reads the mode the reader chose, and keeps it for the sentence of the question.
  */
 @Composable
-internal fun ReviewReminderPrompt(gate: NotificationGate, reviews: ReviewRepository, remindersEnabled: Boolean) {
+internal fun ReviewReminderPrompt(
+    gate: NotificationGate,
+    reviews: ReviewRepository,
+    remindersEnabled: Boolean,
+    promise: suspend () -> ReminderPromise = { ReminderPromise.REVIEWS },
+) {
     val hasCardsFlow = remember(reviews) { reviews.observeAll().map { it.isNotEmpty() }.distinctUntilChanged() }
     val hasCards by hasCardsFlow.collectAsStateWithLifecycle(initialValue = false)
     LaunchedEffect(hasCards, remindersEnabled) {
-        if (hasCards && remindersEnabled) gate.ask(NotificationReason.REVIEWS)
+        if (hasCards && remindersEnabled && promise() != ReminderPromise.NOTHING) gate.ask(NotificationReason.REVIEWS)
     }
 }

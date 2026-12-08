@@ -47,6 +47,15 @@ internal class NudgeMemory(private val prefs: SharedPreferences) {
         append(KEY_ATTEMPTED, "${kind.name},$day,$now", kept)
     }
 
+    /**
+     * Forgets the attempts of this sort for [day]: a reminder that could not read its data did not really have its try (the
+     * job is asked to come back, twice at most).
+     */
+    fun forgetAttempt(kind: NudgeKind, day: Long, now: Long) {
+        val kept = entries(KEY_ATTEMPTED, now, 3) { it }.filterNot { it[0] == kind.name && it[1].toLongOrNull() == day }
+        put(KEY_ATTEMPTED, kept.joinToString(SEP) { it.joinToString(",") })
+    }
+
     /** The moments (of the reminders shown) whose fate was already counted in the ignored reminders. */
     fun counted(now: Long): Set<Long> = longs(KEY_COUNTED, now).toSet()
 
@@ -63,6 +72,14 @@ internal class NudgeMemory(private val prefs: SharedPreferences) {
     var fewerPending: Boolean
         get() = text(KEY_FEWER) == "1"
         set(value) = put(KEY_FEWER, if (value) "1" else null)
+
+    /**
+     * "Plus de rappels" was tapped and the mode is not known to be none yet. Written at once, before the preference: while it is
+     * set nothing is planned or shown, whatever the stored mode says, and the preference is written again.
+     */
+    var stopRequested: Boolean
+        get() = text(KEY_STOP) == "1"
+        set(value) = put(KEY_STOP, if (value) "1" else null)
 
     /** What the planner is given. [NudgeHistory.lastOpenAt] is null when the app was never seen open. */
     fun history(now: Long): NudgeHistory = NudgeHistory(shown = shown(now), lastOpenAt = opens(now).lastOrNull(), skippedDay = skippedDay)
@@ -107,5 +124,6 @@ internal class NudgeMemory(private val prefs: SharedPreferences) {
         private const val KEY_COUNTED = "counted"
         private const val KEY_OFFER_LATER = "offer_later_at"
         private const val KEY_FEWER = "fewer_pending"
+        private const val KEY_STOP = "stop_requested"
     }
 }

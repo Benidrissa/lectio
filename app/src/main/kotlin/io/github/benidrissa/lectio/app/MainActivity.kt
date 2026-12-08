@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
                 graph = app.graph,
                 feed = app.feed,
                 feedSettings = app.feedSettings,
+                reminders = app.nudgeBridge,
                 gate = app.notificationGate,
                 pendingImport = pendingImport,
                 onImportConsumed = { pendingImport = null },

@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.app.reminders
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -47,6 +48,12 @@ internal class WorkNudgeJobs(context: Context) : NudgeJobs {
         for ((id, _) in waiting(manager)) manager.cancelWorkById(id)
     }
 
+    override fun ensureDailyPlan() = Companion.ensureDailyPlan(app)
+
+    override fun cancelDailyPlan() {
+        manager()?.cancelUniqueWork(DAILY_PLAN)
+    }
+
     /** The jobs waiting to fire: their id and their name. */
     private fun waiting(manager: WorkManager) =
         manager.getWorkInfosByTag(TAG).get()
@@ -63,12 +70,15 @@ internal class WorkNudgeJobs(context: Context) : NudgeJobs {
         private const val LOCK = "lock"
         private const val CHANNEL = "channel"
         private const val URGENT = "urgent"
+        private const val RETRY_BACKOFF_MINUTES = 1L
 
         fun nameOf(nudge: Nudge): String = "$NAME_PREFIX${nudge.kind.name}-${nudge.at}"
 
         fun request(nudge: Nudge, name: String, now: Long): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<NudgeWorker>()
                 .setInitialDelay(maxOf(0L, nudge.at - now), TimeUnit.MILLISECONDS)
+                // A job that could not read Flux comes back (twice at most, see NudgeWorker); the planner's own tolerance bounds how late.
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_MINUTES, TimeUnit.MINUTES)
                 .setInputData(
                     Data.Builder()
                         .putString(KIND, nudge.kind.name)
@@ -93,7 +103,8 @@ internal class WorkNudgeJobs(context: Context) : NudgeJobs {
 
         /**
          * Makes sure the planning job exists: once a day it plans the days to come, so that a phone left alone keeps its reminders. It
-         * is not tagged [TAG], so cancelling the reminders never cancels it.
+         * is not tagged [TAG], so cancelling the reminders never cancels it; the planning cancels it itself (and makes it again) as
+         * reminders cannot, or can, be sent.
          */
         fun ensureDailyPlan(context: Context) {
             val manager =

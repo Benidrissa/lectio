@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.app.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.benidrissa.lectio.feature.document.DocumentScreen
+import io.github.benidrissa.lectio.feature.feed.FluxReminders
 import io.github.benidrissa.lectio.feature.feed.FluxScreen
 import io.github.benidrissa.lectio.feature.feed.FluxUnavailable
 import io.github.benidrissa.lectio.feature.library.ImportRequest
@@ -32,6 +33,7 @@ internal interface Screens {
         onOpenDocument: (documentId: String) -> Unit,
         onOpenSettings: () -> Unit,
         onFirstFrame: () -> Unit,
+        reminders: FluxReminders?,
         modifier: Modifier,
     )
 
@@ -123,10 +125,11 @@ internal object RealScreens : Screens {
         onOpenDocument: (documentId: String) -> Unit,
         onOpenSettings: () -> Unit,
         onFirstFrame: () -> Unit,
+        reminders: FluxReminders?,
         modifier: Modifier,
     ) {
         if (available) {
-            FluxScreen(onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame)
+            FluxScreen(onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame, reminders)
         } else {
             FluxUnavailable(onOpenLibrary, modifier)
         }

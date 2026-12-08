@@ -83,7 +83,7 @@ class NudgePlanningTest {
 
         val broken = NudgeRig()
         broken.planning = broken.build(object : FeedService by FakeFeedService() {
-            override suspend fun facts() = throw IOException("unreadable")
+            override suspend fun offer(now: Long) = throw IOException("unreadable")
         })
         broken.planning.plan()
         assertTrue(broken.jobs.current.isEmpty())
@@ -97,7 +97,7 @@ class NudgePlanningTest {
         rig.planning =
             rig.build(
                 object : FeedService by inner {
-                    override suspend fun facts() = if (unreadable) throw IOException("unreadable") else inner.facts()
+                    override suspend fun offer(now: Long) = if (unreadable) throw IOException("unreadable") else inner.offer(now)
                 },
             )
         rig.planning.plan()

@@ -97,7 +97,7 @@ class ReviewReminderWorker(context: Context, params: WorkerParameters) : Corouti
                 app.graph.reviews,
                 AndroidReminderNotifier(app),
                 PreferencesReminderMemory(app),
-                fluxReplaces = { fluxReplacesReviewReminder(app.feed.service) },
+                fluxReplaces = { fluxReplacesReviewReminder(app.feed.service, known = { app.feed.startPrefs()?.enabled }) },
             ).run()
             Result.success()
         } catch (cancelled: CancellationException) {
