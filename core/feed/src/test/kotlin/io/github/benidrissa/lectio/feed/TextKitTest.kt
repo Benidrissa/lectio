@@ -177,7 +177,7 @@ class TextKitTest {
         assertEquals(setOf("=sur"), TextKit.saidForms("sur", fr))
         assertTrue("sur" in TextKit.saidForms("sûr", fr))
         assertEquals(emptySet<String>(), TextKit.saidForms("sur", fr, littleWords = false))
-        assertTrue(Words.stem("le", fr) in TextKit.saidForms("le", fr))
+        assertEquals(setOf("=le"), TextKit.saidForms("le", fr))
     }
 
     @Test
