@@ -96,6 +96,8 @@ data class EngagementPrefs(
     val dictationEnabled: Boolean = true, val sober: Boolean = false, val judgeMode: JudgeMode = JudgeMode.RULES,
     val pausedUntil: Long = 0, val firstUseDay: Long = 0, val appointmentAt: Long = 0,
     val ignoredNudges: Int = 0, val lastNudgeDay: Long = -1, val resetAt: Long = 0,
+    /** The moment the pause was set: it covers the days from this one to that of [pausedUntil]. 0 when not recorded. */
+    val pausedFrom: Long = 0,
 )
 
 /** Append-only store of the engagement database. Implemented by Room in :core:engagement, in memory in :core:testing. */

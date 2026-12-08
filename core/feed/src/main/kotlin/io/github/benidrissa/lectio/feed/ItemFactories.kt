@@ -13,8 +13,12 @@ fun interface ItemFactory {
 /** The forms a fact can be asked in. */
 object ItemFactories {
     // One line per kind. Work package 1 registers CARD, work package 3 adds CLOZE: one line each, nothing else changes here.
-    private val factories: Map<ItemKind, ItemFactory> = mapOf()
+    private val factories: Map<ItemKind, ItemFactory> =
+        mapOf(
+            ItemKind.CARD to CardFactory,
+        )
 
+    /** The item of [kind] for the fact, or null when that kind is not registered or the fact cannot be asked that way. */
     fun make(snapshot: FactSnapshot, kind: ItemKind, freshness: Freshness, now: Long, seed: Long): FeedItem? =
         factories[kind]?.make(snapshot, freshness, now, seed)
 }
