@@ -292,8 +292,8 @@ class BlankPickerTest {
     @Test
     fun theYearOfACitationAfterACommaIsNeverBlanked() {
         assertEquals(setOf("raichle"), hidden("Working memory holds few items at once (Raichle, 2002) in most adults", "en").map { it.lowercase() }.toSet())
-        // A year that is not after a comma is a fact like another.
-        assertEquals(setOf("2002"), hidden("Working memory holds few items at once (2002) in most adults", "en"))
+        // Any figure between parentheses is a reference: none is hidden, comma or not.
+        assertTrue("2002" !in hidden("Working memory holds few items at once (2002) in most adults", "en"))
     }
 
     @Test
@@ -314,5 +314,29 @@ class BlankPickerTest {
         val blank = BlankPicker.pick(sentence, "fr", 0)!!
         assertEquals("mémoire", blank.word)
         assertEquals("mémoi-\nre", sentence.substring(blank.start, blank.end))
+    }
+    @Test
+    fun aRomanNumeralIsNeverBlanked() {
+        // A century is given as "18e" as well as "XVIIIe": the judge cannot bring the two together.
+        val hiddenWords = hidden("Au XVIIIe siècle les philosophes des Lumières écrivent pour un large public", "fr")
+        assertTrue(hiddenWords.isNotEmpty())
+        assertTrue(hiddenWords.none { it.startsWith("XVIII") })
+        assertTrue(hidden("Le pape Jean XXIII ouvre le concile devant de nombreux évêques réunis", "fr").none { it == "XXIII" })
+    }
+
+    @Test
+    fun noFigureBetweenParenthesesOrBracketsIsBlanked() {
+        assertTrue("2019" !in hidden("Selon Dupont (2019), la mémoire de travail reste limitée chez tous", "fr"))
+        assertTrue(hidden("La mémoire de travail reste limitée (Dupont 2019 ; Martin 2020) chez tous", "fr").none { it == "2019" || it == "2020" })
+        assertTrue(hidden("Ce résultat a été confirmé plusieurs fois [12, 13] par des équipes", "fr").none { it == "12" || it == "13" })
+        assertTrue("3" !in hidden("Le calcul suit exactement la forme de l'équation (3) du chapitre", "fr"))
+    }
+
+    @Test
+    fun theFiguresOfARowAfterAWordOfReferenceAreNeverBlanked() {
+        val row = hidden("Les courbes des figures 2 et 3 montrent un oubli très rapide", "fr")
+        assertTrue(row.isNotEmpty())
+        assertTrue(row.none { it == "2" || it == "3" || it == "figures" })
+        assertTrue(hidden("Voir aussi les pages 12 à 14 du manuel de référence complet", "fr").none { it == "12" || it == "14" })
     }
 }

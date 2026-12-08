@@ -52,9 +52,11 @@ object Thresholds {
     /** A word must have at least this many letters to be blanked as "the rarest long word". */
     const val CLOZE_LONG_WORD_LETTERS: Int = 6
 
-    /** One wrong letter is forgiven from this length on, two from [CLOZE_TWO_EDITS_MIN_LENGTH] on. */
-    const val CLOZE_ONE_EDIT_MIN_LENGTH: Int = 6
-    const val CLOZE_TWO_EDITS_MIN_LENGTH: Int = 10
+    /**
+     * One wrong letter, never the first, is forgiven in a word of at least this many letters; never two (two letters turn
+     * "intracellulaire" into "extracellulaire", and the first letter turns "afférent" into "efférent").
+     */
+    const val CLOZE_ONE_EDIT_MIN_LENGTH: Int = 7
 
     /** A figure hidden by a blank may be given with at most this many other words ("3,5 kg", "environ 4 éléments"). */
     const val CLOZE_FIGURE_OTHER_WORDS_MAX: Int = 2

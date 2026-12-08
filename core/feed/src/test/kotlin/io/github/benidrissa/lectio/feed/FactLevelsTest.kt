@@ -707,4 +707,27 @@ class FactLevelsTest {
         assertTrue(replay(card, listOf(correction), later).legacy)
         assertEquals(FactLevel.NEW, replay(Fx.fresh(0), listOf(correction), later).level)
     }
+    @Test
+    fun aMissedBlankCostsNoLevel() {
+        // A blank gives a cue: right, it proves nothing beyond RECALLED; missed or declined, it lowers nothing.
+        for (verdict in listOf(Verdict.WRONG, Verdict.DECLINED)) {
+            assertEquals(FactLevel.RETAINED_7, step(FactLevel.RETAINED_7, ev(Fx.at(0), verdict = verdict, kind = ItemKind.CLOZE)))
+            assertEquals(FactLevel.RECALLED, step(FactLevel.RECALLED, ev(Fx.at(0), verdict = verdict, kind = ItemKind.CLOZE)))
+        }
+        // The same miss on a card costs one level.
+        assertEquals(FactLevel.RECALLED, step(FactLevel.RETAINED_7, ev(Fx.at(0), verdict = Verdict.WRONG)))
+    }
+
+    @Test
+    fun anAnswerGivenAheadOfTimeMovesNeitherTheStepNorTheDueDateOfAFactWithoutACard() {
+        // Right on day 0: step 1, due on day 7. Right again ahead of time on day 3: still step 1, still due on day 7.
+        val first = ev(Fx.at(0))
+        val early = ev(Fx.at(3), freshness = Freshness.EARLY, gapDays = 3f)
+        val before = FactLevels.replay(Fx.fresh(0), listOf(first), Fx.at(3))
+        val after = FactLevels.replay(Fx.fresh(0), listOf(first, early), Fx.at(3))
+        assertEquals(1, before.step)
+        assertEquals(before.step, after.step)
+        assertEquals(before.dueAt, after.dueAt)
+        assertEquals(Fx.at(7), after.dueAt)
+    }
 }

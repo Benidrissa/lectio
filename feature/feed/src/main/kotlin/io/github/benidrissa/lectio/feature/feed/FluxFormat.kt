@@ -63,10 +63,13 @@ internal object FluxFormat {
     /** The words that count for « Sûr » and « Pas sûr »: pieces of text with at least one letter or digit. */
     fun wordCount(text: String): Int = text.split(Regex("\\s+")).count { word -> word.any { it.isLetterOrDigit() } }
 
-    /** First letter (or digit) and number of letters or digits of [expected]; null when it has none. */
+    /** First letter (or digit) and number of letters or digits of [expected]; null when it has none, or only one or two. */
     fun hint(expected: String): FluxHint? {
         val first = expected.firstOrNull { it.isLetterOrDigit() } ?: return null
-        return FluxHint(firstLetter = first.toString(), letters = expected.count { it.isLetterOrDigit() })
+        val letters = expected.count { it.isLetterOrDigit() }
+        // The first letter of an answer of one or two characters is the answer, or half of it: no hint then.
+        if (letters <= 2) return null
+        return FluxHint(firstLetter = first.toString(), letters = letters)
     }
 
     /** A delay multiplier as the French write it: « 2,5 », « 4 ». */

@@ -272,6 +272,8 @@ class FeedServiceImpl(
                 Verdict.REJECTED -> return
             }
         if (item.freshness == Freshness.RELEARN) return
+        // A blank gives a cue: right, it proves nothing; missed, it costs its points and nothing of the card's schedule.
+        if (item.kind == ItemKind.CLOZE) return
         if (grade == ReviewGrade.GOOD && item.freshness == Freshness.EARLY) return
         // The card as it was when the run was made, against the card as it is at the answer: a review in between has already
         // moved it. A card that was never reviewed has its first due date ahead from its creation: that alone is no reason.

@@ -29,26 +29,36 @@ class ClozeJudgeTest {
     }
 
     @Test
-    fun oneWrongLetterIsForgivenFromSixLetters() {
-        // "cortex" and "cortax": 6 letters, one letter changed.
-        assertEquals(Verdict.RIGHT, verdict("cortex", "cortax"))
+    fun oneWrongLetterIsForgivenFromSevenLetters() {
+        // "neurone" and "neurane": 7 letters, one letter changed, not the first.
+        assertEquals(Verdict.RIGHT, verdict("neurone", "neurane"))
     }
 
     @Test
-    fun oneWrongLetterIsNotForgivenUnderSixLetters() {
-        // "axone" and "ixone": 5 letters, one letter changed, and not the same stem.
+    fun oneWrongLetterIsNotForgivenUnderSevenLetters() {
+        // "axone" and "ixone": 5 letters; "cortex" and "cortax": 6 letters. One letter makes a short word another word.
         assertEquals(Verdict.WRONG, verdict("axone", "ixone"))
+        assertEquals(Verdict.WRONG, verdict("cortex", "cortax"))
     }
 
     @Test
-    fun twoWrongLettersAreForgivenFromTenLetters() {
+    fun theFirstLetterIsNeverForgiven() {
+        // "afférent" and "efférent" are two words, one letter apart: the first.
+        assertEquals(Verdict.WRONG, verdict("afférent", "efférent"))
+        assertEquals(Verdict.WRONG, verdict("neurone", "meurone"))
+    }
+
+    @Test
+    fun twoWrongLettersAreNeverForgiven() {
         // "hippocampe" (10 letters) and "hipocamp": one p dropped, the last e dropped: distance 2.
-        assertEquals(Verdict.RIGHT, verdict("hippocampe", "hipocamp"))
+        assertEquals(Verdict.WRONG, verdict("hippocampe", "hipocamp"))
+        // Two letters turn a word into its opposite.
+        assertEquals(Verdict.WRONG, verdict("intracellulaire", "extracellulaire"))
     }
 
     @Test
-    fun twoWrongLettersAreNotForgivenUnderTenLetters() {
-        // "cognitive" (9 letters) and "cagnitave": o to a, then i to a: distance 2, one is the most for 9 letters.
+    fun twoWrongLettersAreNotForgivenInAWordOfNineLetters() {
+        // "cognitive" (9 letters) and "cagnitave": o to a, then i to a: distance 2.
         assertEquals(Verdict.WRONG, verdict("cognitive", "cagnitave"))
     }
 
@@ -60,8 +70,8 @@ class ClozeJudgeTest {
 
     @Test
     fun aSwapOfTwoNeighbouringLettersIsOneEdit() {
-        // "cortex" and "cotrex": r and t swapped. As two substitutions it would be 2, which 6 letters do not forgive.
-        assertEquals(Verdict.RIGHT, verdict("cortex", "cotrex"))
+        // "neurone" and "nuerone": e and u swapped. As two substitutions it would be 2, which is never forgiven.
+        assertEquals(Verdict.RIGHT, verdict("neurone", "nuerone"))
     }
 
     @Test
@@ -235,5 +245,15 @@ class ClozeJudgeTest {
         assertEquals(1f, j.coverage, 0f)
         assertEquals(listOf("co2"), j.matched)
         assertEquals(listOf("4"), judge("4", "environ 4").matched)
+    }
+    @Test
+    fun aFigureMayBeGivenInLetters() {
+        assertEquals(Verdict.RIGHT, verdict("4", "quatre"))
+        assertEquals(Verdict.RIGHT, verdict("4", "quatre éléments"))
+        assertEquals(Verdict.RIGHT, verdict("20", "twenty"))
+        assertEquals(Verdict.RIGHT, verdict("1", "un"))
+        assertEquals(Verdict.WRONG, verdict("4", "cinq"))
+        // A word that is not a figure is not read as one elsewhere.
+        assertEquals(Verdict.WRONG, verdict("cortex", "quatre"))
     }
 }

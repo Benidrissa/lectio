@@ -39,7 +39,8 @@ object BlankPicker {
                 val span = spans[it]
                 it > 0 && span.start >= firstEnd && keyCounts[sameWordKey(span.word, language)] == 1 &&
                     !inSpacedGroup(sentence, spans, it) && !isGlued(sentence, spans, it) && !touchesRaisedFigure(sentence, span) &&
-                    !(isFigure(span.word) && carriesNothing(sentence, spans, it)) && !namesAReference(spans, it)
+                    !(isFigure(span.word) && carriesNothing(sentence, spans, it)) && !namesAReference(spans, it) &&
+                    !isRomanNumeral(sentence.substring(span.start, span.end))
             }
 
         // A figure that carries a measure ("70 kg", "40%") is the best blank; then any other figure; then a name; then a long word.
@@ -119,32 +120,54 @@ object BlankPicker {
     }
 
     /**
-     * A figure that carries nothing to remember: a number between square brackets ("[3]"), the number of a figure, a page or a
-     * section ("figure 2", "p. 45"), or the year of a citation in parentheses after a comma ("(Raichle, 2002)").
+     * A figure that carries nothing to remember: any number between parentheses or square brackets ("(2019)", "(Dupont, 2019 ;
+     * Martin, 2020)", "[12, 13]", "l'équation (3)"), and the number of a figure, a page or a section, alone or in a row
+     * ("figure 2", "p. 45", "les figures 2 et 3").
      */
     private fun carriesNothing(sentence: String, spans: List<WordSpan>, index: Int): Boolean {
         val span = spans[index]
-        if (sentence.getOrNull(span.start - 1) == '[' && sentence.getOrNull(span.end) == ']') return true
-        if (index > 0) {
-            val previous = spans[index - 1]
-            val gap = sentence.substring(previous.end, span.start).removePrefix(".")
-            if (gap.all { it.isWhitespace() } && Words.fold(previous.word) in REFERENCE_WORDS) return true
+        if (isEnclosed(sentence, span.start)) return true
+        // Walk back over the figures and the little joining words of a row ("2, 3 et 4") to the word that names them.
+        var at = index - 1
+        var steps = 0
+        while (at >= 0 && steps < REFERENCE_ROW_MAX) {
+            val word = Words.fold(spans[at].word)
+            if (isReferenceWord(word)) return true
+            if (!isFigure(spans[at].word) && word !in ROW_JOINERS) return false
+            at--
+            steps++
         }
-        return isCitationYear(sentence, span)
+        return false
     }
 
-    /** Four digits, right after a comma and right before a closing parenthesis that closes an opened one: "(Raichle, 2002)". */
+    /** Whether the position stands inside parentheses or square brackets that were opened before it and not closed yet. */
+    private fun isEnclosed(sentence: String, position: Int): Boolean {
+        var round = 0
+        var square = 0
+        for (i in 0 until position) {
+            when (sentence[i]) {
+                '(' -> round++
+                ')' -> if (round > 0) round--
+                '[' -> square++
+                ']' -> if (square > 0) square--
+            }
+        }
+        return round > 0 || square > 0
+    }
+
+    /** A word of reference, singular or plural ("figure", "figures", "tableaux"). */
+    private fun isReferenceWord(folded: String): Boolean =
+        folded in REFERENCE_WORDS || folded.removeSuffix("s") in REFERENCE_WORDS || folded.removeSuffix("x") in REFERENCE_WORDS
+
     /** A word of reference right before its figure ("Figure 2", "Chapitre 4"): the word says no more than the figure does. */
     private fun namesAReference(spans: List<WordSpan>, index: Int): Boolean =
-        index + 1 < spans.size && isFigure(spans[index + 1].word) && Words.fold(spans[index].word) in REFERENCE_WORDS
+        index + 1 < spans.size && isFigure(spans[index + 1].word) && isReferenceWord(Words.fold(spans[index].word))
 
-    private fun isCitationYear(sentence: String, span: WordSpan): Boolean {
-        if (span.word.length != YEAR_DIGITS || !span.word.all { it.isDigit() }) return false
-        var before = span.start - 1
-        while (before >= 0 && sentence[before].isWhitespace()) before--
-        if (before < 0 || sentence[before] != ',' || sentence.getOrNull(span.end) != ')') return false
-        return sentence.lastIndexOf('(', before) > sentence.lastIndexOf(')', before)
-    }
+    /**
+     * A number in Roman figures, with or without the ending of an ordinal ("XVIII", "XVIIIe", "XXème", "IIIrd"): a reader gives
+     * a century as "18e" as well, and the judge cannot bring the two writings together, so it is never the blank.
+     */
+    private fun isRomanNumeral(written: String): Boolean = ROMAN.matches(written)
 
     /**
      * A figure followed, after at most one space, by a sign of measure or by a short word that is not a little word ("70 kg",
@@ -197,6 +220,14 @@ object BlankPicker {
         setOf('\u2070', '\u00B9', '\u00B2', '\u00B3') + ('\u2074'..'\u2079') + ('\u2080'..'\u2089')
 
     /** Words after which a figure is a number of reference, not a fact (accents folded, lower case): "figure 2", "p. 45". */
+    // The little words that join the figures of a row after a word of reference: "figures 2 et 3", "pages 4 to 6".
+    private val ROW_JOINERS = setOf("et", "and", "a", "ou", "or", "to", "au")
+
+    // How far back a figure looks for the word of reference that names its row.
+    private const val REFERENCE_ROW_MAX = 6
+
+    private val ROMAN = Regex("^[IVXLCDM]+(?:e|er|re|ère|ème|eme|me|nd|nde|rd|th|st)?$")
+
     private val REFERENCE_WORDS =
         setOf(
             "figure", "fig", "table", "tableau", "page", "pages", "p", "pp", "chapitre", "chapter", "section", "note",
@@ -208,9 +239,6 @@ object BlankPicker {
 
     /** A word of at most this many letters after a figure is taken for its unit ("kg", "km", "ms"). */
     private const val MEASURE_WORD_LETTERS = 3
-
-    /** A year is written with four digits. */
-    private const val YEAR_DIGITS = 4
 
     /** A hyphen that only marks a line break inside a word, with the break and the indent after it ("mémoi-" then "re"). */
     private val LINE_BREAK_HYPHEN = Regex("[-\u2010\u2011][ \t]*[\r\n]+\\s*")

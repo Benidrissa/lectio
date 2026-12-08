@@ -14,9 +14,10 @@ import io.github.benidrissa.lectio.text.Words
  * attempt is ignored, since a blank is judged exactly.
  *
  * A word matches when it is the same word without its accents and case, the same stem (a plural for a singular), or a close
- * misspelling of a long enough word (one wrong letter from [Thresholds.CLOZE_ONE_EDIT_MIN_LENGTH] letters, two from
- * [Thresholds.CLOZE_TWO_EDITS_MIN_LENGTH]): a typo on a long word is not forgetting it, while one letter makes a short word another
- * word. A figure has no tolerance at all: "1789" and "1798" are two dates.
+ * misspelling of a long enough word (one wrong letter, never the first, from [Thresholds.CLOZE_ONE_EDIT_MIN_LENGTH] letters): a
+ * typo on a long word is not forgetting it, while one letter makes a short word another word, and two letters or the first one
+ * make even a long word another ("extracellulaire" for "intracellulaire", "efférent" for "afférent"). A figure has no
+ * tolerance at all: "1789" and "1798" are two dates; it may be given in letters ("quatre" for "4").
  *
  * When the words given and the words expected do not pair off, two more ways to be right, tried before the answer is called
  * wrong. A blank that is a figure takes an answer that holds that figure exactly once, no other number, and at most
@@ -27,12 +28,13 @@ import io.github.benidrissa.lectio.text.Words
 object ClozeJudge : KindJudge {
     override fun judge(item: FeedItem, attempt: FeedAttempt, language: String): Judgement {
         val expected = wordsOf(item.expected)
-        val given = givenWords(wordsOf(attempt.text), expected.size, language)
+        val typed = inFigures(expected, wordsOf(attempt.text))
+        val given = givenWords(typed, expected.size, language)
         val right =
             expected.isNotEmpty() &&
                 ((expected.size == given.size && expected.indices.all { matches(expected[it], given[it], language) }) ||
                     givesTheFigure(expected, given) ||
-                    typedInPieces(expected, wordsOf(attempt.text)))
+                    typedInPieces(expected, typed))
         return if (right) {
             Judgement(Verdict.RIGHT, EvidenceClass.EXACT, AiEngineKind.RULES, coverage = 1f, matched = expected)
         } else {
@@ -103,16 +105,21 @@ object ClozeJudge : KindJudge {
         // The same stem, as written or without accents (a French stem depends on the accents, and an answer may be typed without).
         val stems = setOf(Words.stem(expected, language), Words.stem(a, language))
         if (Words.stem(given, language) in stems || Words.stem(b, language) in stems) return true
-        return distance(a, b) <= allowedEdits(a.length)
+        // One wrong letter in a long word, and never the first one.
+        return a.length >= Thresholds.CLOZE_ONE_EDIT_MIN_LENGTH && b.isNotEmpty() && a[0] == b[0] && distance(a, b) <= 1
     }
 
-    /** How many edits are forgiven in a word of [letters] letters. */
-    private fun allowedEdits(letters: Int): Int =
-        when {
-            letters >= Thresholds.CLOZE_TWO_EDITS_MIN_LENGTH -> 2
-            letters >= Thresholds.CLOZE_ONE_EDIT_MIN_LENGTH -> 1
-            else -> 0
+    /**
+     * When the blank is a figure, the words of the answer that name a number are read as that number ("quatre" for "4",
+     * "twenty" for "20"). "un", "une" and "one" are read so only when they are the whole answer: elsewhere they are articles.
+     */
+    private fun inFigures(expected: List<String>, typed: List<String>): List<String> {
+        if (expected.size != 1 || !plainFigure.matches(TextKit.number(expected[0]))) return typed
+        return typed.map { word ->
+            val folded = Words.fold(word)
+            if (folded in ARTICLE_NUMBERS && typed.size > 1) word else NUMBER_WORDS[folded] ?: word
         }
+    }
 
     /**
      * The optimal string alignment distance: the fewest letters to add, drop or change, or pairs of neighbouring letters to
@@ -132,6 +139,22 @@ object ClozeJudge : KindJudge {
         }
         return d[a.length][b.length]
     }
+
+    private val ARTICLE_NUMBERS = setOf("un", "une", "one")
+
+    /** The numbers a reader writes in letters, in French and in English, as one word (accents folded). */
+    private val NUMBER_WORDS: Map<String, String> =
+        mapOf(
+            "zero" to "0", "un" to "1", "une" to "1", "deux" to "2", "trois" to "3", "quatre" to "4", "cinq" to "5", "six" to "6",
+            "sept" to "7", "huit" to "8", "neuf" to "9", "dix" to "10", "onze" to "11", "douze" to "12", "treize" to "13",
+            "quatorze" to "14", "quinze" to "15", "seize" to "16", "vingt" to "20", "trente" to "30", "quarante" to "40",
+            "cinquante" to "50", "soixante" to "60", "cent" to "100", "mille" to "1000",
+            "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "seven" to "7", "eight" to "8",
+            "nine" to "9", "ten" to "10", "eleven" to "11", "twelve" to "12", "thirteen" to "13", "fourteen" to "14",
+            "fifteen" to "15", "sixteen" to "16", "seventeen" to "17", "eighteen" to "18", "nineteen" to "19", "twenty" to "20",
+            "thirty" to "30", "forty" to "40", "fifty" to "50", "sixty" to "60", "seventy" to "70", "eighty" to "80",
+            "ninety" to "90", "hundred" to "100", "thousand" to "1000",
+        )
 
     /** A number as [TextKit.number] writes it: figures with an optional decimal part. */
     private val plainFigure = Regex("\\d+(\\.\\d+)?")
