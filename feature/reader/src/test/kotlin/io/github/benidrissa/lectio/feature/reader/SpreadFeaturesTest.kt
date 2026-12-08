@@ -19,6 +19,7 @@ import io.github.benidrissa.lectio.model.AudioStatus
 import io.github.benidrissa.lectio.model.ReadingMode
 import io.github.benidrissa.lectio.model.ReadingPlan
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.TwoPages
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.Samples
 import kotlinx.coroutines.runBlocking
@@ -159,6 +160,31 @@ class SpreadFeaturesTest {
         compose.await { compose.spreadFirstBlock() == 160 }
         compose.advance(300)
         assertEquals(160, compose.fragments().first().block)
+    }
+
+    @Test
+    fun readingOnWithTheSearchOpenIsNotPulledBackToTheMatchWhenThePagesAreLaidOutAgain() {
+        val graph = graphOf()
+        show(graph)
+        openSearch("bloc 150.")
+        compose.await { compose.fragments().any { it.block == 150 } }
+        compose.advance(300)
+
+        // The person reads on, two spreads further, with the search still open.
+        assertTrue(compose.turnPage(forward = true))
+        assertTrue(compose.turnPage(forward = true))
+        val readingAt = compose.spreadFirstBlock()
+        assertTrue("the match is behind: $readingAt", readingAt > 150)
+        assertTrue(compose.fragments().none { it.block == 150 })
+
+        // The pages are built anew (here by the setting, as a rotation does): they open where the person was reading.
+        graph.settings.state.value = pagedSettings(TwoPages.NEVER)
+        compose.await { compose.exists("reader_list") }
+        graph.settings.state.value = pagedSettings(TwoPages.AUTO)
+        compose.waitForSpread()
+        compose.advance(500)
+        assertTrue("still past the match: ${compose.fragments().first()}", compose.spreadFirstBlock() > 150)
+        assertTrue(compose.fragments().none { it.block == 150 })
     }
 
     // ---- voice ---------------------------------------------------------------------------------------------------------------

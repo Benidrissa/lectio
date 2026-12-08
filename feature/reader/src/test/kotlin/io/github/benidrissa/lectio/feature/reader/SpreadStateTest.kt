@@ -270,6 +270,25 @@ class SpreadStateTest {
     }
 
     @Test
+    fun a_range_in_a_block_without_lines_shows_the_block_from_its_top() {
+        // Block 20 is a table 260 pixels tall: a search match at its character 180 says nothing about pixels.
+        val blocks = textDocument(headings = false).toMutableList<SpreadStateTestBlock>()
+        blocks[20] = SpreadStateTestPixels(260)
+        val state = SpreadState(SpreadAnchor(0, 0))
+        val first = show(state, blocks)
+        assertTrue(first.lastBlock < 20)
+
+        state.ensureVisible(20, TextRange(180, 185))
+        val moved = show(state, blocks)
+        assertEquals("the table starts the spread, whole", SpreadAnchor(20, 0), moved.start)
+        assertEquals(SpreadFragment(0, 20, 0, 260, 0, 260), moved.fragments.first())
+
+        // Once the table is on the spread, another match in it moves nothing.
+        state.ensureVisible(20, TextRange(40, 45))
+        assertEquals(moved, show(state, blocks))
+    }
+
+    @Test
     fun a_change_of_the_layout_key_drops_the_history() {
         val blocks = textDocument(headings = false)
         val state = SpreadState(SpreadAnchor(0, 0))

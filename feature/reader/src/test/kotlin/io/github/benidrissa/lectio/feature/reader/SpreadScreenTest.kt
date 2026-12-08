@@ -252,6 +252,21 @@ class SpreadScreenTest {
     }
 
     @Test
+    fun aLongPressDoesNotTurnThePage() {
+        showSpread(syntheticContent(120))
+        val first = compose.fragments()
+        compose.onNodeWithTag("reader_spread").performTouchInput {
+            down(Offset(width - 4f, height * 0.5f))
+            advanceEventTime(1_500)
+            up()
+        }
+        compose.advance(300)
+        assertEquals("a finger that rests on the page asks for nothing", first, compose.fragments())
+        assertTrue("and the bars stay", compose.exists("reader_tool_skim"))
+        assertTrue("a short touch at the same place turns the page", compose.turnPage())
+    }
+
+    @Test
     fun aTouchInTheMiddleHidesAndShowsTheBarsAndATurnHidesThem() {
         showSpread(syntheticContent(120))
         assertTrue(compose.exists("reader_tool_skim"))

@@ -272,19 +272,16 @@ internal fun SpreadReader(
         val minPageHeight = (MIN_PAGE_LINES_SHOWN * linePx).roundToInt()
         val pagePixels = (constraints.maxHeight - top - bottom).coerceAtLeast(minPageHeight)
         val pageHeight = with(density) { pagePixels.toDp() }
-        // The pages have changed height (the keyboard, the audio bar, the bars of a search): what was being looked at, the match
-        // of the search or the sentence the voice reads, may have left them.
+        // The pages have changed height (the audio bar came up, the keyboard): while they follow the voice, the sentence being
+        // read must not be left off them. A search match is not chased this way: the person may have read on since, and would be
+        // pulled back to it.
         val latest by rememberUpdatedState(state)
         LaunchedEffect(spread, pagePixels) {
             val now = latest
-            val match = now.search?.currentMatch
             val voice = now.spoken
-            when {
-                match != null -> spread.ensureVisible(match.block.coerceIn(0, lastIndex), TextRange(match.start, match.end))
-                voice != null && now.followVoice -> {
-                    val index = voice.block.coerceIn(0, lastIndex)
-                    spread.ensureVisible(index, spokenRange(blocks[index], voice.sentence))
-                }
+            if (voice != null && now.followVoice) {
+                val index = voice.block.coerceIn(0, lastIndex)
+                spread.ensureVisible(index, spokenRange(blocks[index], voice.sentence))
             }
         }
         // Whatever changes where lines break: the width of a page, the text style, the margin that holds the marks of the questions.
@@ -315,10 +312,11 @@ private const val SWIPE_THRESHOLD_DP = 48
 /**
  * Taps and swipes on the pages, in one place so that a swipe is never also a tap. A touch that something under the finger uses (a
  * link, a button, a sentence the voice jumps to, a block of code scrolled sideways) is left to it, and so is a second finger: a
- * pinch is not a page turn.
+ * pinch is not a page turn. A long press does nothing.
  */
 private suspend fun PointerInputScope.spreadGestures(onTap: (Offset) -> Unit, onSwipe: (Offset) -> Unit) {
     val slop = viewConfiguration.touchSlop
+    val longPress = viewConfiguration.longPressTimeoutMillis
     awaitEachGesture {
         val down = awaitFirstDown()
         var moved = false
@@ -338,6 +336,10 @@ private suspend fun PointerInputScope.spreadGestures(onTap: (Offset) -> Unit, on
         }
         if (given) return@awaitEachGesture
         last.consume()
-        if (moved) onSwipe(last.position - down.position) else onTap(last.position)
+        when {
+            moved -> onSwipe(last.position - down.position)
+            // A finger that rests on the text is not asking for the next page.
+            last.uptimeMillis - down.uptimeMillis < longPress -> onTap(last.position)
+        }
     }
 }

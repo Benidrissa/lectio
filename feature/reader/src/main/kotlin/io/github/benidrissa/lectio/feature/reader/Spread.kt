@@ -206,7 +206,10 @@ internal class SpreadState(initial: SpreadAnchor) {
             handledFocus = asked.token
             val focused = asked.block.coerceIn(0, last)
             if (!shows(pages, focused, asked.range, block)) {
-                val to = SpreadAnchor(focused, asked.range.min.coerceAtLeast(0))
+                // A block without lines of text (a table) cannot say where the characters are: it is shown from its top. Its
+                // offset counts pixels, so the character offset must not be taken for one.
+                val hasLines = block(focused).bounds(asked.range) != null
+                val to = SpreadAnchor(focused, if (hasLines) asked.range.min.coerceAtLeast(0) else 0)
                 // Going forward (the voice reads on) is a page turn like another: the way back is kept.
                 if (to > current) keep(current) else if (to < current) history.clear()
                 current = to

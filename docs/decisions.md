@@ -143,8 +143,9 @@ de pages fixes, puisque le texte est redistribué (voir 1) et que la taille du t
 en mode survol déplacent tout ce qui suit. Une double page est donc composée **à partir de l'endroit où elle commence** : les
 blocs sont mesurés l'un après l'autre à la largeur d'une page, et la page s'arrête entre deux lignes quand la suite ne tient
 plus. L'endroit où une double page s'arrête est celui où la suivante commence : en avançant, aucune ligne n'est montrée deux
-fois ni sautée. Pour revenir en arrière, l'application retient le début des doubles pages déjà tournées et les remontre telles
-quelles ; après un saut (table des matières, recherche), elle remplit deux pages à rebours.
+fois ni sautée. Pour revenir en arrière, l'application retient le début des doubles pages déjà tournées et repart de ces mêmes
+débuts (la fin peut tomber ailleurs si la hauteur des pages a changé entre-temps, par exemple quand les barres ont disparu) ;
+après un saut (table des matières, recherche), elle remplit deux pages à rebours.
 
 Les blocs sont dessinés par le même code que dans la liste : le surlignage de la voix, les résultats de recherche, le survol et
 les repères des questions fonctionnent donc de la même façon. Un paragraphe à cheval sur les deux pages est composé deux fois,
