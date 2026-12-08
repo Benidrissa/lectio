@@ -52,6 +52,9 @@ enum class LlmDetail {
     TIMEOUT,
 }
 
+/** One earlier message of a conversation: what the person wrote, or what the model answered ([fromModel]). */
+data class LlmTurn(val fromModel: Boolean, val text: String)
+
 data class LlmRequest(
     val system: String? = null,
     val prompt: String,
@@ -63,6 +66,12 @@ data class LlmRequest(
     val effort: LlmEffort? = null,
     /** Cloud only: ask the service to keep [system] in its cache for a few minutes, which makes the next requests with the same text cheaper. */
     val cacheSystem: Boolean = false,
+    /**
+     * For a conversation: the messages before [prompt], oldest first, the person's and the model's taking turns, the person's first.
+     * Empty for a single question. The cloud model receives them as messages; the model on the phone as one text before [prompt].
+     * Add to the end only: a conversation whose earlier messages change loses the cache.
+     */
+    val history: List<LlmTurn> = emptyList(),
 )
 
 data class LlmReply(

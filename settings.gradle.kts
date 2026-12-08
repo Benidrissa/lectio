@@ -53,6 +53,7 @@ include(
     ":core:lab",
     ":core:feed",
     ":core:engagement",
+    ":core:tutor",
     ":feature:feed",
     ":feature:library",
     ":feature:document",
@@ -62,4 +63,5 @@ include(
     ":feature:reviews",
     ":feature:progress",
     ":feature:settings",
+    ":feature:tutor",
 )

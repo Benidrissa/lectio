@@ -19,6 +19,7 @@ import io.github.benidrissa.lectio.feature.reader.ReaderScreen
 import io.github.benidrissa.lectio.feature.reviews.ReviewsScreen
 import io.github.benidrissa.lectio.feature.settings.SettingsHost
 import io.github.benidrissa.lectio.feature.settings.SettingsPage
+import io.github.benidrissa.lectio.feature.tutor.TutorScreen
 
 /**
  * The screens that the feature modules provide, as the navigation sees them. [RealScreens] is the app; the navigation tests bring
@@ -90,6 +91,23 @@ internal interface Screens {
         onExit: (ReaderExit) -> Unit,
         onOpenVoices: () -> Unit,
         onOpenSources: () -> Unit,
+        onOpenTutor: (firstBlock: Int, lastBlock: Int) -> Unit,
+        onBack: () -> Unit,
+        modifier: Modifier,
+    )
+
+    /**
+     * The tutor, on the passage that was on screen in the reader; with [question] (and [given], what was answered), on a question
+     * that was missed in Flux.
+     */
+    @Composable
+    fun Tutor(
+        documentId: String,
+        firstBlock: Int,
+        lastBlock: Int,
+        question: String?,
+        given: String?,
+        onOpenAiSettings: () -> Unit,
         onBack: () -> Unit,
         modifier: Modifier,
     )
@@ -189,6 +207,7 @@ internal object RealScreens : Screens {
         onExit: (ReaderExit) -> Unit,
         onOpenVoices: () -> Unit,
         onOpenSources: () -> Unit,
+        onOpenTutor: (firstBlock: Int, lastBlock: Int) -> Unit,
         onBack: () -> Unit,
         modifier: Modifier,
     ) = ReaderScreen(
@@ -204,7 +223,20 @@ internal object RealScreens : Screens {
         audioPlayer = { dismiss ->
             AudioPlayerSheet(onDismiss = dismiss, onOpenVoices = onOpenVoices, onOpenSources = onOpenSources)
         },
+        onOpenTutor = onOpenTutor,
     )
+
+    @Composable
+    override fun Tutor(
+        documentId: String,
+        firstBlock: Int,
+        lastBlock: Int,
+        question: String?,
+        given: String?,
+        onOpenAiSettings: () -> Unit,
+        onBack: () -> Unit,
+        modifier: Modifier,
+    ) = TutorScreen(documentId, firstBlock, lastBlock, onOpenAiSettings, onBack, modifier, question = question, given = given)
 
     @Composable
     override fun Recall(

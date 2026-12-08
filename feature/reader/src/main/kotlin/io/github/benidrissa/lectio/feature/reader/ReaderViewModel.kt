@@ -694,6 +694,9 @@ internal class ReaderViewModel(
     /** Where the list opens: the block at the top when the screen was last left, or the starting block the first time. */
     fun currentPosition(): Int = viewportFirst
 
+    /** The first and the last block on screen now: the passage the tutor is opened on. */
+    fun viewport(): IntRange = viewportFirst..viewportLast
+
     fun closeSheet() {
         _state.update { it.copy(sheet = null) }
         translation.onSheetClosed()

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tutor_title">Tuteur</string>
+    <string name="tutor_restart">Nouvelle conversation</string>
+
+    <string name="tutor_passage_label">Le passage</string>
+    <string name="tutor_passage_show">Afficher le passage</string>
+    <string name="tutor_passage_hide">Replier le passage</string>
+    <string name="tutor_passage_cut">L\'écran montrait plus de texte&#160;: le tuteur n\'en a que le début.</string>
+
+    <string name="tutor_intro_title">Travaillons ce passage</string>
+    <string name="tutor_intro_text">Le tuteur vous questionne avant d\'expliquer&#160;: c\'est en cherchant que l\'on comprend et que l\'on retient.</string>
+    <string name="tutor_start_help_title">Je ne comprends pas ce passage</string>
+    <string name="tutor_start_help_text">Le tuteur part de l\'endroit où vous bloquez.</string>
+    <string name="tutor_start_help_message">Je ne comprends pas ce passage.</string>
+    <string name="tutor_start_check_title">Vérifier que j\'ai compris</string>
+    <string name="tutor_start_check_text">Vous l\'expliquez de mémoire, il cherche ce qui manque.</string>
+    <string name="tutor_start_check_message">Vérifiez que j\'ai compris ce passage.</string>
+    <string name="tutor_start_or">Ou écrivez votre question ci-dessous.</string>
+
+    <string name="tutor_opening_title">Revenons sur cette question</string>
+    <string name="tutor_opening_label">Une question qui vous a résisté</string>
+    <string name="tutor_opening_given">Votre réponse&#160;: %1$s</string>
+    <string name="tutor_opening_unknown">Vous ne saviez pas.</string>
+    <string name="tutor_opening_start">En parler avec le tuteur</string>
+    <string name="tutor_opening_message_given">Je n\'ai pas su répondre à cette question&#160;: «&#160;%1$s&#160;» J\'avais répondu&#160;: «&#160;%2$s&#160;». Je voudrais y revenir avec vous.</string>
+    <string name="tutor_opening_message_unknown">Je n\'ai pas su répondre à cette question&#160;: «&#160;%1$s&#160;» Je ne savais pas. Je voudrais y revenir avec vous.</string>
+    <string name="tutor_sent_notice">Réponses écrites par l\'IA en ligne (Claude). Le passage et vos messages lui sont envoyés, avec votre clé&#160;: cela consomme votre crédit.</string>
+
+    <string name="tutor_field_hint">Votre réponse ou votre question</string>
+    <string name="tutor_send">Envoyer</string>
+    <string name="tutor_waiting">Le tuteur réfléchit…</string>
+    <string name="tutor_message_tutor">Le tuteur&#160;: %1$s</string>
+    <string name="tutor_message_reader">Vous&#160;: %1$s</string>
+    <string name="tutor_count">Message %1$d sur %2$d</string>
+    <string name="tutor_over">Cette conversation est terminée. Vous pouvez en commencer une autre sur ce passage.</string>
+
+    <string name="tutor_error_general">Le tuteur n\'a pas pu répondre. Votre message est resté dans le champ&#160;: vous pouvez le renvoyer.</string>
+    <string name="tutor_error_kept">Votre message est resté dans le champ.</string>
+    <string name="tutor_error_dismiss">Fermer</string>
+    <string name="tutor_open_settings">Ouvrir les réglages de l\'IA</string>
+
+    <string name="tutor_needs_ai_title">Le tuteur a besoin de l\'IA en ligne</string>
+    <string name="tutor_needs_ai_text">Pour l\'instant, seul le modèle en ligne (Claude) mène ce dialogue. Ajoutez votre clé et donnez votre accord dans les réglages de l\'IA. Le modèle installé sur le téléphone viendra plus tard.</string>
+    <string name="tutor_missing">Ce document est introuvable dans la bibliothèque.</string>
+    <string name="tutor_no_text">Il n\'y a pas de texte à l\'écran sur lequel travailler. Revenez au lecteur et ouvrez le tuteur sur un passage.</string>
+</resources>

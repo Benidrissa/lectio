@@ -96,6 +96,7 @@ import kotlin.math.roundToInt
  * @param startBlock the block to show first (a passage opened from a review card); null means the saved reading position.
  * @param audioBar the small audio bar shown at the bottom while the voice is active (from `:feature:player`).
  * @param audioPlayer the full audio player, shown when asked (from `:feature:player`).
+ * @param onOpenTutor opens the tutor on the passage on screen (its first and last block); null hides the tutor's button.
  */
 @Composable
 fun ReaderScreen(
@@ -109,6 +110,7 @@ fun ReaderScreen(
     startBlock: Int? = null,
     audioBar: @Composable (onOpenPlayer: () -> Unit) -> Unit = {},
     audioPlayer: @Composable (onDismiss: () -> Unit) -> Unit = {},
+    onOpenTutor: ((firstBlock: Int, lastBlock: Int) -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
     val viewModel: ReaderViewModel =
@@ -136,7 +138,7 @@ fun ReaderScreen(
                 },
         )
     // A new view model (another session or starting block) must open its own list, not keep the scroll state of the previous one.
-    key(viewModel) { ReaderHost(viewModel, onExit, onOpenVoices, onOpenSources, onBack, modifier, audioBar, audioPlayer) }
+    key(viewModel) { ReaderHost(viewModel, onExit, onOpenVoices, onOpenSources, onBack, modifier, audioBar, audioPlayer, onOpenTutor) }
 }
 
 @Composable
@@ -149,6 +151,7 @@ internal fun ReaderHost(
     modifier: Modifier = Modifier,
     audioBar: @Composable (onOpenPlayer: () -> Unit) -> Unit = {},
     audioPlayer: @Composable (onDismiss: () -> Unit) -> Unit = {},
+    onOpenTutor: ((firstBlock: Int, lastBlock: Int) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -176,7 +179,7 @@ internal fun ReaderHost(
             val document = state.document
             val content = state.content
             if (state.phase == ReaderPhase.READY && document != null && content != null) {
-                ReaderLoaded(viewModel, state, document, content, onExit, onOpenVoices, onOpenSources, onBack, audioBar, audioPlayer)
+                ReaderLoaded(viewModel, state, document, content, onExit, onOpenVoices, onOpenSources, onBack, audioBar, audioPlayer, onOpenTutor)
             } else {
                 StatusView(unavailable = state.phase == ReaderPhase.UNAVAILABLE, onBack = onBack)
             }
@@ -221,6 +224,7 @@ private fun ReaderLoaded(
     onBack: () -> Unit,
     audioBar: @Composable (onOpenPlayer: () -> Unit) -> Unit,
     audioPlayer: @Composable (onDismiss: () -> Unit) -> Unit,
+    onOpenTutor: ((firstBlock: Int, lastBlock: Int) -> Unit)?,
 ) {
     val blocks = content.blocks
     val lastIndex = blocks.lastIndex
@@ -518,6 +522,13 @@ private fun ReaderLoaded(
                                 onToggleTimer = viewModel::toggleTimer,
                                 onFinish = finishFromMenu,
                                 onTranslation = viewModel::openTranslationSheet,
+                                onTutor =
+                                    onOpenTutor?.let { open ->
+                                        {
+                                            val shown = viewModel.viewport()
+                                            open(shown.first, shown.last)
+                                        }
+                                    },
                             )
                             val translationDoc = state.translation.doc
                             if (state.direction != null && (translationDoc.display != TranslationDisplay.ORIGINAL || state.translation.usedHere || translationDoc.spentUsd > 0.0)) {
