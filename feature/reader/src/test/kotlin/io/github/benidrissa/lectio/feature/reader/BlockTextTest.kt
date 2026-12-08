@@ -99,8 +99,32 @@ class BlockTextTest {
     }
 
     @Test
+    fun aSentenceChosenInTheMiddleIsHeavierAndKeptOutOfTheDimmingAroundIt() {
+        // 0         1         2         3
+        // 0123456789012345678901234567890123456789
+        // Voyons cela. Le survol aide. Voir ici.
+        val three = Block(index = 4, kind = BlockKind.PARAGRAPH, text = "Voyons cela. Le survol aide. Voir ici.", sentenceStarts = listOf(0, 13, 29))
+        val chosen = TextRange(13, 28)
+        val text = buildBlockText(three, BlockOverlay(dimFrom = 0, kept = listOf(chosen), emphasis = listOf(chosen)), palette, null)
+        val heavy = text.spanStyles.single { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT }
+        assertEquals(13 to 28, heavy.start to heavy.end)
+        // Dimmed before and after, and nowhere inside the chosen sentence.
+        val dimmed = text.spanStyles.filter { it.item.color == palette.dimmed }.map { it.start to it.end }
+        assertEquals(listOf(0 to 13, 28 to three.text.length), dimmed)
+
+        // Two chosen sentences, given in the order the model named them: each is kept, the text between them is dimmed.
+        val two = listOf(TextRange(29, 38), TextRange(0, 12))
+        val both = buildBlockText(three, BlockOverlay(dimFrom = 0, kept = two, emphasis = two), palette, null)
+        assertEquals(listOf(12 to 29), both.spanStyles.filter { it.item.color == palette.dimmed }.map { it.start to it.end })
+        assertEquals(2, both.spanStyles.count { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT })
+        // A range that reaches past the text is cut to it, and nothing is drawn backwards.
+        val odd = buildBlockText(three, BlockOverlay(dimFrom = 0, kept = listOf(TextRange(30, 500))), palette, null)
+        assertEquals(listOf(0 to 30), odd.spanStyles.filter { it.item.color == palette.dimmed }.map { it.start to it.end })
+    }
+
+    @Test
     fun theSentencePutForwardBySkimIsHeavierAndTheRestIsDimmed() {
-        val text = buildBlockText(block, BlockOverlay(dimFrom = 16, emphasis = TextRange(0, 15)), palette, null)
+        val text = buildBlockText(block, BlockOverlay(dimFrom = 16, emphasis = listOf(TextRange(0, 15))), palette, null)
         val heavy = text.spanStyles.single { it.item.fontWeight == SKIM_EMPHASIS_WEIGHT }
         assertEquals(0, heavy.start)
         assertEquals(15, heavy.end)

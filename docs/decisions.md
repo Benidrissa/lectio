@@ -529,7 +529,49 @@ formule seulement si elle garde le signe. Une formule en couleurs est rendue dan
 d'origine, un cadre vide marque la place. Un document importé avant cette version garde ses trous : il faut l'importer de
 nouveau, et le supprimer d'abord efface sa position de lecture et son historique.
 
-## 25. Ce que cette version ne fait pas
+## 25. Repères IA : l'IA désigne la phrase à mettre en avant, une page à la fois et sur demande
+
+Le survol met en avant la première phrase de chaque paragraphe (voir 15). C'est une règle, et elle se trompe souvent : la
+première phrase est fréquemment une transition ou l'annonce d'un exemple, pas l'idée du paragraphe. Cette version essaie de
+laisser un modèle choisir la phrase, et se donne d'abord les moyens de juger si cela vaut la peine.
+
+**Ce qui est fait.** En mode survol, un bouton « Repères IA » (ligne du survol et menu) ouvre un panneau qui dit ce qui
+partirait : les paragraphes à l'écran dont le survol ne garde que la première phrase, leur nombre et leurs mots. Un appui sur
+« Demander à l'IA » envoie une seule demande. Le modèle reçoit les paragraphes, leurs phrases numérotées, et les titres qui
+les situent ; il répond par des numéros (`core/highlight`). Le lecteur dessine alors la phrase choisie à la place de la
+première : elle porte la graisse du survol, et le reste du paragraphe est atténué des deux côtés. Deux phrases au plus par
+paragraphe. Là où le modèle garde la première phrase, rien ne change.
+
+**L'IA désigne, elle n'écrit pas.** Aucun texte du modèle n'est affiché : seulement des numéros, vérifiés (paragraphe
+demandé, phrase qui existe). Une réponse fausse coûte une phrase mal choisie, jamais un texte inventé. Un toucher ouvre
+toujours le paragraphe entier, et les titres, résumés et conclusions restent affichés comme avant.
+
+**Mesurer avant d'automatiser.** Après chaque demande le panneau donne trois chiffres : dans combien de paragraphes le
+modèle a choisi une autre phrase que la première, la durée, et le coût réel (d'après ce que le service dit avoir consommé et
+la table de prix de l'application, `CloudPricing`). Un interrupteur remet les premières phrases, pour comparer les deux sur la
+même page. Si le modèle confirme presque toujours la première phrase, l'idée s'arrête là ; s'il lit mieux, l'étape suivante
+fera le travail en avance de la lecture, en gardant les réponses.
+
+**Deux modèles, au choix du lecteur.** Choisir une phrase parmi celles qu'on lui donne est une tâche simple. Le panneau
+propose donc, en plus du modèle de l'application (Claude Opus 5.5), un petit modèle environ quarante fois moins cher (Claude
+Haiku 5.5), pour comparer qualité et coût sur ses propres pages. `LlmRequest.cloudModel` porte ce choix ; aucune autre
+demande de l'application ne l'utilise, et rien ne bascule sur le petit modèle sans que le lecteur l'ait choisi. Le service
+n'a pas de repli pour ce modèle quand il décline une demande : elle échoue, et le panneau le dit.
+
+**Rien ne part tout seul.** Pas d'analyse en avance, pas de chapitre entier : une demande par appui, pour la page affichée.
+Un paragraphe déjà envoyé pendant la visite n'est pas renvoyé. Il faut la clé et l'accord du lecteur (voir 4), comme pour la
+traduction et le tuteur.
+
+**Honnêteté.** Ces repères aident à s'orienter. Rien ne montre qu'ils aident à retenir : le bénéfice connu du survol tient à
+la couverture de tout le texte (voir 15), et le panneau le rappelle.
+
+**Limites connues.** Les choix ne sont pas enregistrés : ils s'effacent en quittant le document, et une nouvelle visite
+paierait de nouveau. La voix du survol et le budget de temps suivent encore les premières phrases. Seul le cloud répond ; le
+modèle du téléphone n'a pas été mesuré sur cette tâche. Une demande annulée en quittant l'écran peut être facturée sans être
+comptée. Rien de tout cela n'a tourné avec une vraie clé : la qualité des choix, la durée et le coût réels sont précisément
+ce que cette étape sert à mesurer.
+
+## 26. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

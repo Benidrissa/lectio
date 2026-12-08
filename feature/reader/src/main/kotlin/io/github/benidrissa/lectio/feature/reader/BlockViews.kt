@@ -199,6 +199,11 @@ internal class BlockEnv(
     val onOpenImage: (Int) -> Unit = {},
     /** Draws the pieces of the original pages that stand in the text (formulas printed as shapes). Null without the original. */
     val clips: ClipSource? = null,
+    /**
+     * The sentences an AI chose for the skim mode, by block (indices in the block): where there are some, they are put forward in
+     * place of the first sentence. Empty when nothing was asked, or while the person compares with the first sentences.
+     */
+    val keys: Map<Int, List<Int>> = emptyMap(),
 ) {
     /** How the skeleton treats [block], leaving pictures, and formulas, code and tables (which have no first sentence), whole. */
     private fun skeletonLevel(block: Block): SkimLevel {
@@ -228,26 +233,46 @@ internal class BlockEnv(
             else -> skeletonLevel(block)
         }
 
+    /**
+     * The sentences an AI chose in [block], when the skim mode is to draw them in place of the first one: only in a paragraph of
+     * which the skeleton keeps the first sentence, and only sentences the block has. A choice that is the first sentence alone
+     * changes nothing, and is empty here: the paragraph is then drawn exactly as without the AI.
+     */
+    private fun chosen(block: Block): List<Int> {
+        if (!skim || keys.isEmpty() || !block.isProse) return emptyList()
+        val picks = keys[block.index] ?: return emptyList()
+        if (skeletonLevel(block) != SkimLevel.FIRST_SENTENCE) return emptyList()
+        val valid = picks.filter { it in block.sentenceStarts.indices && !spokenRange(block, it).collapsed }
+        return if (valid == FIRST_ONLY) emptyList() else valid
+    }
+
     /** Where the dimmed part of the text starts, or null when nothing is dimmed. */
     fun dimFrom(block: Block): Int? =
         when (levelOf(block)) {
             SkimLevel.FULL -> null
             SkimLevel.DIMMED -> 0
-            SkimLevel.FIRST_SENTENCE -> block.sentenceStarts.getOrNull(1)
+            // With sentences chosen by the AI the whole paragraph is dimmed, and they are kept out of the dimming (see [kept]).
+            SkimLevel.FIRST_SENTENCE -> if (chosen(block).isNotEmpty()) 0 else block.sentenceStarts.getOrNull(1)
         }
 
+    /** The sentences that stay in the colour of the text inside the dimmed part of [block]: those the AI chose, while it is dimmed. */
+    fun kept(block: Block): List<TextRange> =
+        if (levelOf(block) == SkimLevel.FIRST_SENTENCE) chosen(block).map { spokenRange(block, it) } else emptyList()
+
     /**
-     * The sentence the skim mode puts forward in [block]: the first one of every paragraph of the skeleton. It stays put forward once
-     * the paragraph is opened, so that the thread of first sentences remains visible (and the text does not move under the finger).
+     * The sentences the skim mode puts forward in [block]: the first one of every paragraph of the skeleton, or the ones an AI chose
+     * in its place. They stay put forward once the paragraph is opened, so that the thread of these sentences remains visible (and
+     * the text does not move under the finger).
      */
-    fun emphasis(block: Block): TextRange? {
-        if (!skim || !block.isProse || block.sentenceStarts.isEmpty()) return null
-        if (skeletonLevel(block) != SkimLevel.FIRST_SENTENCE) return null
-        return spokenRange(block, 0).takeIf { !it.collapsed }
+    fun emphasis(block: Block): List<TextRange> {
+        if (!skim || !block.isProse || block.sentenceStarts.isEmpty()) return emptyList()
+        if (skeletonLevel(block) != SkimLevel.FIRST_SENTENCE) return emptyList()
+        return chosen(block).ifEmpty { FIRST_ONLY }.map { spokenRange(block, it) }.filter { !it.collapsed }
     }
 
     private companion object {
         val WHOLE_BLOCK_KINDS = setOf(BlockKind.CODE, BlockKind.TABLE, BlockKind.FORMULA)
+        val FIRST_ONLY = listOf(0)
     }
 }
 
@@ -495,14 +520,16 @@ private fun RichText(
     // The search works on the original text: while it is open the reader shows the original, so a translation has no matches.
     val matchesHere = if (translated == null) env.search?.byBlock?.get(index) else null
     val currentHere = if (translated == null) env.search?.currentMatch?.takeIf { it.block == index } else null
-    // The sentence put forward is the first one of the ORIGINAL; on a translation it is the translated sentences that carry it.
+    // The sentences put forward are sentences of the ORIGINAL; on a translation it is the translated sentences that carry them.
     val emphasis = env.emphasis(source)
+    val kept = if (dimFrom != null) env.kept(source) else emptyList()
     val shownDim = if (translated != null && dimFrom != null) mapDimFrom(source, translated, dimFrom) else dimFrom
     val overlay =
-        remember(block, shownDim, emphasis, marksHere, spokenHere, matchesHere, currentHere) {
+        remember(block, shownDim, emphasis, kept, marksHere, spokenHere, matchesHere, currentHere) {
             BlockOverlay(
                 dimFrom = shownDim,
-                emphasis = emphasis?.let { if (translated == null) it else mapSourceRange(source, translated, it) },
+                kept = kept.mapNotNull { if (translated == null) it else mapSourceRange(source, translated, it) },
+                emphasis = emphasis.mapNotNull { if (translated == null) it else mapSourceRange(source, translated, it) },
                 passages = marksHere.orEmpty().mapNotNull { if (translated == null) it.range else mapSourceRange(source, translated, it.range) },
                 spoken = spokenHere?.let { if (translated == null) spokenRange(block, it.sentence) else spokenRange(block, if (it.sentence < 0) -1 else translated.targetSentence(it.sentence)) },
                 matches = matchesHere.orEmpty().map { TextRange(it.start, it.end) },
@@ -521,10 +548,10 @@ private fun RichText(
             val roomDp = if (softWrap) clipRoomDp(source, env, under = !rendering.drivesFocus) else Float.MAX_VALUE
             val roomSp = if (softWrap) with(LocalDensity.current) { roomDp.dp.toSp().value } else 0f
             val fontSp = textStyle.fontSize.value
-            remember(clips, fontSp, roomSp, ink, env.palette.dimmed, shownDim, env.clips, index) {
+            remember(clips, fontSp, roomSp, ink, env.palette.dimmed, shownDim, overlay.kept, env.clips, index) {
                 clips.associate { span ->
                     val clip = checkNotNull(span.clip)
-                    val tint = if (shownDim != null && span.start >= shownDim) env.palette.dimmed else ink
+                    val tint = if (shownDim != null && span.start >= shownDim && !overlay.kept.holds(span.start)) env.palette.dimmed else ink
                     clipId(span) to clipInlineContent(span, clip, clipSize(clip, fontSp, roomSp), tint, env.clips, "reader_clip_${index}_${span.start}")
                 }
             }
@@ -563,6 +590,22 @@ private fun RichText(
     // person has turned the translation on: before, a touch of any length is a touch.
     val longPressable = block.isTranslatable && env.translation.longPressEnabled
     val peekLabel = stringResource(R.string.reader_tr_block_action_peek)
+    // What a touch means is read when the touch happens: the gesture handler lives longer than the state it was started with (the
+    // dimming changes when a paragraph is opened, and when the sentences chosen by the AI arrive).
+    val onTap by rememberUpdatedState<(Int) -> Boolean> { offset ->
+        // A sentence kept out of the dimming is not "the dimmed part": while the voice reads, a touch on it moves the voice.
+        when (tapAction(skimManaged, shownDim.takeUnless { overlay.kept.holds(offset) }, offset, audioActive)) {
+            TapAction.TOGGLE_REVEAL -> {
+                onToggle(index)
+                true
+            }
+            TapAction.SEEK_VOICE -> {
+                onSeek(index, if (translated == null) block.sentenceAt(offset).coerceAtLeast(0) else sourceSentenceAt(block, translated, offset))
+                true
+            }
+            TapAction.NONE -> false
+        }
+    }
     val tagged = if (translated != null) textStyle.copy(localeList = env.translation.locale ?: textStyle.localeList) else textStyle
     Text(
         text = annotated,
@@ -591,23 +634,14 @@ private fun RichText(
                     longPressEnabled = longPressable,
                     layout = layout,
                     onLongPress = { offset -> onLongPress(index, offset, translated != null) },
-                ) { offset ->
-                    when (tapAction(skimManaged, shownDim, offset, audioActive)) {
-                        TapAction.TOGGLE_REVEAL -> {
-                            onToggle(index)
-                            true
-                        }
-                        TapAction.SEEK_VOICE -> {
-                            onSeek(index, if (translated == null) block.sentenceAt(offset).coerceAtLeast(0) else sourceSentenceAt(block, translated, offset))
-                            true
-                        }
-                        TapAction.NONE -> false
-                    }
-                }
+                ) { offset -> onTap(offset) }
                 // Last, after the padding and the weight above: the tracker reports the text's own corner.
                 .then(track.modifier),
     )
 }
+
+/** True when [offset] falls inside one of the ranges. */
+private fun List<TextRange>.holds(offset: Int): Boolean = any { offset >= it.min && offset < it.max }
 
 /**
  * Touches on text. A short touch gives [onTap] the character offset; it says whether it used the touch: if it did not, the touch is

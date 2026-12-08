@@ -11,6 +11,7 @@ import io.github.benidrissa.lectio.model.AudioError
 import io.github.benidrissa.lectio.model.AudioRequest
 import io.github.benidrissa.lectio.model.AudioState
 import io.github.benidrissa.lectio.model.AudioStatus
+import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.Coach
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentRepository
@@ -128,6 +129,17 @@ internal class ReaderViewModel(
             viewport = { viewportFirst..viewportLast },
         )
 
+    /** The sentences an AI chooses for the skim mode, asked for page by page (see [KeySentenceController]). */
+    private val keySentences =
+        KeySentenceController(
+            llm = ai,
+            scope = scope,
+            state = { _state.value },
+            update = { change -> _state.update(change) },
+            viewport = { viewportFirst..viewportLast },
+            compute = compute,
+        )
+
     private var ticker: Job? = null
     private var positionJob: Job? = null
     private var seenJob: Job? = null
@@ -216,6 +228,7 @@ internal class ReaderViewModel(
                 skimEvidence = evidence,
                 listeningEvidence = listeningEvidence,
                 skimWarning = skim,
+                keysOffered = keySentences.offered,
             )
         }
         // What the voice is doing is known before anything is proposed: a voice already reading this document is left alone.
@@ -485,6 +498,19 @@ internal class ReaderViewModel(
     fun toggleTimer() {
         _state.update { it.copy(timerHidden = !it.timerHidden) }
     }
+
+    // ---- the sentences an AI chooses for the skim mode -----------------------------------------------------------------------
+
+    /** « Repères IA »: the sheet that says what would be sent for the page on screen. Nothing is sent by opening it. */
+    fun openKeySentences() = keySentences.openSheet()
+
+    /** « Demander à l'IA »: one request, for the paragraphs on screen that were not sent yet. */
+    fun askKeySentences() = keySentences.ask()
+
+    fun setKeyModel(model: CloudModel) = keySentences.setModel(model)
+
+    /** Shows the sentences the AI chose, or the first sentences again, to compare them on the same page. */
+    fun showKeySentences(shown: Boolean) = keySentences.setShown(shown)
 
     // ---- marks of the pre-questions ----------------------------------------------------------------------------------------
 

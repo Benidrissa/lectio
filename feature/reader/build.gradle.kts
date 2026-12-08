@@ -30,6 +30,7 @@ android {
 
 dependencies {
     implementation(project(":core:ui"))
+    implementation(project(":core:highlight"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)

@@ -330,7 +330,7 @@ private fun StepSlider(
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
     Row(
         Modifier
             .fillMaxWidth()

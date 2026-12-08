@@ -46,8 +46,13 @@ internal data class BlockPalette(
 internal data class BlockOverlay(
     /** Everything from here to the end is dimmed (skim mode). 0 dims the whole block. */
     val dimFrom: Int? = null,
-    /** The sentence the skim mode puts forward: it is set in a heavier weight, so that the eye goes from one to the next. */
-    val emphasis: TextRange? = null,
+    /**
+     * The sentences that stay in the colour of the text inside the dimmed part: those an AI chose in a paragraph, when they are not
+     * the first one. Empty when the dimming simply starts after the first sentence.
+     */
+    val kept: List<TextRange> = emptyList(),
+    /** The sentences the skim mode puts forward: they are set in a heavier weight, so that the eye goes from one to the next. */
+    val emphasis: List<TextRange> = emptyList(),
     /** Passages that answer one of the person's questions. */
     val passages: List<TextRange> = emptyList(),
     /** The sentence the voice is reading. */
@@ -95,7 +100,7 @@ internal fun buildBlockText(
         }
     if (locale != null && text.isNotEmpty()) builder.addStyle(SpanStyle(localeList = locale), 0, text.length)
     // First, so that the bold words of the text itself stay bolder than the sentence around them.
-    overlay.emphasis?.let { range ->
+    for (range in overlay.emphasis) {
         val start = range.min.coerceIn(0, text.length)
         val end = range.max.coerceIn(0, text.length)
         if (end > start) builder.addStyle(SpanStyle(fontWeight = SKIM_EMPHASIS_WEIGHT), start, end)
@@ -133,8 +138,15 @@ internal fun buildBlockText(
         }
     }
     overlay.dimFrom?.let { from ->
-        val start = from.coerceIn(0, text.length)
-        if (start < text.length) builder.addStyle(SpanStyle(color = palette.dimmed), start, text.length)
+        // The dimmed colour is laid around the sentences kept out of it, which stay in the colour of the text.
+        var at = from.coerceIn(0, text.length)
+        for (range in overlay.kept.sortedBy { it.min }) {
+            val keepStart = range.min.coerceIn(at, text.length)
+            val keepEnd = range.max.coerceIn(keepStart, text.length)
+            if (keepStart > at) builder.addStyle(SpanStyle(color = palette.dimmed), at, keepStart)
+            at = keepEnd
+        }
+        if (at < text.length) builder.addStyle(SpanStyle(color = palette.dimmed), at, text.length)
     }
     for (range in overlay.passages) builder.addBackground(range, palette.answerPassage, text.length)
     overlay.spoken?.let { builder.addBackground(it, palette.spoken, text.length) }

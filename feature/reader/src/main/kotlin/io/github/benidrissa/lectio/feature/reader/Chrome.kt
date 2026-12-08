@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
@@ -47,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -190,6 +192,8 @@ internal fun ReaderTopBar(
     modifier: Modifier = Modifier,
     onTranslation: () -> Unit = {},
     onTutor: (() -> Unit)? = null,
+    /** Opens the sheet of the sentences an AI chooses for the skim mode; null (skim off, no AI wired) hides its line. */
+    onKeySentences: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     LectioTopBar(
@@ -241,6 +245,12 @@ internal fun ReaderTopBar(
                     MenuEntry(R.string.reader_menu_skim_info, "reader_menu_skim_info") {
                         menuOpen = false
                         onSkimInfo()
+                    }
+                    if (onKeySentences != null) {
+                        MenuEntry(R.string.reader_keys_menu, "reader_menu_keys") {
+                            menuOpen = false
+                            onKeySentences()
+                        }
                     }
                     if (hasTimer) {
                         MenuEntry(if (timerHidden) R.string.reader_menu_timer_show else R.string.reader_menu_timer_hide, "reader_menu_timer") {
@@ -342,16 +352,55 @@ internal fun SourcesBadge(evidence: Evidence, onOpenSources: () -> Unit, modifie
     }
 }
 
-/** The evidence badge of the skim mode, which opens the sources, and the button that brings the warning back. */
+/**
+ * The evidence badge of the skim mode, which opens the sources, the button that brings the warning back and, when an AI is wired
+ * ([onKeySentences]), the way to the sentences it chooses for the page.
+ */
 @Composable
-internal fun SkimBadgeRow(evidence: Evidence?, onOpenSources: () -> Unit, onShowWarning: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SkimBadgeRow(
+    evidence: Evidence?,
+    onOpenSources: () -> Unit,
+    onShowWarning: () -> Unit,
+    modifier: Modifier = Modifier,
+    onKeySentences: (() -> Unit)? = null,
+) {
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (evidence != null) SourcesBadge(evidence, onOpenSources, Modifier.testTag("reader_skim_badge"))
         }
+        if (onKeySentences != null) {
+            TextButton(onClick = onKeySentences, modifier = Modifier.heightIn(min = 48.dp).testTag("reader_skim_keys")) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.reader_keys_action), maxLines = 1)
+            }
+        }
         IconButton(onClick = onShowWarning, modifier = Modifier.touchTarget().testTag("reader_skim_info")) {
             Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.reader_skim_info), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Once an AI has chosen sentences: the switch that puts the first sentences back and the AI's again, to compare them on the page. */
+@Composable
+internal fun KeysCompareRow(shown: Boolean, onShown: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = shown, role = Role.Switch, onValueChange = onShown)
+            .padding(start = 16.dp, end = 16.dp)
+            .testTag("reader_skim_keys_compare"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.reader_keys_compare),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = shown, onCheckedChange = null)
     }
 }
 

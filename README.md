@@ -34,7 +34,9 @@ portent sur des textes informatifs.
 
 **Survol** *(preuve modérée, pour les idées principales)* — la première phrase de chaque paragraphe est mise en avant, le reste
 est atténué ; un toucher affiche un paragraphe en entier. Une barre montre les parties déjà parcourues, un minuteur répartit
-votre temps sur tout le document.
+votre temps sur tout le document. À l'essai, avec l'IA cloud : le bouton « Repères IA » fait choisir par le modèle, pour la page
+affichée, la phrase qui porte l'idée de chaque paragraphe, à la place de la première ; le panneau donne le coût et la durée de
+chaque demande, et un interrupteur remet les premières phrases pour comparer.
 
 **Pré-questions** *(preuve élevée, pour l'information visée)* — avant de lire, des questions vous sont **fournies** et vous
 essayez d'y répondre (au clavier, à la voix, ou dans votre tête). Chaque question est reliée au passage qui y répond ; une
@@ -107,7 +109,8 @@ voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée vous-même (d
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
 sur lequel vous appuyez longuement pour en demander la traduction. Le tuteur envoie le passage affiché, le titre du document
-et celui de la section, et vos messages, seulement quand vous lui écrivez.
+et celui de la section, et vos messages, seulement quand vous lui écrivez. Les repères IA du survol envoient les paragraphes
+affichés et les titres qui les situent, seulement quand vous appuyez sur « Demander à l'IA ».
 
 ## Qui écrit les questions ?
 

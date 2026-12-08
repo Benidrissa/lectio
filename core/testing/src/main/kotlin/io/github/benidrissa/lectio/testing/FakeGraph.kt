@@ -38,6 +38,7 @@ import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LlmUsage
 import io.github.benidrissa.lectio.model.LookupRequest
 import io.github.benidrissa.lectio.model.NewDocument
 import io.github.benidrissa.lectio.model.OtherMeaning
@@ -667,6 +668,16 @@ class FakeAi : AiManager {
         listOf(AiModelInfo("gemma-4-e2b", "Gemma 4 E2B", 2_580_000_000, "Apache 2.0", "Pour les téléphones récents avec 8 Go de mémoire ou plus.", 8))
     var reply: String? = null
 
+    /** Everything the model was asked, oldest first. */
+    val requests = ArrayList<LlmRequest>()
+
+    /** What an answer says it used and which model wrote it, for the tests that add up a cost. */
+    var usage: LlmUsage? = null
+    var model: String = "fake"
+
+    /** When set, the next requests fail with it. */
+    var failure: LlmException? = null
+
     fun set(status: AiStatus) {
         _status.value = status
     }
@@ -680,7 +691,9 @@ class FakeAi : AiManager {
 
     override suspend fun complete(request: LlmRequest): LlmReply {
         val engine = ready() ?: throw LlmException(LlmFailure.NOT_READY)
-        return LlmReply(reply ?: "OK", engine, "fake")
+        requests.add(request)
+        failure?.let { throw it }
+        return LlmReply(reply ?: "OK", engine, model, usage = usage)
     }
 
     override fun downloadModel(id: String, allowMetered: Boolean) = _status.update { it.copy(installedModel = catalog.firstOrNull { m -> m.id == id }) }
