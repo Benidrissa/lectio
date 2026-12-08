@@ -7,6 +7,10 @@ import io.github.benidrissa.lectio.engagement.LectioEngagement
 import io.github.benidrissa.lectio.feed.service.FeedServiceImpl
 import io.github.benidrissa.lectio.feed.service.FeedSourcesImpl
 import io.github.benidrissa.lectio.feed.service.FeedSupplySource
+import io.github.benidrissa.lectio.feed.service.PaceAdvisor
+import io.github.benidrissa.lectio.feed.service.PaceSource
+import io.github.benidrissa.lectio.feed.service.QuestBoardReader
+import io.github.benidrissa.lectio.feed.service.QuestSource
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.FeedService
 import kotlinx.coroutines.CancellationException
@@ -20,7 +24,15 @@ import kotlinx.coroutines.launch
  * What the app shell needs of Flux: the service and the supply count for the screen, and what decides where the app opens.
  * [service] is null when the layer could not be built; the app then opens on the library and Flux shows a line saying so.
  */
-internal class FeedModule(val service: FeedService?, val supply: FeedSupplySource?, private val switch: FluxSwitch) {
+internal class FeedModule(
+    val service: FeedService?,
+    val supply: FeedSupplySource?,
+    private val switch: FluxSwitch,
+    /** The quests of the day, read from the same log as the service; null when the layer could not be built. */
+    val quests: QuestSource? = null,
+    /** How to adapt a run to the person, read from the same log; null when the layer could not be built. */
+    val pace: PaceSource? = null,
+) {
     /** What is known at once of the preferences that decide where the app opens; null when Flux cannot be used. */
     fun startPrefs(): EngagementPrefs? =
         if (service == null) null else EngagementPrefs(enabled = switch.enabled && !switch.failedStart)
@@ -57,7 +69,7 @@ internal class FeedModule(val service: FeedService?, val supply: FeedSupplySourc
                     )
                 val service = MirroringFeedService(FeedServiceImpl(engagement.store, sources, data.reviews), switch)
                 scope.launch { service.correctMirror() }
-                FeedModule(service, sources, switch)
+                FeedModule(service, sources, switch, QuestBoardReader(engagement.store, sources), PaceAdvisor(engagement.store))
             } catch (oom: OutOfMemoryError) {
                 throw oom
             } catch (_: Throwable) {

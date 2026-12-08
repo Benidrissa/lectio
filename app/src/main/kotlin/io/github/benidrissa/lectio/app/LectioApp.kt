@@ -40,6 +40,8 @@ import io.github.benidrissa.lectio.app.reminders.ReminderPromise
 import io.github.benidrissa.lectio.app.reminders.reminderPromise
 import io.github.benidrissa.lectio.feature.feed.LocalFeed
 import io.github.benidrissa.lectio.feature.feed.LocalFeedSupply
+import io.github.benidrissa.lectio.feature.feed.LocalPace
+import io.github.benidrissa.lectio.feature.feed.LocalQuests
 import io.github.benidrissa.lectio.feature.feed.NoFeed
 import io.github.benidrissa.lectio.feature.library.ImportRequest
 import io.github.benidrissa.lectio.feature.settings.LocalFeedSettings
@@ -91,6 +93,8 @@ internal fun LectioApp(
         }
     CompositionLocalProvider(
         LocalGraph provides graph,
+        LocalQuests provides feed?.quests,
+        LocalPace provides feed?.pace,
         LocalFeed provides (feed?.service ?: NoFeed),
         LocalFeedSupply provides feed?.supply,
         LocalFeedSettings provides feedSettings,

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The quests of the day: the block of the recap and of the end state, the chip of the header, the line under an answer, and their part of « Comment ça marche ». -->
+    <string name="flux_quests_title">Quêtes du jour</string>
+    <string name="flux_quests_count">%1$d sur %2$d</string>
+    <string name="flux_quests_chip">Quêtes %1$d/%2$d</string>
+    <string name="flux_quests_chip_description">Quêtes du jour&#160;: %1$d sur %2$d</string>
+    <string name="flux_quests_show_why">Afficher pourquoi chaque quête compte</string>
+    <string name="flux_quests_hide_why">Masquer pourquoi chaque quête compte</string>
+    <string name="flux_quests_all_done">Toutes les quêtes du jour sont accomplies.</string>
+    <string name="flux_quest_progress">%1$d sur %2$d</string>
+    <string name="flux_quest_complete">Accomplie</string>
+    <string name="flux_quest_done_line">Quête accomplie&#160;: %s</string>
+
+    <string name="flux_quest_effort_name">Sans filet</string>
+    <plurals name="flux_quest_effort_goal">
+        <item quantity="one">%d réponse de mémoire, sans demander l\'indice</item>
+        <item quantity="other">%d réponses de mémoire, sans demander l\'indice</item>
+    </plurals>
+    <string name="flux_quest_effort_why">Chercher sans aide, même sans trouver, prépare la mémoire à retenir la réponse.</string>
+
+    <string name="flux_quest_right_name">De tête</string>
+    <plurals name="flux_quest_right_goal">
+        <item quantity="one">%d réponse juste, sans demander l\'indice</item>
+        <item quantity="other">%d réponses justes, sans demander l\'indice</item>
+    </plurals>
+    <string name="flux_quest_right_why">Retrouver de tête renforce davantage que relire.</string>
+
+    <string name="flux_quest_lucid_name">Lucide</string>
+    <plurals name="flux_quest_lucid_goal">
+        <item quantity="one">%d pari juste&#160;: sûr et juste, ou pas sûr et à côté</item>
+        <item quantity="other">%d paris justes d\'affilée&#160;: sûr et juste, ou pas sûr et à côté</item>
+    </plurals>
+    <string name="flux_quest_lucid_why">Savoir ce que l\'on sait vraiment, c\'est le contraire de l\'illusion de connaître.</string>
+
+    <string name="flux_quest_revenge_name">Revanche</string>
+    <plurals name="flux_quest_revenge_goal">
+        <item quantity="one">Retrouver %d idée manquée un autre jour</item>
+        <item quantity="other">Retrouver %d idées manquées un autre jour</item>
+    </plurals>
+    <string name="flux_quest_revenge_why">Une erreur corrigée, puis retrouvée un autre jour, tient mieux.</string>
+
+    <string name="flux_quest_long_memory_name">Longue mémoire</string>
+    <plurals name="flux_quest_long_memory_goal">
+        <item quantity="one">Retrouver %d idée vue il y a une semaine ou plus</item>
+        <item quantity="other">Retrouver %d idées vues il y a une semaine ou plus</item>
+    </plurals>
+    <string name="flux_quest_long_memory_why">Une idée retrouvée après un long délai s\'ancre mieux qu\'une idée revue trop tôt.</string>
+
+    <string name="flux_quest_two_books_name">Mélange</string>
+    <plurals name="flux_quest_two_books_goal">
+        <item quantity="one">Répondre juste sur %d document</item>
+        <item quantity="other">Répondre juste sur %d documents différents</item>
+    </plurals>
+    <string name="flux_quest_two_books_why">Passer d\'un sujet à l\'autre oblige à distinguer les idées.</string>
+
+    <string name="flux_quest_aloud_name">De vive voix</string>
+    <plurals name="flux_quest_aloud_goal">
+        <item quantity="one">%d réponse dictée</item>
+        <item quantity="other">%d réponses dictées</item>
+    </plurals>
+    <string name="flux_quest_aloud_why">Dire une idée à voix haute aide à la retenir.</string>
+
+    <string name="flux_how_quests_title">Les quêtes du jour</string>
+    <string name="flux_how_quests">Trois objectifs par jour, choisis parmi ce que votre fil peut vraiment vous demander ce jour-là. Chacun correspond à une façon d\'apprendre qui marche&#160;: chercher sans aide, parier juste sur ce que l\'on sait, réparer une erreur, retrouver une idée après un long délai, mélanger les sujets.</string>
+    <string name="flux_how_quests_pay">Une quête ne rapporte aucun point et ne change aucun niveau&#160;: seules vos réponses de mémoire comptent. La seconde chance d\'une carte manquée ne fait avancer aucune quête.</string>
+</resources>

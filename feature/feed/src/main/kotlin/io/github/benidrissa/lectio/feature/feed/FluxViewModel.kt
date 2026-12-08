@@ -8,6 +8,8 @@ import io.github.benidrissa.lectio.feed.Contest
 import io.github.benidrissa.lectio.feed.Thresholds
 import io.github.benidrissa.lectio.feed.service.FeedSupply
 import io.github.benidrissa.lectio.feed.service.FeedSupplySource
+import io.github.benidrissa.lectio.feed.service.PaceSource
+import io.github.benidrissa.lectio.feed.service.QuestSource
 import io.github.benidrissa.lectio.model.AnswerMode
 import io.github.benidrissa.lectio.model.Confidence
 import io.github.benidrissa.lectio.model.Dictation
@@ -18,6 +20,7 @@ import io.github.benidrissa.lectio.model.FeedItem
 import io.github.benidrissa.lectio.model.FeedOutcome
 import io.github.benidrissa.lectio.model.FeedRun
 import io.github.benidrissa.lectio.model.FeedService
+import io.github.benidrissa.lectio.model.Freshness
 import io.github.benidrissa.lectio.model.JudgeMode
 import io.github.benidrissa.lectio.model.Scoreboard
 import io.github.benidrissa.lectio.model.Verdict
@@ -59,6 +62,16 @@ internal class FluxViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val workDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** The quests of the day; null (the default) leaves them out. */
+    private val quests: QuestSource? = null,
+    /** How to adapt a run to the person; null (the default) leaves every run as the planner made it. */
+    private val pace: PaceSource? = null,
+    /**
+     * Whether the tutor could answer now (it only answers with the cloud model, the person's key and agreement). Asked each time
+     * a talk is about to be proposed: proposing, at the moment a person is about to leave, a talk that opens on a page of
+     * settings would be the opposite of a way back. A failure reads as "not ready".
+     */
+    private val tutorReady: suspend () -> Boolean = { true },
 ) : ViewModel() {
     private val mutable = MutableStateFlow(FluxState())
     val state: StateFlow<FluxState> = mutable.asStateFlow()
@@ -257,6 +270,8 @@ internal class FluxViewModel(
         updateCard(index, card.item.key) { it.copy(phase = CardPhase.SKIPPED) }
         viewModelScope.launch {
             call { feed.skip(card.item) }
+            // A card passed is a signal the log does not hold: the rest of the run is adapted before the next card shows.
+            applyPace(index, s.runId)
             // Not if the person already moved on, or the run was replaced, while the service answered.
             val now = mutable.value
             if (now.screen == FluxScreenKind.CARDS && now.index == index && now.cards.getOrNull(index)?.item?.key == card.item.key) advance()
@@ -289,8 +304,15 @@ internal class FluxViewModel(
                 // The recap counts the correcting row the contest wrote, read from the log.
                 val extra = call { feed.events().filter { Contest.originalId(it) == eventId }.sumOf { it.points } } ?: 0
                 updateCard(index, key) { it.copy(correctionPoints = extra) }
+                // A contested answer counts as right for the quests: it may complete one.
+                readQuests(index, key)
             }
         }
+    }
+
+    /** The person opened the tutor from the card [key]: the recap does not propose that talk again. */
+    fun tutorOpened(key: String) {
+        mutable.update { s -> s.copy(cards = s.cards.map { if (it.item.key == key && it.tutorOffer) it.copy(tutorOpened = true) else it }) }
     }
 
     /** « Cette carte est inutile ». */
@@ -437,9 +459,12 @@ internal class FluxViewModel(
                 reprise = run.reprise,
                 appointmentAt = run.nextAppointmentAt,
                 appointmentCount = run.nextAppointmentCount,
+                paceNote = null,
             )
         }
         prefetchIfNeeded()
+        viewModelScope.launch { applyPace(index = 0, runId = run.id, atRunStart = true) }
+        viewModelScope.launch { readQuests() }
     }
 
     /** The missed item opens the run at the fourth place (the last place of a run shorter than that), never before three cards. */
@@ -463,6 +488,7 @@ internal class FluxViewModel(
             )
         }
         readLastDocument()
+        viewModelScope.launch { readQuests() }
         val source = supply ?: return
         viewModelScope.launch {
             val counts = call { source.supply(clock()) } ?: return@launch
@@ -543,8 +569,78 @@ internal class FluxViewModel(
                 mutable.update { it.copy(notice = FluxNotice.SUBMIT_FAILED) }
             } else {
                 applyOutcome(index, card, attempt, outcome, before.runId, before.board)
+                // A refused answer wrote nothing that a quest counts, and says nothing of how the run goes.
+                if (outcome.judgement.verdict != Verdict.REJECTED) {
+                    applyPace(index, before.runId)
+                    readQuests(index, card.item.key)
+                }
             }
         }
+    }
+
+    /**
+     * Adapts the cards of the run after the one at [index] to how the session goes: the source reads the log and says whether a
+     * card comes next (« Pour reprendre pied ») and how many cards stay. Only cards not shown yet are moved or left out; those
+     * left out are not lost, they are still due and come back with « Encore cinq » or another day, and the second chance of a
+     * miss among them opens the next run. Nothing is changed when the person moved on, or the run changed, while the log was
+     * read, and a source that fails leaves the run as it is.
+     */
+    private suspend fun applyPace(index: Int, runId: Long, atRunStart: Boolean = false) {
+        val source = pace ?: return
+        val before = mutable.value
+        if (before.screen != FluxScreenKind.CARDS || before.runId != runId || before.index != index) return
+        val rest = before.cards.drop(index + 1)
+        // With no card to come there is nothing to move; after an answer the source is still asked, for the talk with the tutor.
+        if (rest.any { !it.untouched } || (rest.isEmpty() && atRunStart)) return
+        val skips = before.cards.take(index + 1).takeLastWhile { it.phase == CardPhase.SKIPPED }.size
+        val advice = call { source.advice(clock(), rest.map { it.item }, skips, atRunStart) } ?: return
+        val talk = advice.talk
+        val answered = before.cards.getOrNull(index)
+        if (talk != null && answered != null && answered.item.fact.id == talk && call { tutorReady() } == true) {
+            // Only under an answer that was missed, whatever the source says: a talk is never proposed about an idea just found.
+            updateCard(index, answered.item.key) { card ->
+                val verdict = card.outcome?.judgement?.verdict
+                val missed = verdict == Verdict.WRONG || verdict == Verdict.DECLINED
+                if (card.phase == CardPhase.ANSWERED && missed && !card.contested) card.copy(tutorOffer = true) else card
+            }
+        }
+        if (advice.changesNothing) return
+        val now = mutable.value
+        if (now.screen != FluxScreenKind.CARDS || now.runId != runId || now.index != index || now.cards.size != before.cards.size) return
+        var tail = now.cards.drop(index + 1)
+        if (tail.any { !it.untouched }) return
+        val nextAt = advice.nextKey?.let { key -> tail.indexOfFirst { it.item.key == key } } ?: -1
+        if (nextAt >= 0) tail = listOf(tail[nextAt].copy(breather = true)) + tail.filterIndexed { i, _ -> i != nextAt }
+        val keep = advice.keep
+        val left = if (keep != null && keep < tail.size) tail.drop(keep) else emptyList()
+        if (left.isNotEmpty()) {
+            tail = tail.take(keep ?: tail.size)
+            // There is more to ask than this run now shows, and a second chance that was waiting must not be lost.
+            runExhausted = false
+            if (carried == null) carried = left.firstOrNull { it.item.freshness == Freshness.RELEARN }?.item
+        }
+        val note = if (left.isEmpty()) now.paceNote else PaceNote.of(advice.signals, atRunStart)
+        mutable.update { it.copy(cards = it.cards.take(index + 1) + tail, paceNote = note) }
+        prefetchIfNeeded()
+    }
+
+    /**
+     * Reads the quests of the day again. The quests this reading finds newly done are told on the card at [index], when it is
+     * still the card [key]: « Quête accomplie ». Without a card (a new run, the end state) the board is only refreshed. A reading
+     * that fails changes nothing: the quests are a side of the screen, never a reason to stop it.
+     */
+    private suspend fun readQuests(index: Int? = null, key: String? = null) {
+        val source = quests ?: return
+        val board = call { source.board(clock()) } ?: return
+        val before = mutable.value.quests
+        val done =
+            if (before == null || before.day != board.day) {
+                emptyList()
+            } else {
+                board.quests.filter { quest -> quest.complete && before.quests.none { it.kind == quest.kind && it.complete } }.map { it.kind }
+            }
+        mutable.update { it.copy(quests = board) }
+        if (index != null && key != null && done.isNotEmpty()) updateCard(index, key) { it.copy(questsDone = (it.questsDone + done).distinct()) }
     }
 
     private fun applyOutcome(index: Int, card: FluxCard, attempt: FeedAttempt, outcome: FeedOutcome, runId: Long, boardBefore: Scoreboard?) {

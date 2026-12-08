@@ -1,6 +1,8 @@
 package io.github.benidrissa.lectio.feature.feed
 
 import androidx.annotation.StringRes
+import io.github.benidrissa.lectio.feed.QuestBoard
+import io.github.benidrissa.lectio.feed.QuestKind
 import io.github.benidrissa.lectio.feed.service.FeedSupply
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.FactLevel
@@ -77,7 +79,19 @@ internal data class FluxCard(
     val shownAt: Long = 0,
     /** The points the contest of this answer added (the correcting row of the log), 0 before a contest. */
     val correctionPoints: Int = 0,
+    /** The quests of the day this answer completed, for « Quête accomplie ». */
+    val questsDone: List<QuestKind> = emptyList(),
+    /** The adaptation brought this card forward as the one the person is the most likely to find: « Pour reprendre pied ». */
+    val breather: Boolean = false,
+    /** The idea of this card resists: a talk with the tutor is proposed under its answer, and on the recap until it is opened. */
+    val tutorOffer: Boolean = false,
+    /** The person opened the tutor from this card: the recap does not propose it again. */
+    val tutorOpened: Boolean = false,
 ) {
+    /** Not shown yet and nothing done on it: only such a card may be moved or left for a later run by the adaptation. */
+    val untouched: Boolean
+        get() = phase == CardPhase.ASKING && text.isEmpty() && !hintShown && !submitting && outcome == null
+
     /**
      * « Sûr » and « Pas sûr » are on: enough words, and the last try was not refused with this very text (the same words would be
      * refused again and written to the log again). Typing anything clears [rejected].
@@ -167,6 +181,10 @@ internal data class FluxState(
     /** Idle, Listening(partial) or Failed(problem): the mic button and its note. */
     val dictation: DictationUi = DictationUi.Idle,
     val notice: FluxNotice? = null,
+    /** The quests of the day and how far along they are; null until they were read, or when the app gives no source for them. */
+    val quests: QuestBoard? = null,
+    /** The adaptation made this run shorter, and why: said on the recap. Null for a run left at its length. */
+    val paceNote: PaceNote? = null,
 ) {
     val current: FluxCard? get() = if (screen == FluxScreenKind.CARDS) cards.getOrNull(index) else null
 
@@ -181,6 +199,9 @@ internal data class FluxState(
      * would build the speech stack on the first screen of the app): the first touch finds out, and says so in a note.
      */
     val dictationAvailable: Boolean get() = prefs.dictationEnabled
+
+    /** The card the recap proposes a talk with the tutor about: the last idea that resisted and was not talked about yet. */
+    val tutorCard: FluxCard? get() = cards.lastOrNull { it.tutorOffer && !it.tutorOpened }
 
     /** « n sur m » of the run: [position] counts from 1. */
     val position: Int get() = index + 1

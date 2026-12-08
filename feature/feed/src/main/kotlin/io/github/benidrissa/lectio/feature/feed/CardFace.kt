@@ -40,6 +40,7 @@ internal fun CardPage(card: FluxCard, state: FluxState, vm: FluxViewModel, modif
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SourceChip(card.item)
+        if (card.breather) BreatherLabel()
         Text(card.item.prompt, style = MaterialTheme.typography.titleLarge)
         when (card.phase) {
             CardPhase.ASKING -> faceOf(card.item.kind).Ask(card, state, vm)

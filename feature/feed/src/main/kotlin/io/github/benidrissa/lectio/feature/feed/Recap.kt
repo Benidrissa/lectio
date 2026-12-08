@@ -61,9 +61,13 @@ internal fun RecapPage(state: FluxState, recap: FluxRecap, vm: FluxViewModel, mo
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.semantics { heading() },
         )
+        state.paceNote?.let { PaceLine(it) }
         if (!sober && recap.levelChanges.isNotEmpty()) LevelChanges(recap.levelChanges)
         val surprise = recap.surprise
         if (surprise != null && !sober) Text(surprise.text, style = MaterialTheme.typography.bodyMedium)
+        state.tutorCard?.let { TutorOffer(it, vm, withQuestion = true) }
+        val quests = state.quests
+        if (quests != null && !sober) QuestsBlock(quests)
         nextAppointmentText(state.appointmentAt, state.appointmentCount)?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(AppointmentTag))
         }

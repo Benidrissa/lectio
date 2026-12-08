@@ -50,6 +50,14 @@ internal fun HowItWorks(state: FluxState, onBack: () -> Unit, modifier: Modifier
                 Body(stringResource(R.string.flux_how_caveat_thresholds))
                 Body(stringResource(R.string.flux_how_caveat_backup))
             }
+            Section(R.string.flux_how_quests_title) { Body(stringResource(R.string.flux_how_quests)); Body(stringResource(R.string.flux_how_quests_pay)) }
+            val tutor = LocalFluxTutor.current != null
+            Section(R.string.flux_how_pace_title) {
+                Body(stringResource(R.string.flux_how_pace))
+                // Said only in an app that has a tutor to open.
+                if (tutor) Body(stringResource(R.string.flux_how_pace_tutor))
+                Body(stringResource(R.string.flux_how_pace_habits))
+            }
         }
     }
 }

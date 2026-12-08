@@ -47,6 +47,8 @@ internal fun EmptyState(state: FluxState, vm: FluxViewModel, onOpenLibrary: () -
             if (appointment != null) Text(stringResource(R.string.flux_with_period, appointment), style = MaterialTheme.typography.bodyLarge)
         }
         if (state.neutralDay) Text(stringResource(R.string.flux_neutral_day), style = MaterialTheme.typography.bodyLarge)
+        val quests = state.quests
+        if (quests != null && !state.prefs.sober && !state.neverAny) QuestsBlock(quests, startOpen = true)
         if (supply != null) {
             Text(
                 stringResource(R.string.flux_supply, supply.total, supply.cards, supply.questions, supply.recallIdeas),
