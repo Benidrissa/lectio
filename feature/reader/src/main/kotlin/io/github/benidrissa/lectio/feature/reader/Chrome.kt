@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Subject
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -188,6 +189,7 @@ internal fun ReaderTopBar(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
     onTranslation: () -> Unit = {},
+    onTutor: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     LectioTopBar(
@@ -195,6 +197,12 @@ internal fun ReaderTopBar(
         onBack = onBack,
         modifier = modifier,
         actions = {
+            // The tutor is reachable at any moment of the reading: it comes first, and it is not hidden in the menu only.
+            if (onTutor != null) {
+                IconButton(onClick = onTutor, modifier = Modifier.touchTarget().testTag("reader_tutor")) {
+                    Icon(Icons.Outlined.School, contentDescription = stringResource(R.string.reader_tutor_action))
+                }
+            }
             IconButton(onClick = onTranslation, modifier = Modifier.touchTarget().testTag("reader_translation")) {
                 Icon(Icons.Filled.Translate, contentDescription = stringResource(R.string.reader_tr_action))
             }
@@ -217,6 +225,12 @@ internal fun ReaderTopBar(
                     MenuEntry(R.string.reader_tr_menu, "reader_menu_translation") {
                         menuOpen = false
                         onTranslation()
+                    }
+                    if (onTutor != null) {
+                        MenuEntry(R.string.reader_tutor_menu, "reader_menu_tutor") {
+                            menuOpen = false
+                            onTutor()
+                        }
                     }
                     if (hasOriginal) {
                         MenuEntry(R.string.reader_menu_original, "reader_menu_original") {

@@ -403,7 +403,51 @@ a été ouvert et le jour laissé inachevé. Enfin, le compte du rappel peut êt
 Flux : l'en-tête compte toutes les idées dues, y compris celles marquées comme inutiles ou passées deux fois ce jour-là, et ne
 s'affiche qu'au-delà de cinq ; le rappel compte celles qui seront dues à son heure.
 
-## 23. Ce que cette version ne fait pas
+## 23. Le tuteur : il questionne avant d'expliquer, et rien ne part avant un geste du lecteur
+
+Lectio existe pour que le lecteur comprenne et retienne par lui-même. Un assistant qui explique le passage à sa place ferait
+l'inverse : il laisserait l'impression d'avoir compris. Le tuteur (`core/tutor`, écran dans `feature/tutor`) est donc un dialogue
+socratique sur le passage affiché : il cherche d'abord ce que le lecteur a saisi, avance par une question à la fois, donne un
+indice plutôt que la réponse, et n'explique qu'après deux essais sur le même point, en demandant ensuite de le redire. Une
+question directe sur un mot ou un fait reçoit une réponse brève : tout n'a pas à devenir une devinette.
+
+**Accessible à tout moment.** Le tuteur n'est pas réservé à des moments fixés par l'application : un bouton de la barre du
+lecteur (et une ligne de son menu) l'ouvre sur ce qui est à l'écran, livre ouvert, le passage restant consultable dans une
+carte repliée. Deux façons de commencer sont proposées, « Je ne comprends pas ce passage » et « Vérifier que j'ai compris »
+(le lecteur explique alors de mémoire), en plus du champ libre.
+
+**Sur une question ratée.** Le tuteur peut aussi être ouvert sur une question à laquelle le lecteur n'a pas su répondre
+ailleurs dans l'application (Flux le proposera pour une idée qui résiste) : la route porte alors la question et la réponse
+donnée, l'écran les montre, et un seul bouton lance l'échange dessus. La bonne réponse n'est jamais transmise au tuteur : il a
+le passage, et c'est au lecteur de la retrouver. Là encore rien ne part avant ce bouton.
+
+**Ce qui est envoyé, et quand.** Ouvrir le tuteur n'envoie rien et ne coûte rien : le modèle n'est appelé que lorsque le
+lecteur envoie un message. Partent alors le titre du document, le titre de la section, le texte affiché (12 000 caractères au
+plus, par blocs entiers) et la conversation. L'écran le dit avant le premier message. Comme pour la traduction, il faut la clé
+et l'accord du lecteur (voir 4), quelle que soit la préférence générale.
+
+**Le modèle.** Pour l'instant seul Claude répond. Mener ce dialogue demande de juger une réponse, de trouver la lacune et de
+poser la question suivante sans la résoudre : un petit modèle a tendance à expliquer et à accepter une réponse fausse. Le
+modèle du téléphone n'est donc pas utilisé tant qu'il n'a pas été mesuré sur cette tâche ; sans clé, l'écran dit ce qu'il faut
+et mène aux réglages. Le contrat (`LlmRequest.history`) porte déjà une conversation pour les deux modèles : le cloud la reçoit
+en messages, le téléphone en un seul texte.
+
+**Coût.** Chaque message repart avec le passage et tout ce qui a été dit. Le passage et les consignes forment un préfixe qui ne
+change pas pendant une conversation, gardé en cache par le service ; l'effort est le plus bas, et les réponses sont courtes
+(deux à quatre phrases). Une conversation est limitée à huit messages du lecteur : au dernier, le tuteur conclut (ce qui est
+compris, le point à relire), puis une nouvelle conversation repart de zéro sur le même passage. Les réponses précédentes sont
+renvoyées en texte seul, sans leur raisonnement : rien n'est donc lié à un état antérieur de la conversation.
+
+**Un message sans réponse** (réseau, clé refusée, service saturé) est retiré de la conversation et remis dans le champ, avec la
+raison : les deux voix alternent toujours, et le lecteur renvoie ou corrige.
+
+**Limites connues.** La conversation ne survit pas à la fermeture de l'écran et n'est pas enregistrée. Les lacunes trouvées ne
+deviennent pas encore des défis de Flux. Le tuteur ne voit que le passage affiché, pas le reste du document, et le dit quand
+la réponse en dépend. Pas encore de voix (la dictée et les voix de lecture existent, elles ne sont pas branchées ici). La
+réponse arrive d'un bloc, après quelques secondes de réflexion du modèle. Rien de tout cela n'a encore tourné avec une vraie
+clé ni sur un téléphone : la qualité réelle du dialogue reste à juger à l'usage.
+
+## 24. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

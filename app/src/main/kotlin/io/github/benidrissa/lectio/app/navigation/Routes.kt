@@ -21,6 +21,10 @@ internal object Routes {
     const val ARG_SESSION = "session"
     const val ARG_BLOCK = "block"
     const val ARG_PAGE = "page"
+    const val ARG_FIRST = "first"
+    const val ARG_LAST = "last"
+    const val ARG_QUESTION = "question"
+    const val ARG_GIVEN = "given"
 
     const val DOCUMENT = "document/{$ARG_ID}"
     const val PREQUESTIONS = "prequestions/{$ARG_ID}?$ARG_SESSION={$ARG_SESSION}"
@@ -28,6 +32,12 @@ internal object Routes {
     const val RECALL = "recall/{$ARG_ID}?$ARG_SESSION={$ARG_SESSION}"
     const val WRAPUP = "wrapup/{$ARG_ID}?$ARG_SESSION={$ARG_SESSION}"
     const val SETTINGS_PAGE = "settings/{$ARG_PAGE}"
+
+    /**
+     * The tutor, on the blocks that were on screen in the reader, or on the block of a question that was missed in Flux: the
+     * question and what the person answered then come with it.
+     */
+    const val TUTOR = "tutor/{$ARG_ID}?$ARG_FIRST={$ARG_FIRST}&$ARG_LAST={$ARG_LAST}&$ARG_QUESTION={$ARG_QUESTION}&$ARG_GIVEN={$ARG_GIVEN}"
 
     /** Default of the optional arguments: no session (a document simply opened to read), no block (the saved position). */
     const val NO_SESSION = -1L
@@ -45,6 +55,16 @@ internal object Routes {
     fun wrapUp(documentId: String, sessionId: Long?) = "wrapup/${Uri.encode(documentId)}${query(sessionId)}"
 
     fun settingsPage(page: SettingsPage) = "settings/${page.name}"
+
+    /** [question] is a question the person missed (with [given], what they answered, or null for "I do not know"); null from the reader. */
+    fun tutor(documentId: String, firstBlock: Int, lastBlock: Int, question: String? = null, given: String? = null): String {
+        val opening =
+            listOfNotNull(
+                question?.takeIf { it.isNotBlank() }?.let { "$ARG_QUESTION=${Uri.encode(it)}" },
+                given?.takeIf { it.isNotBlank() && !question.isNullOrBlank() }?.let { "$ARG_GIVEN=${Uri.encode(it)}" },
+            )
+        return "tutor/${Uri.encode(documentId)}?$ARG_FIRST=$firstBlock&$ARG_LAST=$lastBlock" + opening.joinToString("") { "&$it" }
+    }
 
     /** The route of a step of a session. */
     fun step(step: SessionStep, documentId: String, sessionId: Long?): String =

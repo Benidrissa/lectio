@@ -145,6 +145,9 @@ internal class ClaudeCloud(
                     }
                 }
             }
+            // A conversation goes as it was held, text only: without the thinking of the earlier answers nothing is tied to an earlier
+            // state of the conversation, so the service has nothing to check against.
+            .apply { for (turn in request.history) if (turn.fromModel) addAssistantMessage(turn.text) else addUserMessage(turn.text) }
             .addUserMessage(request.prompt)
             // Short, structured text: the lowest effort is the default, and the cheapest. A caller that asks for more keeps it the same for
             // requests that share a system prompt, because a change of effort loses the cache.

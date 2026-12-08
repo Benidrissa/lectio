@@ -141,6 +141,7 @@ internal class StubScreens(
         onExit: (ReaderExit) -> Unit,
         onOpenVoices: () -> Unit,
         onOpenSources: () -> Unit,
+        onOpenTutor: (firstBlock: Int, lastBlock: Int) -> Unit,
         onBack: () -> Unit,
         modifier: Modifier,
     ) = Stub(
@@ -151,8 +152,26 @@ internal class StubScreens(
             "exit-recall" to { onExit(ReaderExit.RECALL) },
             "exit-questions" to { onExit(ReaderExit.QUESTIONS) },
             "voices" to onOpenVoices,
+            "tutor" to { onOpenTutor(3, 5) },
             "back" to onBack,
         ),
+        modifier,
+    )
+
+    @Composable
+    override fun Tutor(
+        documentId: String,
+        firstBlock: Int,
+        lastBlock: Int,
+        question: String?,
+        given: String?,
+        onOpenAiSettings: () -> Unit,
+        onBack: () -> Unit,
+        modifier: Modifier,
+    ) = Stub(
+        "tutor",
+        "doc=$documentId first=$firstBlock last=$lastBlock question=$question given=$given",
+        listOf("ai-settings" to onOpenAiSettings, "back" to onBack),
         modifier,
     )
 
