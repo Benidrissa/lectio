@@ -270,8 +270,8 @@ class LectioQuestionService(
 
     private companion object {
         const val MAX_PER_SECTION = 5
-        const val MISSING_DOCUMENT = "Ce document est introuvable dans la bibliothèque."
-        const val NO_TEXT = "Ce document ne contient pas assez de texte courant pour préparer des questions."
+        const val MISSING_DOCUMENT = QuestionFailureTexts.MISSING_DOCUMENT
+        const val NO_TEXT = QuestionFailureTexts.NO_TEXT
         const val NOT_SAVED = "Les questions n'ont pas pu être enregistrées."
         const val GENERATION_FAILED = "Les questions n'ont pas pu être préparées."
     }
