@@ -572,6 +572,46 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun ideasTheFeedLeavesOutUntilTomorrowCountForNothingTodayAndCountAgainTomorrow() {
+        val o = plainOffset()
+        val calm = board(streak = 0, atRisk = false)
+        val facts = due(6)
+        // four of the six were skipped twice today: the feed will not ask them before tomorrow
+        val resting = facts.take(4).map { it.factId }.toSet()
+        val plan = next(t(o, 9), NudgeInput(EngagementPrefs(), true, 18, calm, facts, NudgeHistory(), utc, restingToday = resting))
+        assertTrue(plan.single { it.at == t(o, 18) }.text, plan.single { it.at == t(o, 18) }.text.startsWith("2${nbsp}idées à raviver"))
+        assertTrue(plan.single { it.at == t(o + 1, 18) }.text, plan.single { it.at == t(o + 1, 18) }.text.startsWith("6${nbsp}idées à raviver"))
+        // all six are resting: nothing to say today, and tomorrow is still planned
+        val all = next(t(o, 9), NudgeInput(EngagementPrefs(), true, 18, calm, facts, NudgeHistory(), utc, restingToday = facts.map { it.factId }.toSet()))
+        assertEquals(listOf(t(o + 1, 18)), all.map { it.at })
+        // the streak reminder needs something the feed would ask tonight
+        val atRisk = NudgeInput(EngagementPrefs(), true, 18, board(), facts, NudgeHistory(), utc, restingToday = facts.map { it.factId }.toSet())
+        assertTrue(next(t(o, 9), atRisk).none { it.kind == NudgeKind.STREAK_IN_DANGER })
+    }
+
+    @Test
+    fun whenTheServiceSaysWhatARightAnswerPaysThatIsWhatAlmostThereGoesBy() {
+        val o = plainOffset()
+        val facts = due(3, FactLevel.RECALLED)
+        val near = board(level = 3, toNext = 5, streak = 0, atRisk = false)
+        fun kindWith(pays: Map<FactId, Int>?) =
+            next(t(o, 10), NudgeInput(EngagementPrefs(), true, 18, near, facts, NudgeHistory(), utc, anchorIfRight = pays)).single { it.at == t(o, 18) }.kind
+        // the service says one of the ideas due would pay 5 points: the level is one idea away
+        assertEquals(NudgeKind.ALMOST_THERE, kindWith(mapOf(facts[1].factId to 5)))
+        // 4 points are not enough, and an idea the service does not name pays nothing
+        assertEquals(NudgeKind.APPOINTMENT, kindWith(mapOf(facts[1].factId to 4)))
+        assertEquals(NudgeKind.APPOINTMENT, kindWith(emptyMap()))
+        // an idea that is not due, or that rests until tomorrow, promises nothing whatever it would pay
+        val later = facts + fact(9, t(o + 3, 9), FactLevel.RECALLED, step = 1, r = 0.97f)
+        val notDue = NudgeInput(EngagementPrefs(), true, 18, near, later, NudgeHistory(), utc, anchorIfRight = mapOf(later.last().factId to 30))
+        assertEquals(NudgeKind.APPOINTMENT, next(t(o, 10), notDue).single { it.at == t(o, 18) }.kind)
+        val resting = NudgeInput(EngagementPrefs(), true, 18, near, facts, NudgeHistory(), utc, restingToday = setOf(facts[1].factId), anchorIfRight = mapOf(facts[1].factId to 30))
+        assertEquals(NudgeKind.APPOINTMENT, next(t(o, 10), resting).single { it.at == t(o, 18) }.kind)
+        // when nobody can say (no service answer), only the step every judge allows is promised: these ideas are RECALLED already
+        assertEquals(NudgeKind.APPOINTMENT, kindWith(null))
+    }
+
+    @Test
     fun theSentenceOfADoubleDayIsSaidOnlyWhenAnIdeaDueHasWaitedLongEnoughToBePaidMore() {
         val d = (1..60).first { DayClock.isDoubleDay(day(it)) }
         val calm = board(streak = 0, atRisk = false)

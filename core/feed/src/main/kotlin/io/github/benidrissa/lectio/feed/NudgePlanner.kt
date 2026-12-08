@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.feed
 
 import io.github.benidrissa.lectio.model.EngagementPrefs
+import io.github.benidrissa.lectio.model.FactId
 import io.github.benidrissa.lectio.model.FactLevel
 import io.github.benidrissa.lectio.model.FactState
 import io.github.benidrissa.lectio.model.NudgeMode
@@ -55,9 +56,14 @@ data class NudgeHistory(
  * false means no reminder at all, the hour (0 to 23) is that of the appointment. [board] and [facts] are as of the moment given to
  * the planner.
  *
- * [facts] must be the ideas the feed can offer, and no other: not those the reader marked as useless, not those skipped twice
- * that day, not those of a document that is gone. The planner counts what it is given: an idea in this list that the feed does
- * not show makes "6 idées à raviver" untrue, or a reminder for nothing.
+ * [facts] must be the ideas the feed can ask, and no other: not those the reader marked as useless, not those of a document that
+ * is gone, not those no form can ask. The planner counts what it is given: an idea in this list that the feed does not show
+ * makes "6 idées à raviver" untrue, or a reminder for nothing. [restingToday] are those of [facts] that the feed leaves out until
+ * the day of the planning ends (skipped twice that day): they count for nothing today and count again tomorrow.
+ *
+ * [anchorIfRight] is what the feed service says a right answer would really pay, in anchor points, for each idea due at the moment
+ * of the planning (the form the feed would choose, the judge that would grade it); an idea that is absent has nothing to gain.
+ * Null when nobody can say: then only the step that every form and every judge allows is promised.
  */
 data class NudgeInput(
     val prefs: EngagementPrefs,
@@ -67,6 +73,8 @@ data class NudgeInput(
     val facts: List<FactState>,
     val history: NudgeHistory,
     val zone: ZoneId,
+    val restingToday: Set<FactId> = emptySet(),
+    val anchorIfRight: Map<FactId, Int>? = null,
 )
 
 /**
@@ -313,12 +321,12 @@ object NudgePlanner {
         val away = lastOpen?.let { maxOf(0L, day - DayClock.dayOf(it, zone)).toInt() }
         if (kind != NudgeKind.RETURN && away != null && away >= NudgeThresholds.RETURN_AFTER_DAYS) return null
         if (shownOn(day, input).any { group(it.kind) == group(kind) }) return null
-        val due = input.facts.count { val d = it.dueAt; d != null && d <= at }
+        val due = dueAt(at, today, input).size
 
         val text: String =
             when (kind) {
                 NudgeKind.APPOINTMENT -> if (due >= 1) appointmentText(due, at, day, today, input) else null
-                NudgeKind.ALMOST_THERE -> almostThereText(at, due, input)
+                NudgeKind.ALMOST_THERE -> almostThereText(at, today, input)
                 NudgeKind.FADING -> fading(now, at, input).let { if (it >= 1) NudgeTexts.fading(it) else null }
                 NudgeKind.STREAK_IN_DANGER -> if (due >= 1) streakText(at, day, today, input) else null
                 NudgeKind.RETURN -> if (due >= 1) returnText(away, input) else null
@@ -331,6 +339,18 @@ object NudgePlanner {
     }
 
     private enum class Variant { DOUBLE_DAY, WITH_STREAK, PLAIN }
+
+    /**
+     * The ideas due at [at] that the feed would ask then: those of [NudgeInput.facts] whose date has come, less the ones resting
+     * until [today] ends when [at] is in that day ([today] is the day of the planning, as [DayClock] counts days).
+     */
+    private fun dueAt(at: Long, today: Long, input: NudgeInput): List<FactState> {
+        val resting = restingAt(at, today, input)
+        return input.facts.filter { val d = it.dueAt; d != null && d <= at && it.factId !in resting }
+    }
+
+    private fun restingAt(at: Long, today: Long, input: NudgeInput): Set<FactId> =
+        if (DayClock.dayOf(at, input.zone) == today) input.restingToday else emptySet()
 
     private fun appointmentText(due: Int, at: Long, day: Long, today: Long, input: NudgeInput): String =
         when (appointmentVariant(at, day, today, input)) {
@@ -346,7 +366,7 @@ object NudgePlanner {
         val board = input.board
         // The sentence of a double day is said only when an idea due has waited long enough to be paid more that day.
         val longGap = Thresholds.DOUBLE_DAY_MIN_GAP_DAYS * Thresholds.DAY_MILLIS
-        val paidMore = input.facts.any { val d = it.dueAt; d != null && d <= at && at - lastExposure(it, d) >= longGap }
+        val paidMore = dueAt(at, today, input).any { at - lastExposure(it, it.dueAt ?: at) >= longGap }
         if (DayClock.isDoubleDay(day) && paidMore) return Variant.DOUBLE_DAY
         // On a later day the run of days is true only if today's goal is already behind: otherwise it may be lost by then.
         val streakHolds = board.streakDays >= 1 && (day == today || !board.streakAtRisk)
@@ -361,20 +381,25 @@ object NudgePlanner {
         maxOf(dueAt - ReviewScheduler.intervalDays(state.step) * Thresholds.DAY_MILLIS, state.lastRetrievalAt ?: Long.MIN_VALUE)
 
     /**
-     * "One more idea" is said only when a right answer on a due idea brings the next level whatever the form of the question and
-     * whoever grades it. That is the step up to RECALLED, and no other. The levels above need a real gap, a form that does not
-     * give the answer away and a judge other than the person: an answer the person grades (the self-graded mode, or an answer
-     * too long to be compared) and a sentence with a blank both stop at RECALLED, and the planner cannot know which form the feed
-     * will choose. The points are counted as a level regained (halved), which is never more than the truth.
+     * "One more idea" is said only when a right answer on an idea due would really bring the next level.
+     *
+     * When the feed service has said what a right answer would pay ([NudgeInput.anchorIfRight]), that is the measure: it knows the
+     * form it would choose and who would grade. When nobody can say, only the step up to RECALLED is promised, the one that
+     * every form of question and every judge allows: the levels above need a real gap, a form that does not give the answer away
+     * and a judge other than the person (an answer the person grades, in the self-graded mode or because it is too long to be
+     * compared, and a sentence with a blank both stop at RECALLED). The points of that step are counted as a level regained
+     * (halved), which is never more than the truth.
      */
-    private fun almostThereText(at: Long, due: Int, input: NudgeInput): String? {
+    private fun almostThereText(at: Long, today: Long, input: NudgeInput): String? {
         val board = input.board
-        if (due < 1 || board.toNextLevel <= 0) return null
+        if (board.toNextLevel <= 0) return null
+        val due = dueAt(at, today, input)
+        val known = input.anchorIfRight
         val enough =
-            input.facts.any { state ->
-                val d = state.dueAt
-                d != null && d <= at && state.level < FactLevel.RECALLED &&
-                    FactLevels.anchorPoints(state.level, FactLevel.RECALLED, regained = true) >= board.toNextLevel
+            if (known != null) {
+                due.any { (known[it.factId] ?: 0) >= board.toNextLevel }
+            } else {
+                due.any { it.level < FactLevel.RECALLED && FactLevels.anchorPoints(it.level, FactLevel.RECALLED, regained = true) >= board.toNextLevel }
             }
         return if (enough) NudgeTexts.almostThere(board.level + 1) else null
     }
@@ -410,9 +435,10 @@ object NudgePlanner {
     /** How many ideas are above [NudgeThresholds.FADING_BELOW] at [at] and under it [NudgeThresholds.FADING_LOOKAHEAD_HOURS] later. */
     private fun fading(now: Long, at: Long, input: NudgeInput): Int {
         val later = at + NudgeThresholds.FADING_LOOKAHEAD_HOURS * Thresholds.HOUR_MILLIS
+        val resting = restingAt(at, DayClock.dayOf(now, input.zone), input)
         return input.facts.count {
             // An idea never retrieved has nothing yet to lose; the model only knows where a retrieved one stands.
-            it.lastRetrievalAt != null && retrievabilityAt(it, now, at) >= NudgeThresholds.FADING_BELOW &&
+            it.factId !in resting && it.lastRetrievalAt != null && retrievabilityAt(it, now, at) >= NudgeThresholds.FADING_BELOW &&
                 retrievabilityAt(it, now, later) < NudgeThresholds.FADING_BELOW
         }
     }
