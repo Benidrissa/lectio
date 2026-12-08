@@ -31,8 +31,8 @@ object FeedHistory {
 
     /**
      * A wrong answer that came back empty-handed: under [Thresholds.EMPTY_ANSWER_UNDER_COVERAGE] of what was expected. Four
-     * words of any kind pass the gate; they are an attempt, paid as one, and nothing more. A [coverage] that is not known
-     * (null) is never empty-handed.
+     * words of any kind pass the gate; they are an attempt, paid as any attempt (the bet included), but they are not work on
+     * a fact: see [countsForTheDay]. A [coverage] that is not known (null) is never empty-handed.
      */
     fun isEmptyHanded(verdict: Verdict, coverage: Float?): Boolean =
         verdict == Verdict.WRONG && coverage != null && coverage < Thresholds.EMPTY_ANSWER_UNDER_COVERAGE

@@ -18,9 +18,12 @@ object AttemptGate {
     /**
      * Null when [attempt] counts as an attempt, else the reason why not. The checks run in this order and the first that fails
      * decides: declined (never refused here: the caller handles it), source visible, blank, too few words, too many repeated
-     * words, too few words made of letters (a number counts as one when the expected answer holds a number), a text already given on another fact ([recentTextHashes]), a copy of the question,
-     * a copy of the source sentence or a paste, and, for a card, a salad of keywords. A paste is refused whatever the mode;
-     * the caller sets `pasted` only for typed text.
+     * words, too few words made of letters (a number counts as one when the expected answer holds a number), a text already
+     * given on another fact ([recentTextHashes]), a copy of the question, a copy of the source sentence or a paste, and, for a
+     * card, a salad of keywords. A paste is refused whatever the mode; the caller sets `pasted` only for typed text.
+     *
+     * The repeat test bears only on texts of at least [Thresholds.CARD_MIN_WORDS] words: a short right answer ("Paris", "oui",
+     * "1914") is the answer to more than one question, and giving it twice is no canned text.
      */
     fun check(item: FeedItem, attempt: FeedAttempt, recentTextHashes: Set<Long>): String? {
         if (attempt.declined) return null
@@ -30,7 +33,7 @@ object AttemptGate {
         if (words.size < maxOf(item.minWords, 1)) return REJECTED_REASON
         if (repeatedShare(words) > Thresholds.MAX_REPEATED_TOKEN_SHARE.toDouble()) return REJECTED_REASON
         if (alphabeticShare(words, TextKit.words(item.expected).any { it.any(Char::isDigit) }) < Thresholds.MIN_ALPHABETIC_TOKEN_SHARE.toDouble()) return REJECTED_REASON
-        if (TextKit.hash(attempt.text) in recentTextHashes) return REJECTED_REASON
+        if (words.size >= Thresholds.CARD_MIN_WORDS && TextKit.hash(attempt.text) in recentTextHashes) return REJECTED_REASON
         if (copiesQuestion(words, item, attempt.text)) return REJECTED_REASON
         if (AntiCopy.rejects(attempt.text, item.fact.sentence, attempt.pasted)) return REJECTED_REASON
         if (item.kind == ItemKind.CARD && isKeywordSalad(attempt.text, item)) return REJECTED_REASON

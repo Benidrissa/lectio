@@ -104,6 +104,17 @@ class AttemptGateTest {
     }
 
     @Test
+    fun aShortAnswerGivenBeforeOnAnotherFactIsNotARepeat() {
+        // "Sommeil profond" answers more than one question: two or three words given twice are no canned text.
+        for (text in listOf("Sommeil profond", "Le sommeil profond")) {
+            assertNull(check(text, recent = setOf(AttemptGate.hash(text))))
+        }
+        // From four words on, the same text on another fact is refused.
+        val four = "Pendant le sommeil profond"
+        assertEquals(AttemptGate.REJECTED_REASON, check(four, recent = setOf(AttemptGate.hash(four))))
+    }
+
+    @Test
     fun theHashIsTheOneOfTheToolkit() {
         assertEquals(TextKit.hash("Le sommeil, profond"), AttemptGate.hash("le SOMMEIL profond"))
         assertEquals(0L, AttemptGate.hash(" ... "))

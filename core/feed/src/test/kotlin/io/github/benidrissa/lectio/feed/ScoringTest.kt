@@ -23,9 +23,8 @@ class ScoringTest {
         confidence: Confidence? = null,
         gold: Boolean = false,
         doubleDay: Boolean = false,
-        coverage: Float? = null,
     ): List<PointLine> =
-        Scoring.points(kind, verdict, evidence, freshness, hint, contested, gapDays, dailyIndex, confidence, gold, doubleDay, coverage)
+        Scoring.points(kind, verdict, evidence, freshness, hint, contested, gapDays, dailyIndex, confidence, gold, doubleDay)
 
     /** A day that is not a double day, so that the contest figures below do not depend on the mix of the day number. */
     private val plainDay: Long = generateSequence(Fx.DAY0) { it + 1 }.first { !DayClock.isDoubleDay(it) }
@@ -323,30 +322,20 @@ class ScoringTest {
     }
 
     @Test
-    fun anEmptyHandedWrongAnswerPaysTheAttemptLineOnlyNoBonusForTheBet() {
-        // 3 x 0.3 = 0.9 -> 1, and no "Pari juste" although "Pas sûr" matched a wrong answer
-        val lines = pts(verdict = Verdict.WRONG, freshness = Freshness.NEW, confidence = Confidence.UNSURE, coverage = 0f)
-        assertEquals(listOf(1), lines.values())
-        assertEquals("Essai", lines[0].label)
-    }
-
-    @Test
-    fun aWrongAnswerWithSomeContentOrWithoutKnownCoverageStillPaysTheBetBonus() {
-        assertEquals(listOf(1, 1), pts(verdict = Verdict.WRONG, freshness = Freshness.NEW, confidence = Confidence.UNSURE, coverage = 0.25f).values())
-        assertEquals(listOf(1, 1), pts(verdict = Verdict.WRONG, freshness = Freshness.NEW, confidence = Confidence.UNSURE).values())
-    }
-
-    @Test
-    fun theEmptyAnswerLimitIsIncludedInWhatIsNotEmptyHanded() {
-        val limit = Thresholds.EMPTY_ANSWER_UNDER_COVERAGE
-        assertEquals(listOf(1), pts(verdict = Verdict.WRONG, confidence = Confidence.UNSURE, coverage = limit - 0.01f).values())
-        assertEquals(listOf(1, 1), pts(verdict = Verdict.WRONG, confidence = Confidence.UNSURE, coverage = limit).values())
+    fun aWrongAnswerPaysTheBetBonusForPasSurWhateverItHolds() {
+        // 3 x 0.3 = 0.9 -> 1, plus "Pari juste": saying "Pas sûr" when one does not know must never be the worse bet,
+        // even when nothing of the answer came back.
+        val lines = pts(verdict = Verdict.WRONG, freshness = Freshness.NEW, confidence = Confidence.UNSURE)
+        assertEquals(listOf(1, 1), lines.values())
+        assertEquals(listOf("Essai", "Pari juste"), lines.map { it.label })
+        // "Sûr" and wrong earns the attempt only.
+        assertEquals(listOf(1), pts(verdict = Verdict.WRONG, freshness = Freshness.NEW, confidence = Confidence.SURE).values())
     }
 
     @Test
     fun aRelearnAnswerPaysTheAttemptLineWithoutTheBetBonus() {
         // 3 x 0.5 (relearn) = 1.5 -> 2, the delay of ten minutes does not count, and "Sûr" earns nothing
-        val lines = pts(freshness = Freshness.RELEARN, gapDays = 10 * minutes, confidence = Confidence.SURE, coverage = 1f)
+        val lines = pts(freshness = Freshness.RELEARN, gapDays = 10 * minutes, confidence = Confidence.SURE)
         assertEquals(listOf(2), lines.values())
         assertEquals(listOf(2), pts(freshness = Freshness.RELEARN, confidence = Confidence.SURE).values())
     }

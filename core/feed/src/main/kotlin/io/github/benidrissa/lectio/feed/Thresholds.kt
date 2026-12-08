@@ -39,8 +39,8 @@ object Thresholds {
     const val CONTEST_MIN_COVERAGE: Float = 0.20f
 
     /**
-     * A wrong answer that holds less than this share of what was expected came back empty-handed: it is paid as an attempt and
-     * nothing more (no bonus for the bet), and its fact is not one of the facts worked on that day.
+     * A wrong answer that holds less than this share of what was expected came back empty-handed: it is paid as any attempt,
+     * but its fact is not one of the facts worked on that day (a day is not earned by typing four words of any kind).
      */
     const val EMPTY_ANSWER_UNDER_COVERAGE: Float = 0.20f
 

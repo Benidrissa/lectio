@@ -30,9 +30,9 @@ object Scoring {
      * delay factor is 0 (a repeat within the hour) and when the daily cap is passed. Otherwise: the attempt line, never under
      * [Thresholds.MIN_POINTS]; a gold line when [gold] on a right, uncontested answer (it brings the pair to twice the attempt
      * line); a calibration line when the confidence matched the verdict. The calibration line is never paid on a contested
-     * answer, on a RELEARN answer (the answer was shown a moment ago: the bet is not one) or on an empty-handed wrong answer
-     * (see [FeedHistory.isEmptyHanded]: four words of any kind must not earn a bonus for "Pas sûr"). A [coverage] that is not
-     * given (null) is never empty-handed. A [dailyIndex] under 1 is paid in full.
+     * answer nor on a RELEARN answer (the answer was shown a moment ago: the bet is not one). It IS paid on a wrong answer
+     * that holds nothing of what was expected: "Pas sûr" must win whenever the answer is not right, or saying "Sûr" in doubt
+     * would be the better bet, the opposite of what the bet trains. A [dailyIndex] under 1 is paid in full.
      */
     fun points(
         kind: ItemKind,
@@ -46,7 +46,6 @@ object Scoring {
         confidence: Confidence?,
         gold: Boolean,
         doubleDay: Boolean = false,
-        coverage: Float? = null,
     ): List<PointLine> {
         if (verdict == Verdict.DECLINED || verdict == Verdict.REJECTED) return emptyList()
         val delay = delayFactor(gapDays, freshness)
@@ -90,7 +89,7 @@ object Scoring {
         val matched =
             (confidence == Confidence.SURE && verdict == Verdict.RIGHT) ||
                 (confidence == Confidence.UNSURE && verdict != Verdict.RIGHT)
-        val noBet = contested || freshness == Freshness.RELEARN || FeedHistory.isEmptyHanded(verdict, coverage)
+        val noBet = contested || freshness == Freshness.RELEARN
         if (matched && !noBet) {
             lines += PointLine(PointSource.CALIBRATION.label, Thresholds.CALIBRATION_BONUS)
         }
@@ -99,7 +98,7 @@ object Scoring {
 
     /**
      * What a contest adds to what [original] was paid: the points the same attempt would have earned judged as contested (same
-     * kind, evidence, freshness, hint, gap, confidence, double day and coverage, no gold), minus [FeedEvent.points], never
+     * kind, evidence, freshness, hint, gap, confidence and double day, no gold), minus [FeedEvent.points], never
      * under 0. Points never go down, so a contest that would pay less than was paid adds nothing. [dailyIndex] is the rank
      * the original had among the valid attempts of its day.
      */
@@ -109,7 +108,6 @@ object Scoring {
                 kind = original.kind, verdict = original.verdict, evidence = original.evidence, freshness = original.freshness,
                 hint = original.hintUsed, contested = true, gapDays = original.gapDays, dailyIndex = dailyIndex,
                 confidence = original.confidence, gold = false, doubleDay = DayClock.isDoubleDay(original.day),
-                coverage = original.coverage,
             ).sumOf { it.points }
         return maxOf(0, ifContested - original.points)
     }
