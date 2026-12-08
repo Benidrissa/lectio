@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.NudgeMode
 import io.github.benidrissa.lectio.ui.LocalGraph
 import io.github.benidrissa.lectio.ui.languageNameAsTitle
 
@@ -170,12 +171,16 @@ private fun stateLine(page: SettingsPage, state: MainState, version: String?): S
                 themeName(settings.theme),
                 Math.round(settings.reader.fontScale * 100),
             )
-        SettingsPage.REMINDERS ->
-            if (settings.remindersEnabled) {
-                stringResource(R.string.settings_main_reminders_on, hourLabel(settings.reminderHour))
-            } else {
-                stringResource(R.string.settings_main_reminders_off)
+        SettingsPage.REMINDERS -> {
+            // With Flux on, its reminders replace the review reminder: the line says which ones the person will get.
+            val flux = activeFluxNudges()
+            when {
+                !settings.remindersEnabled -> stringResource(R.string.settings_main_reminders_off)
+                flux == null -> stringResource(R.string.settings_main_reminders_on, hourLabel(settings.reminderHour))
+                flux == NudgeMode.NONE -> stringResource(R.string.settings_main_reminders_flux_none)
+                else -> stringResource(R.string.settings_main_reminders_flux, hourLabel(settings.reminderHour))
             }
+        }
         SettingsPage.PRONUNCIATION ->
             if (state.dictionaryEntries == 0) {
                 stringResource(R.string.settings_main_pronunciation_none)

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reminders page: the Flux section -->
+    <string name="settings_flux_title">Flux</string>
+    <string name="settings_flux_unreadable">Les réglages de Flux n\'ont pas pu être lus.</string>
+    <string name="settings_flux_not_saved">Ce réglage n\'a pas pu être enregistré. Ce qui est affiché est ce qui est conservé.</string>
+
+    <!-- What the sentences of the page say once Flux is on -->
+    <string name="settings_reminders_switch_help_flux">Les rappels de Flux remplacent le rappel de révision d\'avant. Ils ne s\'affichent que lorsqu\'il y a quelque chose à raviver.</string>
+    <string name="settings_reminders_switch_help_flux_none">Flux est réglé sur «&#160;Aucun&#160;» plus bas&#160;: aucune notification n\'est envoyée.</string>
+    <string name="settings_reminders_how_flux">Aucun serveur n\'est utilisé&#160;: les rappels sont programmés sur le téléphone, et ils ne s\'affichent que lorsqu\'il y a quelque chose à raviver.</string>
+
+    <!-- The line of the main page of the settings, once Flux is on -->
+    <string name="settings_main_reminders_flux">Vers %1$s, s\'il y a quelque chose à raviver</string>
+    <string name="settings_main_reminders_flux_none">Aucun rappel</string>
+
+    <!-- Flux on or off -->
+    <string name="settings_flux_switch">Flux</string>
+    <string name="settings_flux_switch_on">De petits défis de mémoire, faits de ce que vous avez lu.</string>
+    <string name="settings_flux_switch_off">Flux est désactivé.</string>
+    <string name="settings_flux_off_note">L\'application s\'ouvre sur la bibliothèque et le rappel de révision d\'avant revient. Rien n\'est supprimé&#160;: vos réponses, vos points et vos niveaux sont gardés. Tant que Flux est désactivé, les jours sans réponse peuvent interrompre votre série de jours.</string>
+
+    <!-- Reminders -->
+    <string name="settings_flux_nudges">Rappels</string>
+    <string name="settings_flux_nudges_none">Aucun</string>
+    <string name="settings_flux_nudges_none_description">Aucune notification, ni de Flux ni de révision.</string>
+    <string name="settings_flux_nudges_daily">Un par jour</string>
+    <string name="settings_flux_nudges_daily_description">Une notification par jour au plus, seulement quand il y a quelque chose à raviver.</string>
+    <string name="settings_flux_nudges_streak">Un par jour et série en danger</string>
+    <string name="settings_flux_nudges_streak_description">Une notification par jour, plus une le soir quand une série d\'au moins 3 jours est vraiment menacée&#160;: deux par jour au plus.</string>
+    <string name="settings_flux_nudges_blocked">Les rappels sont désactivés plus haut&#160;: Flux n\'enverra aucune notification.</string>
+    <string name="settings_flux_nudges_note">Le rappel du jour arrive vers l\'heure choisie plus haut, ou au rendez-vous que vous avez fixé dans Flux. Celui de la série vient en soirée, deux heures au moins après lui&#160;; si l\'heure choisie est déjà en soirée, il n\'y a que le rappel du jour. Chaque notification propose «&#160;Pas ce soir&#160;» et «&#160;Plus de rappels&#160;».</string>
+
+    <!-- Quiet hours -->
+    <string name="settings_flux_quiet">Heures calmes</string>
+    <string name="settings_flux_quiet_night">Nuit</string>
+    <string name="settings_flux_quiet_night_description">De 22&#160;h à 8&#160;h.</string>
+    <string name="settings_flux_quiet_long">Nuit longue</string>
+    <string name="settings_flux_quiet_long_description">De 21&#160;h à 9&#160;h.</string>
+    <string name="settings_flux_quiet_custom">Personnalisées</string>
+    <string name="settings_flux_quiet_custom_description">Vous choisissez le début et la fin, jamais moins que la nuit de 22&#160;h à 8&#160;h.</string>
+    <string name="settings_flux_quiet_start">Début des heures calmes</string>
+    <string name="settings_flux_quiet_start_description">Les rappels s\'arrêtent à cette heure.</string>
+    <string name="settings_flux_quiet_end">Fin des heures calmes</string>
+    <string name="settings_flux_quiet_end_description">Les rappels reprennent à cette heure.</string>
+    <string name="settings_flux_quiet_note">Aucun rappel n\'est envoyé pendant ces heures. Si l\'heure du rappel du jour y tombe, il arrive à leur fin. Le rappel de la série, lui, n\'est jamais repoussé&#160;: s\'il tombait dans les heures calmes, il est abandonné.</string>
+
+    <!-- Goal of the day -->
+    <string name="settings_flux_goal">Objectif du jour</string>
+    <string name="settings_flux_goal_soft">Doux</string>
+    <string name="settings_flux_goal_soft_description">Peu de points, pour les jours chargés.</string>
+    <string name="settings_flux_goal_normal">Normal</string>
+    <string name="settings_flux_goal_normal_description">Le rythme proposé au départ.</string>
+    <string name="settings_flux_goal_steady">Soutenu</string>
+    <string name="settings_flux_goal_steady_description">Plus de points, pour les jours où vous avez du temps.</string>
+    <string name="settings_flux_goal_note">Les trois premiers jours, l\'objectif est réduit de moitié. Il l\'est aussi quand il y a peu d\'idées à raviver dans la journée.</string>
+
+    <!-- Exercises -->
+    <string name="settings_flux_exercises">Exercices</string>
+    <string name="settings_flux_exercises_all">Tous</string>
+    <string name="settings_flux_exercises_all_description">Vous répondez en écrivant ou en dictant.</string>
+    <string name="settings_flux_exercises_no_dictation">Sans dictée</string>
+    <string name="settings_flux_exercises_no_dictation_description">Le micro n\'est plus proposé&#160;: vous écrivez vos réponses.</string>
+
+    <!-- Judgement -->
+    <string name="settings_flux_judge">Jugement</string>
+    <string name="settings_flux_judge_rules">Automatique</string>
+    <string name="settings_flux_judge_rules_description">Lectio compare votre réponse aux mots clés de la fiche. C\'est approximatif&#160;: quand le verdict est sévère, «&#160;Ma réponse était juste&#160;» est parfois proposé.</string>
+    <string name="settings_flux_judge_self">Auto-évaluation</string>
+    <string name="settings_flux_judge_self_description">Vous vous notez vous-même. Une réponse auto-évaluée rapporte moitié moins de points.</string>
+    <string name="settings_flux_judge_note">Dans les deux cas, une fiche dont la réponse est longue vous demande aussi de vous noter.</string>
+
+    <!-- Feedback -->
+    <string name="settings_flux_haptics">Vibration légère</string>
+    <string name="settings_flux_haptics_help">Un léger tic à chaque verdict.</string>
+
+    <!-- Sober mode -->
+    <string name="settings_flux_sober">Mode sobre</string>
+    <string name="settings_flux_sober_help">Masque les points, l\'anneau, la flamme, le niveau, les coffres et les cartes en or. Le flux et les verdicts restent, et les points sont comptés quand même. Les rappels ne parlent plus de série, de points ni de niveau, et celui de la série en danger n\'est plus envoyé.</string>
+
+    <!-- Pause -->
+    <string name="settings_flux_pause_title">Pause</string>
+    <string name="settings_flux_pause_help">La pause couvre aujourd\'hui et les sept jours suivants&#160;: votre série de jours est gardée même sans réponse, et aucun rappel n\'est envoyé. Les réponses données pendant la pause comptent comme d\'habitude.</string>
+    <string name="settings_flux_pause_button">Pause d\'une semaine</string>
+    <string name="settings_flux_pause_running">Pause en cours, jusqu\'au %1$s inclus. Votre série de jours est gardée et aucun rappel n\'est envoyé.</string>
+    <string name="settings_flux_pause_end">Terminer la pause</string>
+
+    <!-- Reset -->
+    <string name="settings_flux_reset_title">Réinitialiser</string>
+    <string name="settings_flux_reset_help">Remet à zéro la série de jours, les points affichés et les niveaux.</string>
+    <string name="settings_flux_reset_button">Réinitialiser le jeu</string>
+    <string name="settings_flux_reset_done">Dernière réinitialisation&#160;: le %1$s.</string>
+    <string name="settings_flux_reset_dialog_title">Réinitialiser le jeu&#160;?</string>
+    <string name="settings_flux_reset_dialog_text">La série de jours, les points affichés et les niveaux repartent de zéro. Vos lectures, cartes et réponses restent intactes.</string>
+    <string name="settings_flux_reset_confirm">Réinitialiser</string>
+
+    <!-- What the person should know -->
+    <string name="settings_flux_backup_note">Le journal de Flux n\'est pas encore dans la sauvegarde de Lectio.</string>
+    <string name="settings_flux_samsung_note">Si les rappels n\'arrivent pas&#160;: Paramètres &gt; Applications &gt; Lectio &gt; Batterie &gt; Non restreinte.</string>
+</resources>

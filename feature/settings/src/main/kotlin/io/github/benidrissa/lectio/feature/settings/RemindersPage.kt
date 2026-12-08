@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.NudgeMode
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.VisualDropdown
 import io.github.benidrissa.lectio.ui.VisualOption
@@ -72,6 +73,12 @@ internal fun RemindersPage(onBack: (() -> Unit)?) {
         onHour = { hour -> viewModel.update { it.copy(reminderHour = hour) } },
         onOpenNotificationSettings = { openNotificationSettings(context) },
         onBack = onBack,
+        onNotificationsNeeded = {
+            // Flux's reminders need the same permission as the switch above: asked when the person picks a mode that sends them.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAllowed) {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
     )
 }
 
@@ -96,13 +103,23 @@ internal fun RemindersContent(
     onHour: (Int) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onBack: (() -> Unit)?,
+    onNotificationsNeeded: () -> Unit = {},
 ) {
+    // With Flux on, its reminders replace the review reminder of before: the sentences below say what is true in each case.
+    val flux = activeFluxNudges()
     PageScaffold(SettingsPage.REMINDERS, stringResource(R.string.settings_reminders_title), onBack) {
         if (settings == null) return@PageScaffold
         SettingsCard {
             SwitchRow(
                 title = stringResource(R.string.settings_reminders_switch),
-                supporting = stringResource(R.string.settings_reminders_switch_help),
+                supporting =
+                    stringResource(
+                        when (flux) {
+                            null -> R.string.settings_reminders_switch_help
+                            NudgeMode.NONE -> R.string.settings_reminders_switch_help_flux_none
+                            else -> R.string.settings_reminders_switch_help_flux
+                        },
+                    ),
                 checked = settings.remindersEnabled,
                 onCheckedChange = onEnabled,
                 modifier = Modifier.testTag(RemindersSwitchTag),
@@ -123,8 +140,9 @@ internal fun RemindersContent(
             enabled = settings.remindersEnabled,
             modifier = Modifier.testTag(ReminderHourTag),
         )
-        InfoNote(stringResource(R.string.settings_reminders_how))
+        InfoNote(stringResource(if (flux == null) R.string.settings_reminders_how else R.string.settings_reminders_how_flux))
         InfoNote(stringResource(R.string.settings_reminders_indicative))
+        FeedRemindersSection(settings, notificationsAllowed, onNotificationsNeeded)
     }
 }
 
