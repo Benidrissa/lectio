@@ -110,7 +110,11 @@ internal class BlockEnv(
     val onSeek: (block: Int, sentence: Int) -> Unit,
     val onShowMarks: (List<AnswerMark>) -> Unit,
     val onDwell: (Int) -> Unit,
-    /** Blocks of the part this session works on, or null for the whole document. Blocks outside it are never dimmed. */
+    /**
+     * Blocks of the part this session works on, or null for the whole document. It says where the two marks of the part go, and
+     * nothing else here: the skim mode is drawn over the whole document, before and after the part as inside it. What the
+     * session counts (blocks seen, time, questions, what the voice reads) is bounded by the part elsewhere.
+     */
     val part: IntRange? = null,
     val partContinued: Boolean = false,
     val blockCount: Int = 0,
@@ -121,7 +125,6 @@ internal class BlockEnv(
     private fun skeletonLevel(block: Block): SkimLevel {
         val level = skeleton?.level(block.index) ?: SkimLevel.FULL
         return when {
-            part != null && block.index !in part -> SkimLevel.FULL
             block.kind == BlockKind.IMAGE -> SkimLevel.FULL
             level == SkimLevel.FIRST_SENTENCE && block.kind in WHOLE_BLOCK_KINDS -> SkimLevel.FULL
             else -> level

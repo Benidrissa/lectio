@@ -188,12 +188,13 @@ class ReaderRobustnessTest {
 
     // ---- skim touches ------------------------------------------------------------------------------------------------------
 
-    private fun env(level: SkimLevel) =
+    private fun env(level: SkimLevel, part: IntRange? = null) =
         BlockEnv(
             style = buildReaderStyle(ReaderSettings(), "fr"),
             palette = BlockPalette(Color.Gray, Color.Yellow, Color.Cyan, Color.Red, Color.Blue, Color.Blue, Color.LightGray),
             skim = true,
-            skeleton = Skeleton(listOf(level)),
+            skeleton = Skeleton(List(20) { level }),
+            part = part,
             revealed = emptySet(),
             marks = emptyMap(),
             spoken = null,
@@ -231,6 +232,24 @@ class ReaderRobustnessTest {
         assertNull(env(SkimLevel.FULL).emphasis(paragraph(0, 12)))
         assertNull(env(SkimLevel.DIMMED).emphasis(paragraph(0, 12)))
         assertNull(env(SkimLevel.FIRST_SENTENCE).emphasis(Block(0, BlockKind.CODE, "x = 1", listOf(0))))
+    }
+
+    @Test
+    fun skimIsDrawnBeforeAndAfterThePartOfASessionAsInsideIt() {
+        // A session on blocks 3 to 9 of a longer document, in skim mode.
+        val session = env(SkimLevel.FIRST_SENTENCE, part = 3..9)
+        for (index in listOf(0, 5, 9, 10, 15)) {
+            val block = Block(index, BlockKind.PARAGRAPH, "Une phrase. Une autre phrase.", listOf(0, 12))
+            assertEquals("block $index", SkimLevel.FIRST_SENTENCE, session.levelOf(block))
+            assertEquals("block $index", 12, session.dimFrom(block))
+            assertEquals("block $index", TextRange(0, 11), session.emphasis(block))
+            assertTrue("block $index opens on a touch", session.skimManaged(block))
+        }
+        // What the skim leaves whole stays whole outside the part too: a picture, a listing.
+        assertEquals(SkimLevel.FULL, session.levelOf(Block(12, BlockKind.IMAGE, "", emptyList())))
+        assertEquals(SkimLevel.FULL, session.levelOf(Block(13, BlockKind.CODE, "x = 1", listOf(0))))
+        // And a block the skeleton leaves aside is dimmed whole wherever it stands.
+        assertEquals(0, env(SkimLevel.DIMMED, part = 3..9).dimFrom(Block(15, BlockKind.REFERENCE, "Une référence.", listOf(0))))
     }
 
     @Test
