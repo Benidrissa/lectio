@@ -1,5 +1,6 @@
 package io.github.benidrissa.lectio.feature.feed
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,9 +24,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -69,6 +76,7 @@ internal fun RecapPage(state: FluxState, recap: FluxRecap, vm: FluxViewModel, mo
                 onSelect = vm::setAppointment,
             )
         }
+        ReminderCard()
         if (recap.late) {
             Text(stringResource(R.string.flux_late), style = MaterialTheme.typography.bodyMedium)
             FinishButton(vm, Modifier.fillMaxWidth())
@@ -87,6 +95,78 @@ internal fun RecapPage(state: FluxState, recap: FluxRecap, vm: FluxViewModel, mo
                 OutlinedButton(onClick = vm::finish, enabled = !state.busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(FinishTag)) {
                     Text(stringResource(R.string.flux_finish))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The question about reminders, under the appointment: « Un rappel demain à votre heure ? », or, once, « Moins de rappels ? ». The
+ * app owns the truth: the card is hidden at once by a local flag when a button is tapped, and the flag is cleared when the app says
+ * the question is not open any more, so that a later question shows again. Nothing here depends on sober mode or the hour.
+ */
+@Composable
+private fun ReminderCard() {
+    val reminders = LocalFluxReminders.current ?: return
+    var offerAnswered by remember { mutableStateOf(false) }
+    var fewerAnswered by remember { mutableStateOf(false) }
+    val offer = reminders.offer
+    val fewer = reminders.askFewer
+    LaunchedEffect(offer) { if (!offer) offerAnswered = false }
+    LaunchedEffect(fewer) { if (!fewer) fewerAnswered = false }
+    if (offer) {
+        if (!offerAnswered) {
+            ReminderQuestion(
+                question = stringResource(R.string.flux_reminder_offer),
+                yes = stringResource(R.string.flux_reminder_yes),
+                yesTag = ReminderYesTag,
+                onYes = {
+                    offerAnswered = true
+                    reminders.onAccept()
+                },
+                no = stringResource(R.string.flux_reminder_later),
+                noTag = ReminderLaterTag,
+                onNo = {
+                    offerAnswered = true
+                    reminders.onLater()
+                },
+            )
+        }
+    } else if (fewer && !fewerAnswered) {
+        ReminderQuestion(
+            question = stringResource(R.string.flux_reminder_fewer_question),
+            yes = stringResource(R.string.flux_reminder_fewer),
+            yesTag = ReminderFewerTag,
+            onYes = {
+                fewerAnswered = true
+                reminders.onFewer()
+            },
+            no = stringResource(R.string.flux_reminder_keep),
+            noTag = ReminderKeepTag,
+            onNo = {
+                fewerAnswered = true
+                reminders.onKeep()
+            },
+        )
+    }
+}
+
+/** A question and two buttons of the same weight. */
+@Composable
+private fun ReminderQuestion(question: String, yes: String, yesTag: String, onYes: () -> Unit, no: String, noTag: String, onNo: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().testTag(ReminderOfferTag),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(question, style = MaterialTheme.typography.bodyLarge)
+            // The default outline is too faint on this card.
+            val outline = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onYes, border = outline, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(yesTag)) { Text(yes) }
+                OutlinedButton(onClick = onNo, border = outline, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(noTag)) { Text(no) }
             }
         }
     }

@@ -36,6 +36,7 @@
     <!-- Header: streak, ring, level, backlog, menu. -->
     <string name="flux_menu_description">Menu de Flux</string>
     <string name="flux_menu_how">Comment ça marche</string>
+    <string name="flux_menu_settings">Réglages de Flux</string>
     <string name="flux_menu_disable">Désactiver Flux</string>
     <string name="flux_streak">Série %d j</string>
     <plurals name="flux_streak_description">
@@ -150,6 +151,12 @@
     <string name="flux_choice_in_three_days_line">À 8 h, quand un oubli partiel rend le rappel plus utile.</string>
     <string name="flux_more">Encore cinq</string>
     <string name="flux_finish">Terminer</string>
+    <string name="flux_reminder_offer">Un rappel demain à votre heure&#160;?</string>
+    <string name="flux_reminder_yes">Oui</string>
+    <string name="flux_reminder_later">Pas maintenant</string>
+    <string name="flux_reminder_fewer_question">Les derniers rappels sont restés sans suite. Moins de rappels&#160;?</string>
+    <string name="flux_reminder_fewer">Moins de rappels</string>
+    <string name="flux_reminder_keep">Garder</string>
     <string name="flux_late">Il est tard&#160;: le sommeil consolide la mémoire. Reprenez demain.</string>
 
     <!-- Daily goal reached. -->

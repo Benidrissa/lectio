@@ -49,7 +49,7 @@ private const val RUN_SIZE = 5
 /** The strip above the feed: flame and streak, the ring of the day, the level, and the menu. Sober mode keeps only the menu and the backlog. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onDisable: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onSettings: () -> Unit, onDisable: () -> Unit, modifier: Modifier = Modifier) {
     val board = state.board
     val showGame = board != null && !state.prefs.sober
     Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -66,7 +66,7 @@ internal fun FluxHeader(state: FluxState, onHow: () -> Unit, onDisable: () -> Un
                     PointsRing(board.todayPoints, board.goalPoints)
                 }
             }
-            FluxMenu(onHow, onDisable)
+            FluxMenu(onHow, onSettings, onDisable)
         }
         if (board != null && showGame) {
             // The level and the welcome days wrap below a width: a large font never cuts them.
@@ -141,7 +141,7 @@ private fun LevelChip(board: Scoreboard) {
 }
 
 @Composable
-private fun FluxMenu(onHow: () -> Unit, onDisable: () -> Unit) {
+private fun FluxMenu(onHow: () -> Unit, onSettings: () -> Unit, onDisable: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).testTag(MenuTag)) {
@@ -155,6 +155,14 @@ private fun FluxMenu(onHow: () -> Unit, onDisable: () -> Unit) {
                     onHow()
                 },
                 modifier = Modifier.testTag(MenuHowTag),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.flux_menu_settings)) },
+                onClick = {
+                    open = false
+                    onSettings()
+                },
+                modifier = Modifier.testTag(MenuSettingsTag),
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.flux_menu_disable)) },

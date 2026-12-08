@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +48,8 @@ import io.github.benidrissa.lectio.ui.LocalGraph
  * The Flux tab: a feed of memory challenges drawn from the reader's own cards. Everything it shows comes from [LocalFeed]; when
  * that fails, the screen says so and the way to the library stays open.
  *
- * [onOpenSettings] is not called by anything yet: the menu has no entry for it until the settings have a page about Flux.
+ * [onOpenSettings] is called by « Réglages de Flux » in the menu: it opens the reminders page of the settings, where the section of
+ * Flux is. [reminders] comes from the app; null means no reminder is ever offered.
  */
 @Composable
 fun FluxScreen(
@@ -56,6 +58,7 @@ fun FluxScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onFirstFrame: () -> Unit = {},
+    reminders: FluxReminders? = null,
 ) {
     val feed = LocalFeed.current
     val supply = LocalFeedSupply.current
@@ -68,7 +71,7 @@ fun FluxScreen(
                     initializer { FluxViewModel(feed = feed, supply = supply, documents = graph.documents, dictation = { graph.dictation }) }
                 },
         )
-    FluxRoute(viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame)
+    FluxRoute(viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier, onFirstFrame, reminders)
 }
 
 /** Shown in place of Flux when the layer could not start: one line and the way to the library. */
@@ -92,6 +95,7 @@ internal fun FluxRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onFirstFrame: () -> Unit = {},
+    reminders: FluxReminders? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.start() }
@@ -135,7 +139,9 @@ internal fun FluxRoute(
             viewModel.stopDictation()
         }
     }
-    FluxContent(state, viewModel, onOpenLibrary, onOpenDocument, modifier)
+    CompositionLocalProvider(LocalFluxReminders provides reminders) {
+        FluxContent(state, viewModel, onOpenLibrary, onOpenDocument, onOpenSettings, modifier)
+    }
 }
 
 @Composable
@@ -144,6 +150,7 @@ internal fun FluxContent(
     vm: FluxViewModel,
     onOpenLibrary: () -> Unit,
     onOpenDocument: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showHow by rememberSaveable { mutableStateOf(false) }
@@ -164,7 +171,7 @@ internal fun FluxContent(
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     val withHeader = state.screen == FluxScreenKind.CARDS || state.screen == FluxScreenKind.RECAP || state.screen == FluxScreenKind.END
                     if (withHeader) {
-                        FluxHeader(state, onHow = { showHow = true }, onDisable = { vm.disable { onOpenLibrary() } })
+                        FluxHeader(state, onHow = { showHow = true }, onSettings = onOpenSettings, onDisable = { vm.disable { onOpenLibrary() } })
                     }
                     state.notice?.let { NoticeBar(stringResource(it.message), vm::dismissNotice) }
                     when (state.screen) {
