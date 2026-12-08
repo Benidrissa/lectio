@@ -106,6 +106,8 @@ data class AppSettings(
     /** Ids of the voices the person listened to and accepted. */
     val validatedVoices: Set<String> = emptySet(),
     val translation: TranslationSettings = TranslationSettings(),
+    /** The sentences an AI puts forward in skim mode: asked for automatically or not, and by which model. */
+    val keySentences: KeySentenceSettings = KeySentenceSettings(),
     /** Names of the one-time hints and notes already shown (for example [HINT_READER_ZOOM]), so that each appears once. */
     val hintsSeen: Set<String> = emptySet(),
 ) {
@@ -212,4 +214,7 @@ interface LectioGraph {
 
     /** Translation between French and English. Until the app wires `:core:translate`, nobody can translate. */
     val translator: Translator get() = UnavailableTranslator
+
+    /** Where the sentences an AI chose for the skim mode are kept, document by document. */
+    val keySentences: KeySentenceStore
 }

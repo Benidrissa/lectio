@@ -24,6 +24,7 @@ import io.github.benidrissa.lectio.model.ReviewRepository
 import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.SourceKind
+import io.github.benidrissa.lectio.model.KeySentenceStore
 import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.parsing.LectioParsers
@@ -90,6 +91,7 @@ internal class AppGraph(
     override val dictation: Dictation get() = speechLazy.value.dictation
     override val ai: AiManager get() = aiLazy.value
     override val translator: Translator get() = translatorLazy.value
+    override val keySentences: KeySentenceStore get() = data.keySentences
     override val settings: SettingsRepository get() = data.settings
     override val pronunciation: PronunciationRepository get() = data.pronunciation
     override val progress: ProgressRepository get() = data.progress

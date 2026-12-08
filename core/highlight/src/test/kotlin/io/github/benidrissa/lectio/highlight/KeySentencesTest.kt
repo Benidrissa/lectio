@@ -276,4 +276,96 @@ class KeySentencesTest {
         // Nothing of a document, and nothing that changes from one request to the next.
         assertFalse("mémoire de travail" in system)
     }
+
+    /** A hundred paragraphs of two sentences, all of them shown by their first sentence in skim mode. */
+    private val long = DocumentContent((0 until 100).map { paragraph(it, "Première phrase du bloc $it.", "Seconde phrase du bloc $it.") }, emptyList())
+    private val longSkeleton = Skeleton(List(100) { SkimLevel.FIRST_SENTENCE })
+
+    @Test
+    fun `reading ahead asks for the screen and two screens after it, then nothing until a screen has gone by`() {
+        val keys = KeySentences(Recording())
+        // Blocks 10 to 15 on screen: six blocks a screen, so up to block 27.
+        val first = keys.planAhead(long, longSkeleton, 10, 15)
+        assertEquals((10..27).toList(), first.blocks)
+        assertFalse(first.cut)
+
+        val asked = first.blocks.toSet()
+        // The reader moves by a few paragraphs: the screen after theirs is still ready, nothing leaves.
+        assertTrue(keys.planAhead(long, longSkeleton, 13, 18, asked).isEmpty)
+        assertTrue(keys.planAhead(long, longSkeleton, 16, 21, asked).isEmpty)
+        // One more: the screen after theirs is no longer whole. What is missing up to two screens ahead goes, in one request.
+        assertEquals((28..34).toList(), keys.planAhead(long, longSkeleton, 17, 22, asked).blocks)
+        // Going back to a page already asked about costs nothing.
+        assertTrue(keys.planAhead(long, longSkeleton, 10, 15, asked).isEmpty)
+    }
+
+    @Test
+    fun `reading ahead stays close to the reading whatever the screen holds`() {
+        val keys = KeySentences(Recording())
+        // A screen of one block counts as four: a request is never made for a single paragraph at a time.
+        assertEquals((50..58).toList(), keys.planAhead(long, longSkeleton, 50, 50).blocks)
+        // A very large screen (two pages side by side) is counted as thirty blocks, and a request stays within its limits.
+        val wide = keys.planAhead(long, longSkeleton, 0, 59)
+        assertEquals((0..39).toList(), wide.blocks)
+        assertTrue(wide.cut)
+        // The end of the document: what is left, no more; then nothing.
+        assertEquals((96..99).toList(), keys.planAhead(long, longSkeleton, 96, 99).blocks)
+        assertTrue(keys.planAhead(long, longSkeleton, 96, 99, (96..99).toSet()).isEmpty)
+        // The range in the other order is the same range.
+        assertEquals(keys.planAhead(long, longSkeleton, 10, 15).blocks, keys.planAhead(long, longSkeleton, 15, 10).blocks)
+    }
+
+    @Test
+    fun `what is kept of an answer names every paragraph sent, and only holds for the text that was sent`() =
+        runTest {
+            val llm = Recording(answer = "1: 2\n3: 1,3")
+            val keys = KeySentences(llm)
+            val outcome = keys.ask(content, keys.plan(content, skeleton, 0, 6))
+            val kept = keys.keep(content, outcome)
+            // Block 2 was sent and got no answer: it is kept as asked, with nothing chosen.
+            assertEquals(setOf(1, 2, 3), kept.keys)
+            assertEquals(listOf(1), kept[1]!!.sentences)
+            assertTrue(kept[2]!!.sentences.isEmpty())
+            assertEquals(listOf(0, 2), kept[3]!!.sentences)
+            assertTrue(kept.values.all { it.model == "claude-opus-5-5" })
+
+            val back = keys.restore(content, kept)
+            assertEquals(mapOf(1 to listOf(1), 3 to listOf(0, 2)), back.picks)
+            assertEquals(setOf(1, 2, 3), back.asked)
+            // Nothing left to ask on that page.
+            assertTrue(keys.plan(content, skeleton, 0, 6, back.asked).isEmpty)
+
+            // The same document imported again with another text in block 1, and a shorter block 3: neither old choice is believed.
+            val changed =
+                content.copy(
+                    blocks =
+                        content.blocks.map {
+                            when (it.index) {
+                                1 -> paragraph(1, "Un tout autre début.", "Une tout autre suite.")
+                                3 -> it.copy(sentenceStarts = it.sentenceStarts.take(2))
+                                else -> it
+                            }
+                        },
+                )
+            val partly = keys.restore(changed, kept + (40 to kept.getValue(1)))
+            assertEquals(mapOf(3 to listOf(0)), partly.picks)
+            assertEquals(setOf(2, 3), partly.asked)
+            assertTrue(keys.restore(content, emptyMap()).asked.isEmpty())
+        }
+
+    @Test
+    fun `the automatic requests pause at each dollar above what was last accepted`() {
+        assertEquals(1.0, KeySentences.pauseAt(0.0), 1e-9)
+        assertFalse(KeySentences.mustPause(0.0, 0.0))
+        assertFalse(KeySentences.mustPause(0.9999, 0.0))
+        assertTrue(KeySentences.mustPause(1.0, 0.0))
+        assertTrue(KeySentences.mustPause(1.03, 0.0))
+        // Carrying on at 1,03 $ accepts it: the next pause is at 2 $.
+        assertEquals(2.0, KeySentences.pauseAt(1.03), 1e-9)
+        assertFalse(KeySentences.mustPause(1.03, 1.03))
+        assertFalse(KeySentences.mustPause(1.99, 1.03))
+        assertTrue(KeySentences.mustPause(2.0, 1.03))
+        // A value that makes no sense does not push the pause away.
+        assertEquals(1.0, KeySentences.pauseAt(-5.0), 1e-9)
+    }
 }

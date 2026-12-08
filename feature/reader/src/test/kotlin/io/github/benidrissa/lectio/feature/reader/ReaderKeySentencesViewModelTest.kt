@@ -1,13 +1,20 @@
 package io.github.benidrissa.lectio.feature.reader
 
+import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AiStatus
 import io.github.benidrissa.lectio.model.CloudModel
+import io.github.benidrissa.lectio.model.KeySentenceSettings
+import io.github.benidrissa.lectio.model.LlmClient
 import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmReply
+import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.model.LlmUsage
+import io.github.benidrissa.lectio.model.keyTextMark
 import io.github.benidrissa.lectio.testing.FakeGraph
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -50,8 +57,7 @@ class ReaderKeySentencesViewModelTest {
      * A reader in skim mode on a manual whose blocks 0, 10, 20 and 30 are headings and the others paragraphs of three sentences, with
      * blocks 0 to 4 on screen: four paragraphs to choose in.
      */
-    private inner class Harness(testScope: TestScope, cloud: Boolean = true, withAi: Boolean = true) {
-        val graph = FakeGraph()
+    private inner class Harness(testScope: TestScope, cloud: Boolean = true, withAi: Boolean = true, val graph: FakeGraph = FakeGraph(), skim: Boolean = true) {
         private val scheduler = testScope.testScheduler
         private val dispatcher = StandardTestDispatcher(scheduler)
         val vm: ReaderViewModel
@@ -59,22 +65,32 @@ class ReaderKeySentencesViewModelTest {
         init {
             graph.addDocument(DOC, syntheticContent(40, sectionEvery = 10))
             if (cloud) graph.ai.set(AiStatus(localSupported = true, cloudKeySet = true, cloudConsent = true))
-            graph.ai.model = "claude-opus-5-5"
-            graph.ai.usage = LlmUsage(inputTokens = 1_000, outputTokens = 400, thinkingTokens = 350)
+            // A graph that already served a reader keeps what its test set on it.
+            if (graph.ai.model == "fake") graph.ai.model = "claude-opus-5-5"
+            if (graph.ai.usage == null) graph.ai.usage = LlmUsage(inputTokens = 1_000, outputTokens = 400, thinkingTokens = 350)
             val scope = CoroutineScope(SupervisorJob() + dispatcher).also { scopes.add(it) }
             vm =
                 ReaderViewModel(
                     DOC, null, null,
                     graph.documents, graph.coach, graph.sessions, graph.questions, graph.audio, graph.voices, graph.pronunciation, graph.settings,
                     ai = if (withAi) graph.ai else null,
+                    keyStore = graph.keySentences,
                     scopeOverride = scope, compute = dispatcher,
                 )
             run()
-            vm.toggleSkim()
-            run()
+            if (skim) {
+                vm.toggleSkim()
+                run()
+            }
             vm.onViewport(0, 4)
             run()
         }
+
+        /** The paragraphs the request numbered [index] (from 0) carried, read from the "du bloc N" that every sentence of the manual ends with. */
+        fun sent(index: Int): List<Int> = Regex("""du bloc (\d+)""").findAll(graph.ai.requests[index].prompt).map { it.groupValues[1].toInt() }.distinct().toList()
+
+        /** What is kept with the document. */
+        fun stored() = kotlinx.coroutines.runBlocking { graph.keySentences.read(DOC) }
 
         val state: ReaderState get() = vm.state.value
         val keys: KeySentencesUi get() = state.keys
@@ -261,6 +277,356 @@ class ReaderKeySentencesViewModelTest {
             h.vm.askKeySentences()
             h.run()
             assertTrue(h.graph.ai.requests.isEmpty())
+        }
+
+    // ---- the automatic mode, and what is kept ---------------------------------------------------------------------------------
+
+    /** Every paragraph asked about gets its second sentence. */
+    private val seconds = (1..40).joinToString("\n") { "$it: 2" }
+
+    @Test
+    fun turningTheAutomaticModeOnAsksForTheScreenAndTwoScreensAheadAndTheChoiceIsRemembered() =
+        vmTest {
+            val h = Harness(this)
+            h.graph.ai.reply = seconds
+            assertFalse(h.keys.auto)
+            h.run(10_000)
+            assertTrue("nothing leaves by itself until the person says so", h.graph.ai.requests.isEmpty())
+
+            h.vm.setKeyAuto(true)
+            h.run()
+            // Blocks 0 to 4 on screen, five blocks a screen: up to block 14, without the headings (0 and 10).
+            assertEquals(1, h.graph.ai.requests.size)
+            assertEquals((1..9) + (11..14), h.sent(0))
+            assertTrue(h.keys.auto)
+            assertEquals(KeySentenceSettings(auto = true), h.graph.settings.state.value.keySentences)
+            assertEquals(13, h.keys.picks.size)
+            assertEquals(listOf(1), h.keys.picks[14])
+            assertEquals(KeyPhase.DONE, h.keys.phase)
+            assertFalse(h.keys.stopped)
+
+            // Nothing more is asked while the page stays where it is.
+            h.run(60_000)
+            assertEquals(1, h.graph.ai.requests.size)
+
+            // Turned off: the page can move, nothing leaves.
+            h.vm.setKeyAuto(false)
+            h.vm.onViewport(20, 24)
+            h.run(10_000)
+            assertEquals(1, h.graph.ai.requests.size)
+            assertEquals(KeySentenceSettings(auto = false), h.graph.settings.state.value.keySentences)
+        }
+
+    @Test
+    fun aReaderGoingForwardIsAskedForAgainOnlyWhenTheNextScreenIsNoLongerReadyAndOnceThePageHasSettled() =
+        vmTest {
+            val h = Harness(this)
+            h.graph.ai.reply = seconds
+            h.vm.setKeyAuto(true)
+            h.run()
+            assertEquals(1, h.graph.ai.requests.size)
+
+            // A few paragraphs further: the screen after this one (up to block 12) was asked about already.
+            h.vm.onViewport(3, 7)
+            h.run(10_000)
+            assertEquals(1, h.graph.ai.requests.size)
+
+            // Further still: block 15 is now within a screen of the reader. The request waits for the page to stop moving.
+            h.vm.onViewport(6, 10)
+            h.run(1_000)
+            assertEquals(1, h.graph.ai.requests.size)
+            h.run(300)
+            assertEquals(2, h.graph.ai.requests.size)
+            assertEquals((15..19).toList(), h.sent(1))
+
+            // Pages only passed through are not sent: the wait starts again each time the page moves.
+            h.vm.onViewport(20, 24)
+            h.run(800)
+            h.vm.onViewport(30, 34)
+            h.run(800)
+            assertEquals(2, h.graph.ai.requests.size)
+            h.run(600)
+            assertEquals(3, h.graph.ai.requests.size)
+            assertEquals((31..39).toList(), h.sent(2))
+
+            // The person who put the first sentences back to compare is not contradicted by an answer that arrives by itself.
+            h.vm.showKeySentences(false)
+            h.vm.onViewport(18, 22)
+            h.run(1_300)
+            assertEquals(4, h.graph.ai.requests.size)
+            assertFalse(h.keys.shown)
+            assertTrue(h.keys.drawn.isEmpty())
+            assertEquals(listOf(1), h.keys.picks[21])
+        }
+
+    @Test
+    fun nothingLeavesByItselfOutsideTheSkimModeOrWithoutAKey() =
+        vmTest {
+            val plain = Harness(this, skim = false)
+            plain.graph.ai.reply = seconds
+            plain.vm.setKeyAuto(true)
+            plain.run(10_000)
+            assertTrue(plain.graph.ai.requests.isEmpty())
+            // Turning the skim mode on is what starts it.
+            plain.vm.toggleSkim()
+            plain.run(1_300)
+            assertEquals(1, plain.graph.ai.requests.size)
+
+            val keyless = Harness(this, cloud = false)
+            keyless.vm.setKeyAuto(true)
+            keyless.run(10_000)
+            assertTrue(keyless.graph.ai.requests.isEmpty())
+            assertEquals(false, keyless.keys.ready)
+            assertEquals(KeyPhase.IDLE, keyless.keys.phase)
+            // The key and the agreement given meanwhile (in the settings): the next page is asked about, without going through the sheet.
+            keyless.graph.ai.set(AiStatus(localSupported = true, cloudKeySet = true, cloudConsent = true))
+            keyless.graph.ai.reply = seconds
+            keyless.vm.onViewport(1, 5)
+            keyless.run(1_300)
+            assertEquals(1, keyless.graph.ai.requests.size)
+            assertEquals(true, keyless.keys.ready)
+        }
+
+    @Test
+    fun whatWasChosenIsKeptWithTheDocumentAndComingBackCostsNothing() =
+        vmTest {
+            val first = Harness(this)
+            first.graph.ai.reply = seconds
+            first.vm.setKeyAuto(true)
+            first.vm.setKeyModel(CloudModel.SMALL)
+            first.run()
+            assertEquals(1, first.graph.ai.requests.size)
+            val kept = first.stored()
+            assertEquals(((1..9) + (11..14)).toSet(), kept.picks.keys)
+            assertEquals(listOf(1), kept.picks.getValue(1).sentences)
+            assertEquals(cost, kept.spentUsd, 1e-12)
+            assertEquals(1, kept.requests)
+
+            // The same document opened again, later: the choices, what they cost and the person's settings are there before any request.
+            val again = Harness(this, graph = first.graph)
+            assertEquals(first.keys.picks, again.keys.picks)
+            assertEquals(first.keys.asked, again.keys.asked)
+            assertEquals(cost, again.keys.spentUsd, 1e-12)
+            assertEquals(1, again.keys.requests)
+            assertTrue(again.keys.auto)
+            assertEquals(CloudModel.SMALL, again.keys.model)
+            assertEquals(again.keys.picks, again.keys.drawn)
+            again.run(60_000)
+            assertEquals("the page already paid for is not asked about again", 1, again.graph.ai.requests.size)
+            again.vm.openKeySentences()
+            again.run()
+            assertEquals(0, again.keys.offerBlocks)
+
+            // A paragraph whose text is no longer the one that was sent is not believed, and is asked about again.
+            again.graph.keySentences.update(DOC) { it.copy(picks = it.picks + (1 to it.picks.getValue(1).copy(text = keyTextMark("un autre texte")))) }
+            val changed = Harness(this, graph = first.graph)
+            assertFalse(1 in changed.keys.picks)
+            assertFalse(1 in changed.keys.asked)
+            assertTrue(2 in changed.keys.picks)
+        }
+
+    @Test
+    fun theAutomaticModePausesAtEachDollarAndCarriesOnWhenThePersonSaysSo() =
+        vmTest {
+            val h = Harness(this)
+            h.graph.ai.reply = seconds
+            // Sixty cents a request, to get there quickly.
+            h.graph.ai.usage = LlmUsage(inputTokens = 100_000, outputTokens = 10_000)
+            h.vm.setKeyAuto(true)
+            h.run()
+            assertEquals(0.6, h.keys.spentUsd, 1e-9)
+            assertFalse(h.keys.paused)
+
+            h.vm.onViewport(10, 14)
+            h.run(1_300)
+            assertEquals(2, h.graph.ai.requests.size)
+            assertEquals(1.2, h.keys.spentUsd, 1e-9)
+            assertTrue(h.keys.paused)
+            assertTrue(h.keys.stopped)
+
+            // Paused: the reading goes on, nothing leaves by itself.
+            h.vm.onViewport(25, 29)
+            h.run(60_000)
+            assertEquals(2, h.graph.ai.requests.size)
+            // The button still asks, for the screen: the person is the one asking. The pause stays.
+            h.vm.askKeySentences()
+            h.run()
+            assertEquals(3, h.graph.ai.requests.size)
+            assertEquals((25..29).toList(), h.sent(2))
+            assertEquals(1.8, h.keys.spentUsd, 1e-9)
+            assertTrue(h.keys.paused)
+            // It is still paused when the document is opened again.
+            assertTrue(Harness(this, graph = h.graph).keys.paused)
+            assertEquals(3, h.graph.ai.requests.size)
+
+            // « Continuer » accepts what was spent, and the reader asks at once for what is ahead of the page being read.
+            h.vm.resumeKeySentences()
+            h.run()
+            assertEquals(4, h.graph.ai.requests.size)
+            assertEquals((31..39).toList(), h.sent(3))
+            assertEquals(1.8, h.stored().acceptedUsd, 1e-9)
+            // 2,40 $ now: the next dollar has been passed, and it pauses again.
+            assertEquals(2.4, h.keys.spentUsd, 1e-9)
+            assertTrue(h.keys.paused)
+        }
+
+    @Test
+    fun aFailureStopsTheAutomaticModeUntilThePersonSaysToCarryOn() =
+        vmTest {
+            val h = Harness(this)
+            h.graph.ai.reply = seconds
+            h.graph.ai.failure = LlmException(LlmFailure.OTHER, "La réponse a été coupée.", detail = LlmDetail.TRUNCATED, usage = LlmUsage(1_000, 100))
+            h.vm.setKeyAuto(true)
+            h.run()
+            assertEquals(1, h.graph.ai.requests.size)
+            assertEquals(KeyPhase.FAILED, h.keys.phase)
+            assertTrue(h.keys.held)
+            assertTrue(h.keys.stopped)
+            // Billed, counted, and kept with the document.
+            assertEquals((1_000 * 4.0 + 100 * 20.0) / 1_000_000, h.stored().spentUsd, 1e-12)
+            assertEquals(1, h.stored().requests)
+            assertTrue(h.stored().picks.isEmpty())
+
+            // A request that fails is not sent again and again, wherever the reader goes.
+            h.vm.onViewport(10, 14)
+            h.run(60_000)
+            h.vm.onViewport(20, 24)
+            h.run(600_000)
+            assertEquals(1, h.graph.ai.requests.size)
+
+            h.graph.ai.failure = null
+            h.vm.resumeKeySentences()
+            h.run()
+            assertEquals(2, h.graph.ai.requests.size)
+            assertEquals(KeyPhase.DONE, h.keys.phase)
+            assertFalse(h.keys.held)
+            assertTrue(h.keys.picks.isNotEmpty())
+        }
+
+    @Test
+    fun erasingForgetsTheChoicesAndKeepsWhatTheyCost() =
+        vmTest {
+            val h = Harness(this)
+            h.vm.openKeySentences()
+            h.run()
+            h.ask("1: 2\n2: 3")
+            assertEquals(2, h.keys.picks.size)
+            assertEquals(0, h.keys.offerBlocks)
+
+            h.vm.clearKeySentences()
+            h.run()
+            assertTrue(h.keys.picks.isEmpty())
+            assertTrue(h.keys.asked.isEmpty())
+            assertNull(h.keys.last)
+            assertEquals(cost, h.keys.spentUsd, 1e-12)
+            assertEquals(1, h.keys.requests)
+            assertTrue(h.stored().picks.isEmpty())
+            assertEquals(cost, h.stored().spentUsd, 1e-12)
+            // The page can be asked about again, by the other model for instance; it is paid for again.
+            assertEquals(4, h.keys.offerBlocks)
+            assertEquals(1, h.graph.ai.requests.size)
+            h.vm.setKeyModel(CloudModel.SMALL)
+            h.ask("1: 3")
+            assertEquals(CloudModel.SMALL, h.graph.ai.requests.last().cloudModel)
+            assertEquals(mapOf(1 to listOf(2)), h.keys.picks)
+            assertEquals(2, h.keys.requests)
+        }
+
+    // ---- the controller alone, where the time and the model are the test's ------------------------------------------------------
+
+    /** A model that answers when the test lets it. */
+    private class Gated(private val answer: String) : LlmClient {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+
+        override suspend fun ready(): AiEngineKind? = AiEngineKind.CLOUD
+
+        override suspend fun complete(request: LlmRequest): LlmReply {
+            calls++
+            gate.await()
+            return LlmReply(answer, AiEngineKind.CLOUD, "claude-opus-5-5", usage = LlmUsage(inputTokens = 1_000, outputTokens = 400))
+        }
+    }
+
+    private inner class Alone(testScope: TestScope, llm: LlmClient?, val graph: FakeGraph = FakeGraph()) {
+        private val scheduler = testScope.testScheduler
+        private val dispatcher = StandardTestDispatcher(scheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher).also { scopes.add(it) }
+        val lasting = CoroutineScope(SupervisorJob() + dispatcher).also { scopes.add(it) }
+        private val content = syntheticContent(40, sectionEvery = 10)
+        var state = ReaderState(content = content, skeleton = graph.coach.skeleton(content), skim = true)
+        var now = 0L
+        var viewport = 0..4
+        val controller =
+            KeySentenceController(
+                documentId = DOC, llm = llm ?: graph.ai, store = graph.keySentences, settings = graph.settings, scope = scope, lasting = lasting,
+                state = { state }, update = { change -> state = change(state) }, viewport = { viewport }, compute = dispatcher,
+                clock = { now }, settleMillis = 100, retryMillis = 60_000,
+            )
+
+        init {
+            graph.ai.set(AiStatus(localSupported = true, cloudKeySet = true, cloudConsent = true))
+        }
+
+        fun run(millis: Long = 0) {
+            scheduler.advanceTimeBy(millis)
+            scheduler.runCurrent()
+        }
+    }
+
+    @Test
+    fun aLostNetworkIsTriedAgainByItselfAfterAMomentAtTheNextPage() =
+        vmTest {
+            val a = Alone(this, llm = null)
+            a.graph.ai.reply = seconds
+            a.graph.ai.failure = LlmException(LlmFailure.NETWORK, "Pas de réseau.")
+            a.controller.setAuto(true)
+            a.run()
+            assertEquals(1, a.graph.ai.requests.size)
+            assertTrue(a.state.keys.held)
+            assertEquals(0, a.state.keys.requests)
+
+            // Too soon: the page moves, nothing leaves.
+            a.now = 30_000
+            a.viewport = 1..5
+            a.controller.follow()
+            a.run(1_000)
+            assertEquals(1, a.graph.ai.requests.size)
+
+            // A minute later the network is back: the next page asks, and the automatic mode is itself again.
+            a.now = 61_000
+            a.graph.ai.failure = null
+            a.viewport = 2..6
+            a.controller.follow()
+            a.run(150)
+            assertEquals(2, a.graph.ai.requests.size)
+            assertFalse(a.state.keys.held)
+            assertTrue(a.state.keys.picks.isNotEmpty())
+        }
+
+    @Test
+    fun anAnswerOnItsWayWhenTheScreenIsLeftIsStillKeptAndCounted() =
+        vmTest {
+            val model = Gated("1: 2\n2: 3")
+            val a = Alone(this, llm = model)
+            a.controller.ask()
+            a.run()
+            assertEquals(1, model.calls)
+            assertEquals(KeyPhase.ASKING, a.state.keys.phase)
+
+            // The reader is closed while the model is answering.
+            a.scope.cancel()
+            a.run()
+            model.gate.complete(Unit)
+            a.run()
+
+            val kept = kotlinx.coroutines.runBlocking { a.graph.keySentences.read(DOC) }
+            assertEquals(setOf(1, 2, 3, 4), kept.picks.keys)
+            assertEquals(listOf(1), kept.picks.getValue(1).sentences)
+            assertEquals(listOf(2), kept.picks.getValue(2).sentences)
+            assertTrue(kept.picks.getValue(3).sentences.isEmpty())
+            assertEquals(cost, kept.spentUsd, 1e-12)
+            assertEquals(1, kept.requests)
         }
 
     @Test

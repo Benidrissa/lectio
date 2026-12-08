@@ -65,6 +65,8 @@ internal class SettingsRepositoryImpl(val store: DataStore<Preferences>) : Setti
                             selectedVoices = local.selectedVoices,
                             validatedVoices = local.validatedVoices,
                             hintsSeen = imported.hintsSeen - AppSettings.HINT_TRANSLATION_NOTE,
+                            // Text leaves a phone by itself only where the person turned that on, on that phone.
+                            keySentences = imported.keySentences.copy(auto = false),
                         )
                     preferences[KEY] = encodeSettings(merged.sanitized())
                 }

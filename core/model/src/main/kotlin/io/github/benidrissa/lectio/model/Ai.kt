@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.model
 
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
 
 /** Which model may answer one request. */
 enum class LlmRoute {
@@ -18,6 +19,7 @@ enum class LlmRoute {
 enum class LlmEffort { LOW, MEDIUM, HIGH }
 
 /** Which model of the cloud answers. The model on the phone ignores it. */
+@Serializable
 enum class CloudModel {
     /** The model the app asks for: the most able of the two, and the dearest. What every request gets unless it says otherwise. */
     MAIN,

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -363,14 +365,31 @@ internal fun SkimBadgeRow(
     onShowWarning: () -> Unit,
     modifier: Modifier = Modifier,
     onKeySentences: (() -> Unit)? = null,
+    /** A request for the AI's sentences is on its way, asked for by the person or by the reader itself. */
+    keysBusy: Boolean = false,
+    /** The automatic mode is on and waits for the person (a pause on spending, a failure): the sheet says why. */
+    keysStopped: Boolean = false,
 ) {
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (evidence != null) SourcesBadge(evidence, onOpenSources, Modifier.testTag("reader_skim_badge"))
         }
         if (onKeySentences != null) {
-            TextButton(onClick = onKeySentences, modifier = Modifier.heightIn(min = 48.dp).testTag("reader_skim_keys")) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            val status =
+                when {
+                    keysBusy -> stringResource(R.string.reader_keys_state_busy)
+                    keysStopped -> stringResource(R.string.reader_keys_state_stopped)
+                    else -> null
+                }
+            TextButton(
+                onClick = onKeySentences,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("reader_skim_keys").semantics { if (status != null) stateDescription = status },
+            ) {
+                when {
+                    keysBusy -> CircularProgressIndicator(Modifier.size(18.dp).testTag("reader_skim_keys_busy"), strokeWidth = 2.dp)
+                    keysStopped -> Icon(Icons.Filled.PauseCircle, contentDescription = null, modifier = Modifier.size(18.dp).testTag("reader_skim_keys_stopped"))
+                    else -> Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.reader_keys_action), maxLines = 1)
             }

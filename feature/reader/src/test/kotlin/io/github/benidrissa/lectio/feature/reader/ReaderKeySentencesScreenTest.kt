@@ -1,18 +1,28 @@
 package io.github.benidrissa.lectio.feature.reader
 
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiStatus
+import io.github.benidrissa.lectio.model.DocumentKeySentences
+import io.github.benidrissa.lectio.model.KeyPick
+import io.github.benidrissa.lectio.model.KeySentenceSettings
 import io.github.benidrissa.lectio.model.LlmUsage
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.keyTextMark
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.Samples
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,7 +71,7 @@ class ReaderKeySentencesScreenTest {
     private fun askFromTheSkimLine() {
         compose.onNodeWithTag("reader_skim_keys").performClick()
         compose.await { compose.exists("reader_keys_ask") }
-        compose.onNodeWithTag("reader_keys_ask").performClick()
+        compose.onNodeWithTag("reader_keys_ask").performScrollTo().performClick()
         compose.await { compose.exists("reader_keys_figures") }
     }
 
@@ -85,7 +95,7 @@ class ReaderKeySentencesScreenTest {
         compose.onNodeWithTag("reader_keys_offer").assertTextContains("Rien d'autre", substring = true)
         compose.onRoot().saveScreenshot("reader_keys_sheet_light")
 
-        compose.onNodeWithTag("reader_keys_ask").performClick()
+        compose.onNodeWithTag("reader_keys_ask").performScrollTo().performClick()
         compose.await { compose.exists("reader_keys_figures") }
         assertEquals(1, graph.ai.requests.size)
         compose.onNodeWithTag("reader_keys_moved").assertTextContains("une autre phrase que la première", substring = true)
@@ -121,7 +131,7 @@ class ReaderKeySentencesScreenTest {
         compose.onNodeWithTag("reader_menu_keys").performClick()
         compose.await { compose.exists("reader_keys_ask") }
         compose.onRoot().saveScreenshot("reader_keys_sheet_dark")
-        compose.onNodeWithTag("reader_keys_ask").performClick()
+        compose.onNodeWithTag("reader_keys_ask").performScrollTo().performClick()
         compose.await { compose.exists("reader_keys_figures") }
         compose.onRoot().saveScreenshot("reader_keys_result_dark")
         compose.onNodeWithTag("reader_sheet_close").performClick()
@@ -152,6 +162,85 @@ class ReaderKeySentencesScreenTest {
         askFromTheSkimLine()
         compose.await { compose.exists("reader_keys_nothing") }
         assertFalse(compose.exists("reader_keys_ask"))
+        assertEquals(1, graph.ai.requests.size)
+    }
+
+    @Test
+    fun `the automatic mode, once turned on, asks by itself and is remembered`() {
+        show()
+        skimOn()
+        compose.onNodeWithTag("reader_skim_keys").performClick()
+        compose.await { compose.exists("reader_keys_auto") }
+        assertTrue(graph.ai.requests.isEmpty())
+        assertFalse(compose.exists("reader_keys_clear"))
+
+        compose.onNodeWithTag("reader_keys_auto").performScrollTo().performClick()
+        compose.await { compose.exists("reader_keys_figures") }
+        assertEquals(1, graph.ai.requests.size)
+        assertTrue(graph.settings.state.value.keySentences.auto)
+        compose.onNodeWithTag("reader_keys_total").performScrollTo().assertTextContains("pour 1 demande", substring = true)
+        compose.onRoot().saveScreenshot("reader_keys_auto_light")
+
+        compose.onNodeWithTag("reader_sheet_close").performClick()
+        compose.await { !compose.exists("reader_sheet") }
+        assertEquals(listOf(compose.paragraph(opening).styledText().text.indexOf(second)), heavyStarts())
+        // The page does not move: nothing more leaves.
+        compose.advance(5_000)
+        assertEquals(1, graph.ai.requests.size)
+    }
+
+    @Test
+    fun `what was chosen in an earlier visit is shown at once, and a pause on spending waits for the person`() {
+        val block = Samples.articleContent().blocks.first { it.text.startsWith(opening) }
+        runBlocking {
+            graph.keySentences.update(Samples.ARTICLE_ID) {
+                DocumentKeySentences(picks = mapOf(block.index to KeyPick(listOf(1), keyTextMark(block.text), "claude-opus-5-5")), spentUsd = 1.2, requests = 31)
+            }
+        }
+        graph.settings.state.value = graph.settings.state.value.copy(keySentences = KeySentenceSettings(auto = true))
+        show(ThemeMode.DARK)
+        skimOn()
+        assertEquals("kept with the document, drawn without asking", listOf(compose.paragraph(opening).styledText().text.indexOf(second)), heavyStarts())
+        compose.advance(5_000)
+        assertTrue("paused: nothing leaves by itself", graph.ai.requests.isEmpty())
+        compose.onNodeWithTag("reader_skim_keys").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "demandes automatiques en attente"))
+        compose.onRoot().saveScreenshot("reader_keys_paused_line_dark")
+
+        compose.onNodeWithTag("reader_skim_keys").performClick()
+        compose.await { compose.exists("reader_keys_paused") }
+        compose.onNode(hasText("ont coûté 1,2000 $", substring = true)).assertExists()
+        compose.onNodeWithTag("reader_keys_resume").performScrollTo()
+        compose.onRoot().saveScreenshot("reader_keys_paused_dark")
+
+        compose.onNodeWithTag("reader_keys_resume").performClick()
+        compose.await { graph.ai.requests.size == 1 }
+        compose.await { !compose.exists("reader_keys_paused") }
+        assertEquals(1.2, runBlocking { graph.keySentences.read(Samples.ARTICLE_ID) }.acceptedUsd, 1e-9)
+    }
+
+    @Test
+    fun `erasing takes two touches, puts the first sentences back and keeps what was spent`() {
+        show()
+        skimOn()
+        askFromTheSkimLine()
+        compose.onNodeWithTag("reader_keys_clear").performScrollTo().performClick()
+        compose.await { compose.exists("reader_keys_clear_text") }
+        compose.onNodeWithTag("reader_keys_clear_no").performScrollTo().performClick()
+        compose.await { compose.exists("reader_keys_clear") }
+        assertTrue(runBlocking { graph.keySentences.read(Samples.ARTICLE_ID) }.picks.isNotEmpty())
+
+        compose.onNodeWithTag("reader_keys_clear").performScrollTo().performClick()
+        compose.await { compose.exists("reader_keys_clear_yes") }
+        compose.onNodeWithTag("reader_keys_clear_yes").performScrollTo().performClick()
+        compose.await { compose.exists("reader_keys_ask") }
+        val kept = runBlocking { graph.keySentences.read(Samples.ARTICLE_ID) }
+        assertTrue(kept.picks.isEmpty())
+        assertEquals(1, kept.requests)
+        assertTrue(compose.exists("reader_keys_total"))
+        assertFalse(compose.exists("reader_keys_figures"))
+        compose.onNodeWithTag("reader_sheet_close").performClick()
+        compose.await { !compose.exists("reader_sheet") }
+        assertEquals(listOf(0), heavyStarts())
         assertEquals(1, graph.ai.requests.size)
     }
 }

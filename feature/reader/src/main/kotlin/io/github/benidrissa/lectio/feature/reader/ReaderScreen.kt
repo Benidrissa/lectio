@@ -133,6 +133,7 @@ fun ReaderScreen(
                             settingsRepository = graph.settings,
                             translator = graph.translator,
                             ai = graph.ai,
+                            keyStore = graph.keySentences,
                         )
                     }
                 },
@@ -553,6 +554,8 @@ private fun ReaderLoaded(
                                 onOpenSources = onOpenSources,
                                 onShowWarning = { viewModel.setSkimWarning(true) },
                                 onKeySentences = if (state.keysOffered) viewModel::openKeySentences else null,
+                                keysBusy = state.keys.phase == KeyPhase.ASKING,
+                                keysStopped = state.keys.stopped,
                             )
                             if (state.keys.picks.isNotEmpty()) KeysCompareRow(state.keys.shown, viewModel::showKeySentences)
                             if (state.skimWarning) {
@@ -703,6 +706,9 @@ private fun ReaderLoaded(
                     onModel = viewModel::setKeyModel,
                     onAsk = viewModel::askKeySentences,
                     onShown = viewModel::showKeySentences,
+                    onAuto = viewModel::setKeyAuto,
+                    onResume = viewModel::resumeKeySentences,
+                    onClear = viewModel::clearKeySentences,
                     onDismiss = viewModel::closeSheet,
                 )
             ReaderSheet.Translation ->

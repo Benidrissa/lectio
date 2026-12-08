@@ -40,6 +40,7 @@ import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmUsage
 import io.github.benidrissa.lectio.model.LookupRequest
+import io.github.benidrissa.lectio.model.MemoryKeySentenceStore
 import io.github.benidrissa.lectio.model.NewDocument
 import io.github.benidrissa.lectio.model.OtherMeaning
 import io.github.benidrissa.lectio.model.Passage
@@ -129,6 +130,7 @@ class FakeGraph(
     override val pronunciation: FakePronunciation = FakePronunciation()
     override val progress: FakeProgress = FakeProgress()
     override val backup: FakeBackup = FakeBackup()
+    override val keySentences: MemoryKeySentenceStore = MemoryKeySentenceStore()
     override val translator: FakeTranslator =
         FakeTranslator { id ->
             // FakeDocuments never suspends: reading the content here is not blocking anything.

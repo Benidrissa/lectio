@@ -62,7 +62,7 @@ internal sealed interface ReaderSheet {
     /** The small sheet of a long press: the sentence, its translation, the word. The details are in [ReaderState.peek]. */
     data object Peek : ReaderSheet
 
-    /** The sentences an AI chooses for the skim mode on the page being read: what would be sent, the request, what it cost. See [ReaderState.keys]. */
+    /** The sentences an AI chooses for the skim mode: the automatic mode, what a request would send, what it cost. See [ReaderState.keys]. */
     data object KeySentences : ReaderSheet
 }
 
@@ -88,14 +88,20 @@ internal data class KeyFigures(
 )
 
 /**
- * What the reader knows of the sentences an AI chose for the skim mode. They live as long as the screen does: nothing is stored yet,
- * and nothing is asked unless the person presses the button.
+ * What the reader knows of the sentences an AI chose for the skim mode. The choices are kept with the document, so a page is paid
+ * for once; a request leaves when the person presses the button, or by itself as the reading advances once they turned [auto] on.
  */
 internal data class KeySentencesUi(
     /** The sentences to put forward, by block: indices in the block, the main one first, two at most. */
     val picks: Map<Int, List<Int>> = emptyMap(),
-    /** The blocks already sent during this visit, answered or not: they are not sent a second time. */
+    /** The blocks already sent, in this visit or an earlier one, answered or not: they are not sent a second time. */
     val asked: Set<Int> = emptySet(),
+    /** The person's setting: in skim mode, ask without being asked, for the screen and a little ahead. */
+    val auto: Boolean = false,
+    /** The automatic requests wait for the person: this document's choices have cost one step more since they last said to carry on. */
+    val paused: Boolean = false,
+    /** The automatic requests stopped on a failure, and wait for the person or, when it was the network, for a moment. */
+    val held: Boolean = false,
     /** False puts the first sentences back, to compare the two on the same page. */
     val shown: Boolean = true,
     val model: CloudModel = CloudModel.MAIN,
@@ -110,10 +116,13 @@ internal data class KeySentencesUi(
     val last: KeyFigures? = null,
     /** Why the last request failed, in words for the person. */
     val error: String? = null,
-    /** What the requests of this visit cost together, and how many were sent. */
+    /** What this document's choices have cost since the first one, and in how many requests: kept with the document. */
     val spentUsd: Double = 0.0,
     val requests: Int = 0,
 ) {
+    /** The automatic mode is on and something keeps it from asking. */
+    val stopped: Boolean get() = auto && (paused || held)
+
     /** The choices as the text draws them now. */
     val drawn: Map<Int, List<Int>> get() = if (shown) picks else emptyMap()
 }
