@@ -23,7 +23,9 @@ import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.Technique
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
+import io.github.benidrissa.lectio.model.isKnownLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -452,18 +454,42 @@ internal class ReaderViewModel(
 
     private suspend fun offerVoice() {
         val language = _state.value.document?.language ?: return
-        val availability =
-            try {
-                voices.availability(language)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AudioAvailability.NEEDS_DOWNLOAD
-            }
-        if (availability == AudioAvailability.READY) {
+        val readiness = readinessFor(language)
+        if (readiness.availability == AudioAvailability.READY) {
             startAudio(viewportFirst)
         } else {
-            _state.update { it.copy(sheet = ReaderSheet.NoVoice(availability)) }
+            _state.update { it.copy(sheet = ReaderSheet.NoVoice(readiness)) }
+        }
+    }
+
+    private suspend fun readinessFor(language: String): VoiceReadiness =
+        try {
+            voices.readiness(language)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            VoiceReadiness(AudioAvailability.NEEDS_DOWNLOAD, if (isKnownLanguage(language)) language else "")
+        }
+
+    /**
+     * The language the voice is asked for: the document's own as it is stored or, when the import could not tell it, the language
+     * of the only chosen voice. Asked each time the audio starts, so that nothing is kept that the voices could contradict later.
+     */
+    private suspend fun spokenLanguage(stored: String): String =
+        if (isKnownLanguage(stored)) stored else readinessFor(stored).language.ifEmpty { stored }
+
+    /**
+     * The person says which language the document is written in, when the import could not tell: it is kept with the document,
+     * and the voice is offered again at once. A language the import did recognise is never overwritten here. When the write fails
+     * nothing changes on the screen: the person can choose again.
+     */
+    fun setUnknownDocumentLanguage(language: String) {
+        val stored = _state.value.document?.language ?: return
+        if (isKnownLanguage(stored) || !isKnownLanguage(language)) return
+        scope.launch {
+            withContext(NonCancellable) { safe { documents.setLanguage(documentId, language) } } ?: return@launch
+            _state.update { it.copy(document = it.document?.copy(language = language), sheet = null) }
+            offerVoice()
         }
     }
 
@@ -473,11 +499,12 @@ internal class ReaderViewModel(
         val document = snapshot.document ?: return
         val content = snapshot.content ?: return
         val part = snapshot.part
+        val language = spokenLanguage(document.language)
         // The voice reads the part chosen for the session: from its start at the earliest, and no further than its end.
         val start = if (part != null && fromBlock < part.first) part.first else fromBlock
         val dictionary = safe { pronunciation.all() } ?: emptyList()
         val skim = snapshot.skim
-        val spoken = withContext(compute) { safe { coach.speech(content, document.language, skim, dictionary, start) } } ?: emptyList()
+        val spoken = withContext(compute) { safe { coach.speech(content, language, skim, dictionary, start) } } ?: emptyList()
         val items = if (part != null && start <= part.last) spoken.filter { it.block <= part.last } else spoken
         if (items.isEmpty()) {
             showNotice(ReaderNotice.NOTHING_TO_READ)
@@ -485,7 +512,7 @@ internal class ReaderViewModel(
         }
         val started =
             try {
-                audio.start(AudioRequest(documentId, document.title, document.language, items, startIndex = 0, skim = skim))
+                audio.start(AudioRequest(documentId, document.title, language, items, startIndex = 0, skim = skim))
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -517,7 +544,19 @@ internal class ReaderViewModel(
         } else if (audioState.documentId == documentId && error != lastAudioError) {
             lastAudioError = error
             if (error == AudioError.NO_VOICE) {
-                _state.update { it.copy(sheet = ReaderSheet.NoVoice(AudioAvailability.NEEDS_DOWNLOAD)) }
+                // The player only knows that no voice was found: ask again, to say which language is missing a voice.
+                val language = _state.value.document?.language
+                scope.launch {
+                    val readiness = readinessFor(language ?: "")
+                    // Asking the voices can take a moment: a sheet the person opened meanwhile is not replaced.
+                    val sheet = _state.value.sheet
+                    val free = sheet == null || sheet is ReaderSheet.NoVoice
+                    if (readiness.availability == AudioAvailability.READY || !free) {
+                        showNotice(ReaderNotice.AUDIO_FAILED)
+                    } else {
+                        _state.update { it.copy(sheet = ReaderSheet.NoVoice(readiness)) }
+                    }
+                }
             } else {
                 showNotice(ReaderNotice.AUDIO_FAILED)
             }

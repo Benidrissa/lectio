@@ -71,6 +71,7 @@ import io.github.benidrissa.lectio.model.TimeBudget
 import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceGender
 import io.github.benidrissa.lectio.model.VoiceInfo
+import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.model.VoiceStatus
 import io.github.benidrissa.lectio.model.readingMinutes
@@ -79,11 +80,11 @@ import io.github.benidrissa.lectio.model.sentenceCount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 
 /**
  * The whole app in memory, for tests, previews and screenshots. Every part is a simple, working stand-in whose state can be read and
@@ -166,6 +167,8 @@ class FakeDocuments(initial: List<DocumentInfo>) : DocumentRepository {
     }
 
     override suspend fun seenBlocks(id: String): Set<Int> = seen[id].orEmpty()
+
+    override suspend fun setLanguage(id: String, language: String) = change(id) { it.copy(language = language) }
 
     override suspend fun setDocType(id: String, type: DocType?) = change(id) { it.copy(docType = type ?: it.detectedType) }
 
@@ -550,15 +553,47 @@ class FakeVoices : VoiceRepository {
 
     override suspend fun refresh() = Unit
 
-    override fun selected(language: String): Flow<VoiceInfo?> =
-        selectedIds.map { ids -> _voices.value.firstOrNull { it.id == ids[language] && it.validated && it.status == VoiceStatus.READY } }
+    private fun chosenFor(ids: Map<String, String>, language: String): VoiceInfo? =
+        _voices.value.firstOrNull { it.id == ids[language] && it.language == language && it.validated && it.status == VoiceStatus.READY }
 
-    override suspend fun availability(language: String): AudioAvailability =
-        when {
-            selected(language).first() != null -> AudioAvailability.READY
-            _voices.value.any { it.language == language && it.status == VoiceStatus.READY } -> AudioAvailability.NEEDS_VALIDATION
-            else -> AudioAvailability.NEEDS_DOWNLOAD
+    /**
+     * The languages that have a chosen and accepted voice, French first. A voice that is no longer in the list still counts (as in
+     * the app, where the settings hold the acceptance); one that is listed counts when it is validated.
+     */
+    private fun chosenLanguages(ids: Map<String, String>): List<String> =
+        ids.filter { (_, id) -> _voices.value.firstOrNull { it.id == id }?.validated ?: true }
+            .keys.sortedWith(compareBy({ if (it == "fr") 0 else if (it == "en") 1 else 2 }, { it }))
+
+    // The rule of the app: a known language is itself ("fr-CA" and "FR" are French); an unknown one ("und", blank) is the only
+    // language with a chosen voice.
+    private fun resolve(ids: Map<String, String>, language: String): String =
+        Locale.forLanguageTag(language.trim().replace('_', '-')).language.lowercase(Locale.ROOT)
+            .ifEmpty { chosenLanguages(ids).singleOrNull().orEmpty() }
+
+    override fun selected(language: String): Flow<VoiceInfo?> =
+        selectedIds.map { ids -> resolve(ids, language).takeIf { it.isNotEmpty() }?.let { chosenFor(ids, it) } }
+
+    override suspend fun availability(language: String): AudioAvailability = readiness(language).availability
+
+    override suspend fun readiness(language: String): VoiceReadiness {
+        val ids = selectedIds.value
+        val chosen = chosenLanguages(ids)
+        val lang = resolve(ids, language)
+        val ready = _voices.value.filter { it.status == VoiceStatus.READY }
+        if (lang.isEmpty()) {
+            val availability =
+                when {
+                    chosen.size > 1 -> AudioAvailability.NEEDS_LANGUAGE
+                    ready.isNotEmpty() -> AudioAvailability.NEEDS_VALIDATION
+                    else -> AudioAvailability.NEEDS_DOWNLOAD
+                }
+            return VoiceReadiness(availability, "", chosen)
         }
+        if (chosenFor(ids, lang) != null) return VoiceReadiness(AudioAvailability.READY, lang, chosen)
+        val missing = ids[lang]?.let { id -> ready.none { it.id == id } } ?: false
+        val availability = if (ready.any { it.language == lang }) AudioAvailability.NEEDS_VALIDATION else AudioAvailability.NEEDS_DOWNLOAD
+        return VoiceReadiness(availability, lang, chosen, chosenVoiceMissing = missing)
+    }
 
     override suspend fun preview(voiceId: String) {
         previewed = voiceId

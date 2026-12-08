@@ -73,7 +73,7 @@ internal fun OverviewContent(
             // The voice switch sits under the count, so that the note it may bring (no voice ready) shows at once, not below the fold.
             if (state.loaded && state.cardsTotal > 0) {
                 VoiceModeRow(on = state.voiceMode, onChange = actions::setVoiceMode)
-                state.voiceNotice?.let { VoiceNoticeBlock(it, onOpenVoices) }
+                state.voiceNotice?.let { VoiceNoticeBlock(it, onOpenVoices, language = state.voiceNoticeLanguage) }
             }
             if (state.loaded && state.dueCount > 0) DueByDocument(state.dueByDocument)
             if (state.loaded) SpacedReviewEvidence(evidence, onOpenSources)
@@ -270,14 +270,17 @@ internal fun VoiceModeRow(on: Boolean, onChange: (Boolean) -> Unit, modifier: Mo
 
 /** Why the voice stays off, and the way to choose or download a natural voice. Never a robotic voice instead. */
 @Composable
-internal fun VoiceNoticeBlock(notice: VoiceNotice, onOpenVoices: () -> Unit, modifier: Modifier = Modifier) {
+internal fun VoiceNoticeBlock(notice: VoiceNotice, onOpenVoices: () -> Unit, language: String, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        InfoNote(text = notice.text())
-        OutlinedButton(
-            onClick = onOpenVoices,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(ChooseVoiceTag),
-        ) {
-            Text(stringResource(R.string.reviews_choose_voice))
+        InfoNote(text = notice.text(language))
+        // An unknown language is settled in the document (Audio), not on the voices page: nothing is missing there.
+        if (notice != VoiceNotice.LANGUAGE_UNKNOWN) {
+            OutlinedButton(
+                onClick = onOpenVoices,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(ChooseVoiceTag),
+            ) {
+                Text(stringResource(R.string.reviews_choose_voice))
+            }
         }
     }
 }

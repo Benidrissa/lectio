@@ -80,7 +80,25 @@ class SettingsHostTest {
         host()
         kotlinx.coroutines.runBlocking { graph.voices.select("system:fr-fr-x-vlf-local") }
         compose.settle()
-        compose.onNodeWithText("Voix du téléphone (français)").assertExists()
+        compose.onNodeWithText("Français$NB: Voix du téléphone (français)").assertExists()
+    }
+
+    @Test
+    fun `the main page names one voice per language, French first`() {
+        host()
+        kotlinx.coroutines.runBlocking {
+            graph.voices.download("embedded:kokoro-en", allowMetered = true)
+            graph.voices.select("embedded:kokoro-en")
+            graph.voices.select("system:fr-fr-x-vlf-local")
+        }
+        compose.settle()
+        compose.onNodeWithText("Français$NB: Voix du téléphone (français) · Anglais$NB: Kokoro (anglais)").assertExists()
+    }
+
+    @Test
+    fun `the main page keeps its line when no voice is chosen`() {
+        host()
+        compose.onNodeWithText("Aucune voix choisie$NB: l'audio reste désactivé").assertExists()
     }
 
     @Test

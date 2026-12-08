@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.ui.LocalGraph
+import io.github.benidrissa.lectio.ui.languageNameAsTitle
 
 internal fun mainRowTag(page: SettingsPage): String = "settings-row-${page.name}"
 
@@ -146,7 +147,7 @@ private fun MainRow(page: SettingsPage, stateLine: String, onClick: () -> Unit) 
 private fun stateLine(page: SettingsPage, state: MainState, version: String?): String {
     val settings = state.settings
     return when (page) {
-        SettingsPage.VOICES -> state.voiceName ?: stringResource(R.string.settings_main_voices_none)
+        SettingsPage.VOICES -> voicesLine(state.chosenVoices)
         SettingsPage.AI ->
             stringResource(
                 when (state.engine) {
@@ -188,3 +189,12 @@ private fun rememberAppVersion(): String? {
     val context = LocalContext.current
     return remember(context) { appVersionName(context) }
 }
+
+/** "Français : Nom", then " · Anglais : Nom" for each further language; the "none" line when no voice is chosen. */
+@Composable
+private fun voicesLine(chosen: List<ChosenVoice>): String =
+    if (chosen.isEmpty()) {
+        stringResource(R.string.settings_main_voices_none)
+    } else {
+        chosen.map { stringResource(R.string.settings_main_voice_of_language, languageNameAsTitle(it.language), it.name) }.joinToString(" · ")
+    }

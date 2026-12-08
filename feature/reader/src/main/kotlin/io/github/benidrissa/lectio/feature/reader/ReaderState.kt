@@ -9,6 +9,7 @@ import io.github.benidrissa.lectio.model.Evidence
 import io.github.benidrissa.lectio.model.ReadingPlan
 import io.github.benidrissa.lectio.model.Skeleton
 import io.github.benidrissa.lectio.model.TimeBudget
+import io.github.benidrissa.lectio.model.VoiceReadiness
 
 internal enum class ReaderPhase { LOADING, READY, UNAVAILABLE }
 
@@ -26,8 +27,13 @@ internal sealed interface ReaderSheet {
     /** What is known of the skim mode: its evidence, its warning and a way to the sources. */
     data object SkimInfo : ReaderSheet
 
-    /** No natural voice is ready; [availability] tells whether voices wait for a listen-and-accept or need a download. */
-    data class NoVoice(val availability: AudioAvailability) : ReaderSheet
+    /**
+     * No natural voice is ready for the document; [readiness] tells which language is missing a voice, which languages have one,
+     * and whether voices wait for a listen-and-accept or need a download.
+     */
+    data class NoVoice(val readiness: VoiceReadiness) : ReaderSheet {
+        val availability: AudioAvailability get() = readiness.availability
+    }
 
     data class Questions(val marks: List<AnswerMark>) : ReaderSheet
 }

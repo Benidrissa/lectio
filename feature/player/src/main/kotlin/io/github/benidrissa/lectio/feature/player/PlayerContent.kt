@@ -556,7 +556,7 @@ private fun VoiceCard(state: AudioState, onOpenVoices: () -> Unit) {
             }
             Text(stringResource(R.string.player_ai_voice), style = MaterialTheme.typography.bodyMedium)
         } else {
-            Text(stringResource(R.string.player_voice_none), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.player_voice_none_for_language), style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedButton(
             onClick = onOpenVoices,

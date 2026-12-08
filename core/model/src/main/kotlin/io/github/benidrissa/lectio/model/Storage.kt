@@ -32,6 +32,9 @@ interface DocumentRepository {
     /** The person corrects the detected type. Null goes back to the detected one. */
     suspend fun setDocType(id: String, type: DocType?)
 
+    /** The person says which language the document is written in; the reader asks only when the import could not tell. */
+    suspend fun setLanguage(id: String, language: String)
+
     suspend fun setFinished(id: String, finished: Boolean)
 
     suspend fun rename(id: String, title: String)

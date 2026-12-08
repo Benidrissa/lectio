@@ -62,6 +62,9 @@ internal interface DocumentDao {
     @Query("UPDATE documents SET docTypeOverride = :type WHERE id = :id")
     suspend fun setTypeOverride(id: String, type: String?)
 
+    @Query("UPDATE documents SET language = :language WHERE id = :id")
+    suspend fun setLanguage(id: String, language: String)
+
     @Query("UPDATE documents SET finishedAt = CASE WHEN :finished THEN COALESCE(finishedAt, :now) ELSE NULL END WHERE id = :id")
     suspend fun setFinished(id: String, finished: Boolean, now: Long)
 

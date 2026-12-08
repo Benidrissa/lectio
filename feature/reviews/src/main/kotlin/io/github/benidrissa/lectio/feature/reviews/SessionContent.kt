@@ -95,7 +95,7 @@ internal fun SessionContent(
             if (state.voiceMode || !session.revealed) {
                 VoiceModeRow(on = state.voiceMode, onChange = actions::setVoiceMode, compact = true)
             }
-            state.voiceNotice?.takeIf { state.voiceMode }?.let { VoiceNoticeBlock(it, onOpenVoices) }
+            state.voiceNotice?.takeIf { state.voiceMode }?.let { VoiceNoticeBlock(it, onOpenVoices, language = state.voiceNoticeLanguage) }
             VoiceActivity(session, actions)
             session.dictation?.let { DictationProblem(it, actions) }
             if (!session.revealed) {

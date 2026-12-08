@@ -60,7 +60,6 @@
 
     <!-- Voice -->
     <string name="reader_follow_voice">Suivre la voix</string>
-    <string name="reader_novoice_title">Aucune voix naturelle n\'est prête</string>
     <string name="reader_novoice_body">Pour lire ce document à voix haute, Lectio a besoin d\'une voix naturelle dans la langue du texte, et aucune n\'est prête pour l\'instant.</string>
     <string name="reader_novoice_validation">Des voix sont présentes sur le téléphone, mais vous n\'en avez pas encore écouté ni accepté une.</string>
     <string name="reader_novoice_policy">Lectio ne se rabat jamais sur une voix robotique&#160;: sans voix naturelle, l\'audio reste désactivé.</string>

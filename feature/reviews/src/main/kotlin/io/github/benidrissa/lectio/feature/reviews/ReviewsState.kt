@@ -24,6 +24,9 @@ internal enum class VoiceNotice {
     /** Good voices are on the phone, but none was listened to and accepted yet. */
     NEEDS_VALIDATION,
 
+    /** The language of the document is not known and several languages have a voice: the reader asks which one it is. */
+    LANGUAGE_UNKNOWN,
+
     /** The voice started and failed. */
     VOICE_FAILED,
 }
@@ -85,6 +88,8 @@ internal data class ReviewsUiState(
     val next: WhenLabel? = null,
     val voiceMode: Boolean = false,
     val voiceNotice: VoiceNotice? = null,
+    /** The language that has no voice, for the notice that names it; empty when none is named. */
+    val voiceNoticeLanguage: String = "",
     val dictationAvailable: Boolean = true,
     /** True while the screen must ask for the RECORD_AUDIO permission. */
     val micRequest: Boolean = false,

@@ -11,7 +11,7 @@ import io.github.benidrissa.lectio.model.VoiceEngine
 @StringRes
 internal fun AudioError.messageRes(): Int =
     when (this) {
-        AudioError.NO_VOICE -> R.string.player_error_no_voice
+        AudioError.NO_VOICE -> R.string.player_error_no_voice_for_language
         AudioError.VOICE_FAILED -> R.string.player_error_voice_failed
         AudioError.STORAGE_FULL -> R.string.player_error_storage_full
         AudioError.OTHER -> R.string.player_error_other

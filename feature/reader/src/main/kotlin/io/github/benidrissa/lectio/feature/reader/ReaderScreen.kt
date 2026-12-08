@@ -555,7 +555,8 @@ private fun ReaderLoaded(
             }
             is ReaderSheet.NoVoice ->
                 NoVoiceSheet(
-                    availability = sheet.availability,
+                    readiness = sheet.readiness,
+                    onDocumentLanguage = viewModel::setUnknownDocumentLanguage,
                     evidence = state.listeningEvidence,
                     onOpenSources = {
                         viewModel.closeSheet()

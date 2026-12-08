@@ -16,7 +16,9 @@ import io.github.benidrissa.lectio.model.ReviewGrade
 import io.github.benidrissa.lectio.model.ReviewRepository
 import io.github.benidrissa.lectio.model.SpeechItem
 import io.github.benidrissa.lectio.model.SpeechKind
+import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
+import io.github.benidrissa.lectio.model.isKnownLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -94,7 +96,6 @@ internal class ReviewsViewModel(
 
     /** True when the screen was left while the voice was working on the question: coming back says it again. */
     private var leftWhileVoicing = false
-    private val languages = HashMap<String, String>()
 
     init {
         viewModelScope.launch {
@@ -375,8 +376,8 @@ internal class ReviewsViewModel(
     }
 
     private suspend fun runVoiceCard(card: ReviewCard) {
-        val language = languageOf(card.documentId)
-        if (!checkVoice(language)) {
+        val language = checkVoice(languageOf(card.documentId))
+        if (language == null) {
             updateSession { it.copy(voiceOk = false) }
             stopOwnAudio()
             return
@@ -384,30 +385,42 @@ internal class ReviewsViewModel(
         updateSession { it.copy(voiceOk = true, voice = VoiceStep.SPEAKING_QUESTION, dictation = null) }
         when (speak(card.question, card.documentId, language)) {
             Spoken.DONE -> Unit
-            Spoken.NO_VOICE -> return voiceFailed(VoiceNotice.NO_NATURAL_VOICE)
+            Spoken.NO_VOICE -> return voiceFailed(VoiceNotice.NO_NATURAL_VOICE, language)
             Spoken.FAILED -> return voiceFailed(VoiceNotice.VOICE_FAILED)
             Spoken.INTERRUPTED -> return updateSession { it.copy(voice = VoiceStep.NONE) }
         }
         listen(card, autoReveal = true)
     }
 
-    private fun voiceFailed(notice: VoiceNotice) {
-        _state.update { it.copy(voiceNotice = notice) }
+    private fun voiceFailed(notice: VoiceNotice, language: String = "") {
+        _state.update { it.copy(voiceNotice = notice, voiceNoticeLanguage = language) }
         updateSession { it.copy(voice = VoiceStep.NONE, voiceOk = false) }
     }
 
-    /** True when a natural voice is ready for [language]; otherwise sets the notice that offers to choose one. */
-    private suspend fun checkVoice(language: String): Boolean {
-        val availability = attempt { voices.availability(language) } ?: AudioAvailability.NEEDS_DOWNLOAD
+    /**
+     * The language the voice reads in when a natural voice is ready for a document stored as [stored] (as the document says it, "und"
+     * included); otherwise null, with the notice that offers to choose one. The voices decide, as in the reader: a known language is
+     * itself, an unknown one is the only language that has a chosen voice.
+     */
+    private suspend fun checkVoice(stored: String): String? {
+        val readiness = readinessOf(stored)
+        val language = readiness.language
         val notice =
-            when (availability) {
+            when (readiness.availability) {
                 AudioAvailability.READY -> null
                 AudioAvailability.NEEDS_VALIDATION -> VoiceNotice.NEEDS_VALIDATION
+                AudioAvailability.NEEDS_LANGUAGE -> VoiceNotice.LANGUAGE_UNKNOWN
+                // With no voice at all, a voice is what is missing, whatever is known of the language.
                 AudioAvailability.NEEDS_DOWNLOAD -> VoiceNotice.NO_NATURAL_VOICE
             }
-        _state.update { it.copy(voiceNotice = notice) }
-        return notice == null
+        _state.update { it.copy(voiceNotice = notice, voiceNoticeLanguage = if (notice == VoiceNotice.NO_NATURAL_VOICE) language else "") }
+        return language.takeIf { notice == null && it.isNotEmpty() }
     }
+
+    /** What the voices say about [stored]. When they cannot answer, no voice is ready, for the language alone if it is known. */
+    private suspend fun readinessOf(stored: String): VoiceReadiness =
+        attempt { voices.readiness(stored) }
+            ?: VoiceReadiness(AudioAvailability.NEEDS_DOWNLOAD, stored.trim().takeIf { isKnownLanguage(it) }.orEmpty())
 
     /**
      * Opens the microphone for [card]. With [autoReveal] (voice mode) the spoken answer is shown as text, then the right answer is
@@ -425,7 +438,7 @@ internal class ReviewsViewModel(
         var heard: String? = null
         var failure: DictationNotice? = null
         try {
-            dictation.listen(languageOf(card.documentId)).collect { event ->
+            dictation.listen(dictationLanguageOf(card.documentId)).collect { event ->
                 when (event) {
                     is DictationEvent.Partial -> updateSession { it.copy(partial = event.text) }
                     is DictationEvent.Final -> heard = event.text.trim()
@@ -469,9 +482,10 @@ internal class ReviewsViewModel(
 
     private suspend fun readAnswer(card: ReviewCard) {
         updateSession { it.copy(voice = VoiceStep.SPEAKING_ANSWER) }
-        when (speak(card.answer, card.documentId, languageOf(card.documentId))) {
+        val language = readinessOf(languageOf(card.documentId)).language
+        when (speak(card.answer, card.documentId, language)) {
             Spoken.DONE, Spoken.INTERRUPTED -> updateSession { it.copy(voice = VoiceStep.NONE) }
-            Spoken.NO_VOICE -> voiceFailed(VoiceNotice.NO_NATURAL_VOICE)
+            Spoken.NO_VOICE -> voiceFailed(VoiceNotice.NO_NATURAL_VOICE, language)
             Spoken.FAILED -> voiceFailed(VoiceNotice.VOICE_FAILED)
         }
     }
@@ -547,14 +561,20 @@ internal class ReviewsViewModel(
         }
     }
 
+    /**
+     * The language the document is stored with, as it is ("und" or blank when unknown): the voices decide what it means. A card
+     * that belongs to no document, or whose document cannot be loaded, has nothing to say its language with: it is taken as
+     * French, as before.
+     */
     private suspend fun languageOf(documentId: String?): String {
         if (documentId == null) return DEFAULT_LANGUAGE
-        languages[documentId]?.let { return it }
-        val declared = attempt { documents.get(documentId)?.language }
-        val language = declared?.takeUnless { it.isBlank() || it == "und" } ?: DEFAULT_LANGUAGE
-        languages[documentId] = language
-        return language
+        val document = attempt { documents.get(documentId) } ?: return DEFAULT_LANGUAGE
+        return document.language
     }
+
+    /** The speech recogniser needs some language, so an unknown one is taken as French here; the voice never does this. */
+    private suspend fun dictationLanguageOf(documentId: String?): String =
+        languageOf(documentId).takeIf { isKnownLanguage(it) } ?: DEFAULT_LANGUAGE
 
     private fun updateSession(transform: (ReviewSession) -> ReviewSession) {
         _state.update { state -> state.session?.let { state.copy(session = transform(it)) } ?: state }
