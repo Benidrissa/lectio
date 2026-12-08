@@ -158,7 +158,11 @@ internal class NudgePlanning(
      * before. Called after their preference was written, before planning again.
      */
     suspend fun preferencesChosen() {
-        withContext(dispatcher) { memory.stopRequested = false }
+        withContext(dispatcher) {
+            memory.stopRequested = false
+            // The reader has just decided how many reminders they want: the question about fewer is not put on top of it.
+            memory.fewerPending = false
+        }
     }
 
     /**

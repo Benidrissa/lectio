@@ -30,8 +30,14 @@ internal interface NudgePermission {
  * permission and that permission was never asked: reminders on in the settings, a Flux mode other than none. "Oui" puts Android's
  * own question; refused there, nothing is offered again. "Pas maintenant" puts the offer off for [OFFER_AGAIN_AFTER_MS].
  *
- * The other question ("Moins de rappels ?") is asked once after three reminders in a row were ignored: "Moins de rappels" lowers
- * the mode by one step, "Garder" changes nothing.
+ * The other question ("Moins de rappels ?") is asked once after three reminders in a row were ignored, and only in the mode that
+ * has something to take away, the one with the reminder of the run of days: "Moins de rappels" then leaves one reminder a day,
+ * "Garder" changes nothing. Fewer never means none: with one reminder a day the question is not asked (the planner already
+ * spaces the reminders of a reader who ignores them), and stopping them all is the business of "Plus de rappels" and of the
+ * settings, which say so.
+ *
+ * What is asked is read again whenever it can have changed: when the app comes to the front, after each answer, when the
+ * notification permission has been answered elsewhere, and when the reminders are changed in the settings.
  */
 internal class NudgeOffers(
     private val service: FeedService?,
@@ -51,9 +57,20 @@ internal class NudgeOffers(
         mutableState.value = withContext(dispatcher) { compute() }
     }
 
-    /** "Oui" to the offer: Android's own question, then the plan again (now that a reminder can be shown, or cannot). Main thread. */
+    /**
+     * "Oui" to the offer: Android's own question, then the plan again (now that a reminder can be shown, or cannot). Main thread.
+     * When the permission has been answered meanwhile (the question of the launch, the settings of the phone), nothing is asked:
+     * the card was showing an offer that no longer holds, and it goes.
+     */
     fun accept(afterwards: (suspend () -> Unit) -> Unit) {
         mutableState.value = mutableState.value.copy(offer = false)
+        if (!permission.undecided()) {
+            afterwards {
+                replanSoftly()
+                refresh()
+            }
+            return
+        }
         permission.request {
             afterwards {
                 replanSoftly()
@@ -68,7 +85,7 @@ internal class NudgeOffers(
         refresh()
     }
 
-    /** "Moins de rappels": one step down, and the question is not asked again. */
+    /** "Moins de rappels": one reminder a day is left, never none, and the question is not asked again. */
     suspend fun fewer() {
         withContext(dispatcher) {
             memory.fewerPending = false
@@ -100,7 +117,9 @@ internal class NudgeOffers(
             val putOff = memory.offerLaterAt
             // A moment in the future (the clock was set back) does not hold the offer off for ever.
             val waited = putOff == null || now - putOff >= OFFER_AGAIN_AFTER_MS || putOff > now
-            NudgeOfferState(offer = on && waited && permission.undecided(), askFewer = on && memory.fewerPending)
+            // "Fewer" is asked only where one reminder a day would be left.
+            val canBeFewer = prefs.nudges == NudgeMode.DAILY_AND_STREAK
+            NudgeOfferState(offer = on && waited && permission.undecided(), askFewer = on && canBeFewer && memory.fewerPending)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -122,12 +141,8 @@ internal class NudgeOffers(
         /** How long "Pas maintenant" holds the offer off. */
         const val OFFER_AGAIN_AFTER_MS: Long = 7L * 24 * 60 * 60 * 1000
 
-        /** One step down: the streak reminder goes first, then the daily one. */
-        fun lower(mode: NudgeMode): NudgeMode =
-            when (mode) {
-                NudgeMode.DAILY_AND_STREAK -> NudgeMode.DAILY
-                NudgeMode.DAILY, NudgeMode.NONE -> NudgeMode.NONE
-            }
+        /** Fewer reminders: the one of the run of days goes, the one of the day stays. Never none. */
+        fun lower(mode: NudgeMode): NudgeMode = if (mode == NudgeMode.DAILY_AND_STREAK) NudgeMode.DAILY else mode
     }
 }
 

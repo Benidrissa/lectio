@@ -81,10 +81,18 @@ internal class NotificationGate(context: Context) {
         return taken
     }
 
+    /**
+     * Called each time the person has answered the question, whatever asked it: what depends on the permission being undecided
+     * (the offer of a reminder on the Flux screen) is read again.
+     */
+    @Volatile
+    var onAnswered: (() -> Unit)? = null
+
     /** The person answered the question (or dismissed it). It is not asked again. */
     fun answered() {
         prefs.edit().putBoolean(KEY_ASKED, true).apply()
         takePending()?.onAnswered?.invoke()
+        onAnswered?.invoke()
     }
 
     private companion object {

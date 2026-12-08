@@ -133,7 +133,7 @@ class NudgeOffersTest {
     }
 
     @Test
-    fun `fewer reminders is asked once after three were ignored, and lowers the mode by one step`() = runTest {
+    fun `fewer reminders is asked once after three were ignored, and leaves one a day`() = runTest {
         val offers = offers()
         offers.refresh()
         assertFalse(offers.state.value.askFewer)
@@ -145,12 +145,55 @@ class NudgeOffersTest {
         assertEquals(1, replans)
         assertFalse(offers.state.value.askFewer)
         assertFalse(memory.fewerPending)
-        // asked again another time: one more step is none
+    }
+
+    @Test
+    fun `fewer never means none, with one reminder a day the question is not asked`() = runTest {
+        service.preferences = EngagementPrefs(nudges = NudgeMode.DAILY)
         memory.fewerPending = true
+        val offers = offers()
         offers.refresh()
+        assertFalse(offers.state.value.askFewer)
+        // Whatever calls it, the answer cannot switch the reminders off: that is "Plus de rappels" and the settings, which say so.
         offers.fewer()
-        assertEquals(NudgeMode.NONE, service.preferences.nudges)
+        assertEquals(NudgeMode.DAILY, service.preferences.nudges)
+        assertEquals(NudgeMode.DAILY, NudgeOffers.lower(NudgeMode.DAILY_AND_STREAK))
+        assertEquals(NudgeMode.DAILY, NudgeOffers.lower(NudgeMode.DAILY))
         assertEquals(NudgeMode.NONE, NudgeOffers.lower(NudgeMode.NONE))
+    }
+
+    @Test
+    fun `yes on an offer that no longer holds asks nothing, and the card goes`() = runTest {
+        val offers = offers()
+        offers.refresh()
+        assertTrue(offers.state.value.offer)
+        // The question of the launch was answered meanwhile (allowed or refused): the permission is no longer undecided.
+        permission.undecided = false
+        var after: (suspend () -> Unit)? = null
+        offers.accept { block -> after = block }
+        assertEquals(0, permission.requests)
+        assertFalse(offers.state.value.offer)
+        after!!.invoke()
+        assertEquals(1, replans)
+        assertFalse(offers.state.value.offer)
+    }
+
+    @Test
+    fun `what is asked follows the settings and the permission as soon as it is read again`() = runTest {
+        val offers = offers()
+        offers.refresh()
+        assertTrue(offers.state.value.offer)
+        // The reader sets the reminders of Flux to none in the settings: read again, nothing is offered.
+        service.preferences = EngagementPrefs(nudges = NudgeMode.NONE)
+        offers.refresh()
+        assertEquals(NudgeOfferState(), offers.state.value)
+        // Back to one a day, and the permission is answered by the question of the launch: read again, nothing is offered.
+        service.preferences = EngagementPrefs(nudges = NudgeMode.DAILY)
+        offers.refresh()
+        assertTrue(offers.state.value.offer)
+        permission.undecided = false
+        offers.refresh()
+        assertFalse(offers.state.value.offer)
     }
 
     @Test

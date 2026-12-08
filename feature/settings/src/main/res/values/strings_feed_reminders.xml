@@ -54,7 +54,7 @@
     <string name="settings_flux_goal_normal_description">Le rythme proposé au départ.</string>
     <string name="settings_flux_goal_steady">Soutenu</string>
     <string name="settings_flux_goal_steady_description">Plus de points, pour les jours où vous avez du temps.</string>
-    <string name="settings_flux_goal_note">Les trois premiers jours, l\'objectif est réduit de moitié. Il l\'est aussi quand il y a peu d\'idées à raviver dans la journée.</string>
+    <string name="settings_flux_goal_note">Les trois premiers jours, l\'objectif est réduit de moitié. Il l\'est aussi quand il y a peu d\'idées à raviver dans la journée. Un nouvel objectif s\'applique aussi aux jours passés&#160;: il peut changer votre série de jours, et revenir à l\'ancien la rétablit.</string>
 
     <!-- Exercises -->
     <string name="settings_flux_exercises">Exercices</string>

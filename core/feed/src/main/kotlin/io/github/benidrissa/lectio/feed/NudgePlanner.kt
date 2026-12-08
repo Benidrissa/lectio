@@ -268,9 +268,11 @@ object NudgePlanner {
         val chosen = input.prefs.appointmentAt
         if (chosen > now - NudgeThresholds.LATE_TOLERANCE_MINUTES * MINUTE) {
             // The reader asked for that moment: no other appointment before it, and it stays the appointment while it is late
-            // (a plan made again before a delayed reminder has shown must not send it to the usual hour).
+            // (a plan made again before a delayed reminder has shown must not send it to the usual hour). The days after it
+            // have their usual hour: the plan made when the chosen reminder is shown already holds the next day.
             val chosenDate = java.time.Instant.ofEpochMilli(chosen).atZone(input.zone).toLocalDate()
-            return if (chosenDate == date) chosen else null
+            if (chosenDate == date) return chosen
+            if (date < chosenDate) return null
         }
         return zoned(date, input.reminderHour.coerceIn(0, 23) * 60, input.zone)
     }

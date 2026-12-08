@@ -364,11 +364,11 @@ voulue : un rappel de trop apprend à les ignorer tous.
 **Les sortir en un geste.** Chaque notification propose « Pas ce soir » (plus rien le jour de ce rappel, même si elle est touchée
 le lendemain) et « Plus de rappels » (le mode devient « Aucun » et tous les rappels en attente sont annulés ; la demande tient
 même si le réglage n'a pas pu être écrit sur le moment). Une notification ne survit pas à ce qu'elle dit : elle s'efface
-d'elle-même à 4 h, quand le jour du jeu change, et dès que le lecteur ouvre l'application. L'écran verrouillé n'affiche qu'un
-texte générique. Il y a deux canaux Android, « Rendez-vous » et « Série en danger », qui sonnent avec le son de notification du
-téléphone (l'ancien rappel de révision était silencieux) ; chacun se coupe dans les réglages d'Android. Quand Flux est activé, ses
-rappels remplacent l'ancien rappel de révision (« N fiches à revoir ») à la même heure, y compris sur « Aucun » ; quand Flux est
-désactivé ou indisponible, l'ancien rappel est exactement ce qu'il était.
+d'elle-même à 4 h, quand le jour du jeu change, et dès que le lecteur ouvre l'application. Sur un écran verrouillé réglé pour
+masquer le contenu sensible, seul apparaît un texte générique. Il y a deux canaux Android, « Rendez-vous » et « Série en danger »,
+qui sonnent avec le son de notification du téléphone (l'ancien rappel de révision était silencieux) ; chacun se coupe dans les
+réglages d'Android. Quand Flux est activé, ses rappels remplacent l'ancien rappel de révision (« N fiches à revoir ») à la même
+heure, y compris sur « Aucun » ; quand Flux est désactivé ou indisponible, l'ancien rappel est exactement ce qu'il était.
 
 **Comment c'est programmé.** Un travail WorkManager à usage unique par rappel : pas d'alarme exacte, pas d'autre permission que
 celle des notifications. Le plan est refait quand l'application s'ouvre ou se ferme, quand un réglage change, après chaque rappel
@@ -387,9 +387,11 @@ heure ? » tant que la permission de notification n'a jamais été tranchée ; �
 refusée l'application ne la repose pas ; « Pas maintenant » n'est reproposé qu'une semaine plus tard au plus tôt. L'explication
 qui précède la question d'Android, quand elle vient des fiches de révision, dit ce que le mode choisi enverra (une fois ou deux
 fois par jour au plus), et n'est pas posée du tout quand Flux est sur « Aucun ». Après trois rappels ignorés, l'écran demande une
-fois « Moins de rappels ? » : « Moins de rappels » baisse le mode d'un cran, « Garder » le laisse. Les réglages de Flux (mode des
-rappels, heures calmes, objectif du jour, exercices, jugement, vibration, mode sobre, pause d'une semaine, remise à zéro du jeu)
-sont une section de Réglages > Rappels.
+fois « Moins de rappels ? », et seulement dans le mode « Un par jour et série en danger » : « Moins de rappels » ne garde que le
+rappel du jour, « Garder » ne change rien. Moins ne veut jamais dire aucun : avec un seul rappel par jour la question n'est pas
+posée, et tout couper reste l'affaire de « Plus de rappels » et des réglages. Les réglages de Flux (mode des rappels, heures
+calmes, objectif du jour, exercices, jugement, vibration, mode sobre, pause d'une semaine, remise à zéro du jeu) sont une section
+de Réglages > Rappels.
 
 **Ce que cela ne fait pas, et ce qui n'a pas été vérifié.** Rien n'a été essayé sur un téléphone : ni l'affichage d'un rappel à
 son heure sur un Samsung, ni l'aspect de la notification et de ses deux actions sous One UI, ni la question de permission sur

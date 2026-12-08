@@ -203,4 +203,21 @@ class NudgeStopTest {
         NudgeActionReceiver.handle(context, stop(), rig.planning, timeoutMs = 200)
         assertTrue(poster.withdrawn >= 1)
     }
+
+    @Test
+    fun `a mode chosen by the reader closes the question about fewer reminders`() = runTest {
+        val rig = NudgeRig()
+        rig.memory.fewerPending = true
+        rig.planning.preferencesChosen()
+        assertFalse(rig.memory.fewerPending)
+    }
+
+    @Test
+    fun `the gate tells when the permission was answered, whatever asked for it`() {
+        val gate = io.github.benidrissa.lectio.app.notifications.NotificationGate(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        var told = 0
+        gate.onAnswered = { told++ }
+        gate.answered()
+        assertEquals(1, told)
+    }
 }

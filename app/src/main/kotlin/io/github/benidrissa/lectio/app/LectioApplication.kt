@@ -30,7 +30,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * start of the process is as short as it can be.
  */
 class LectioApplication : Application() {
-    internal val notificationGate: NotificationGate by lazy { NotificationGate(this) }
+    internal val notificationGate: NotificationGate by lazy {
+        NotificationGate(this).also { gate ->
+            // The permission was answered, whatever asked for it: the offer of a reminder on the Flux screen is read again.
+            gate.onAnswered = { nudgeBridge?.refresh() }
+        }
+    }
 
     internal val graph: AppGraph by lazy { AppGraph(this, notificationGate) }
 
@@ -54,7 +59,13 @@ class LectioApplication : Application() {
     /** Flux for the settings: each change of its preferences plans the reminders again. Null when Flux could not be built. */
     internal val feedSettings: FeedService? by lazy {
         feed.service?.let { service ->
-            ReplanningFeedService(service, written = { nudges.preferencesChosen() }) { appScope.launch { runCatching { nudges.plan() } } }
+            ReplanningFeedService(service, written = { nudges.preferencesChosen() }) {
+                appScope.launch {
+                    runCatching { nudges.plan() }
+                    // The reminders were changed in the settings: what the Flux screen may ask has changed with them.
+                    runCatching { nudgeBridge?.refresh() }
+                }
+            }
         }
     }
 
@@ -102,6 +113,7 @@ class LectioApplication : Application() {
                 .collect { (enabled, hour) ->
                     runCatching { ReviewReminders.plan(this@LectioApplication, enabled, hour) }
                     runCatching { nudges.plan() }
+                    runCatching { nudgeBridge?.refresh() }
                 }
         }
     }

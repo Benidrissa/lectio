@@ -206,6 +206,20 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun theDayAfterAChosenAppointmentHasItsUsualHourInThePlanMadeWhenTheChosenOneIsShown() {
+        val o = plainOffset()
+        val calm = board(streak = 0, atRisk = false)
+        val prefs = EngagementPrefs(appointmentAt = t(o, 18))
+        // the chosen reminder has just been shown: the plan made at that moment already holds tomorrow at the reader's hour
+        val shown = NudgeHistory(shown = listOf(NudgeRecord(NudgeKind.APPOINTMENT, t(o, 18))))
+        val plan = next(t(o, 18, 0, 30), input(prefs = prefs, board = calm, hour = 8, history = shown))
+        assertEquals(listOf(t(o + 1, 8)), plan.map { it.at })
+        // before the chosen moment, nothing else that day, and the day after is planned too
+        val before = next(t(o, 10), input(prefs = prefs, board = calm, hour = 8))
+        assertEquals(listOf(t(o, 18), t(o + 1, 8)), before.map { it.at })
+    }
+
+    @Test
     fun aChosenAppointmentThatIsLateStaysTheAppointmentUntilItIsShown() {
         val o = plainOffset()
         val calm = board(streak = 0, atRisk = false)
