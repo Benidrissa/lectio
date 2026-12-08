@@ -14,6 +14,7 @@ import io.github.benidrissa.lectio.model.AudioState
 import io.github.benidrissa.lectio.model.AudioStatus
 import io.github.benidrissa.lectio.model.BackupReport
 import io.github.benidrissa.lectio.model.BackupService
+import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.Coach
 import io.github.benidrissa.lectio.model.Dictation
@@ -24,6 +25,7 @@ import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.DocumentTranslation
 import io.github.benidrissa.lectio.model.Evidence
 import io.github.benidrissa.lectio.model.EvidenceLevel
 import io.github.benidrissa.lectio.model.GenerationProgress
@@ -36,7 +38,9 @@ import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LookupRequest
 import io.github.benidrissa.lectio.model.NewDocument
+import io.github.benidrissa.lectio.model.OtherMeaning
 import io.github.benidrissa.lectio.model.Passage
 import io.github.benidrissa.lectio.model.PlanFocus
 import io.github.benidrissa.lectio.model.ProgressRepository
@@ -68,12 +72,27 @@ import io.github.benidrissa.lectio.model.SpeechKind
 import io.github.benidrissa.lectio.model.Suggestion
 import io.github.benidrissa.lectio.model.Technique
 import io.github.benidrissa.lectio.model.TimeBudget
+import io.github.benidrissa.lectio.model.TranslatedBlock
+import io.github.benidrissa.lectio.model.TranslatedOrigin
+import io.github.benidrissa.lectio.model.TranslationAvailability
+import io.github.benidrissa.lectio.model.TranslationDirection
+import io.github.benidrissa.lectio.model.TranslationDisplay
+import io.github.benidrissa.lectio.model.TranslationException
+import io.github.benidrissa.lectio.model.TranslationFailure
+import io.github.benidrissa.lectio.model.TranslationHint
+import io.github.benidrissa.lectio.model.TranslationPhase
+import io.github.benidrissa.lectio.model.TranslationProblem
+import io.github.benidrissa.lectio.model.TranslationSession
+import io.github.benidrissa.lectio.model.TranslationState
+import io.github.benidrissa.lectio.model.TranslationView
+import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceGender
 import io.github.benidrissa.lectio.model.VoiceInfo
 import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.model.VoiceStatus
+import io.github.benidrissa.lectio.model.WordMeaning
 import io.github.benidrissa.lectio.model.readingMinutes
 import io.github.benidrissa.lectio.model.sentence
 import io.github.benidrissa.lectio.model.sentenceCount
@@ -84,6 +103,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import java.util.Locale
 
 /**
@@ -108,6 +128,15 @@ class FakeGraph(
     override val pronunciation: FakePronunciation = FakePronunciation()
     override val progress: FakeProgress = FakeProgress()
     override val backup: FakeBackup = FakeBackup()
+    override val translator: FakeTranslator =
+        FakeTranslator { id ->
+            // FakeDocuments never suspends: reading the content here is not blocking anything.
+            try {
+                runBlocking { documents.content(id) }
+            } catch (e: NoSuchElementException) {
+                null
+            }
+        }
 }
 
 class FakeDocuments(initial: List<DocumentInfo>) : DocumentRepository {
@@ -729,4 +758,224 @@ class FakeBackup : BackupService {
     override suspend fun export(targetUri: String, password: CharArray): Result<BackupReport> = result
 
     override suspend fun import(sourceUri: String, password: CharArray): Result<BackupReport> = result
+}
+
+/**
+ * Translation in memory, for the screens' tests, previews and screenshots. Each sentence is "translated" by [translate], which by
+ * default puts a visible mark in front of it, so that a screenshot shows which text is translated. Nothing is sent anywhere.
+ *
+ * What a test can do: change [availability]; open a session with [open] and read [sessions]; set the phase, the problem, the spending
+ * and the engine of a session with [FakeTranslationSession.set]; read [calls], every call in order, as text ("follow doc 0 3").
+ * The reading ahead of the real translator is not imitated: a session translates the blocks it is told are on screen, and the blocks
+ * it is asked for one by one, at once. Set [translateOnFollow] to false to keep a session waiting.
+ */
+class FakeTranslator(private val contentOf: (String) -> DocumentContent? = { null }) : Translator {
+    /** Answered by [availability]. */
+    var availability: TranslationAvailability = TranslationAvailability(AiEngineKind.CLOUD, cloudReady = true, localReady = true, hint = TranslationHint.NONE)
+
+    /** How one sentence is "translated". The default puts "[T] " in front of it. */
+    var translate: (String) -> String = { "[T] $it" }
+
+    /** False: a session says what is on screen is wanted but translates nothing, as a session does while it waits. */
+    var translateOnFollow: Boolean = true
+
+    /** Answered by [lookup]. */
+    var lookupResult: (LookupRequest) -> Result<WordMeaning> = { request ->
+        Result.success(WordMeaning(translate(request.selection), "sens de la phrase", listOf(OtherMeaning("autre", "autre sens")), AiEngineKind.CLOUD, "fake"))
+    }
+
+    /**
+     * Makes [lookup] answer as the real translator does when the document's spending stands at a step that the person has not
+     * accepted: it fails with [TranslationException] (SPENDING_PAUSE) and sends nothing. [lookupResult] is not touched.
+     */
+    var lookupsPaused: Boolean = false
+
+    /** Answered by [storedBytes]; [clear] sets it to 0. */
+    var stored: Long = 0
+
+    /** Every call, in order, as text: "open doc FR_TO_EN", "follow doc 0 3", "translateBlock doc 5", "rest doc", "pause doc", "lookup sensible"... */
+    val calls = ArrayList<String>()
+
+    /** The sessions opened so far, the last one last. */
+    val sessions = ArrayList<FakeTranslationSession>()
+
+    private val documents = HashMap<String, MutableStateFlow<DocumentTranslation>>()
+
+    private fun flowOf(documentId: String) = documents.getOrPut(documentId) { MutableStateFlow(DocumentTranslation()) }
+
+    override suspend fun availability(): TranslationAvailability = availability
+
+    override fun document(documentId: String): Flow<DocumentTranslation> = flowOf(documentId)
+
+    override suspend fun setDisplay(documentId: String, display: TranslationDisplay) {
+        calls.add("setDisplay $documentId $display")
+        flowOf(documentId).update { it.copy(display = display) }
+    }
+
+    override suspend fun setSourceLanguage(documentId: String, language: String?) {
+        calls.add("setSourceLanguage $documentId $language")
+        flowOf(documentId).update { it.copy(sourceLanguage = language) }
+    }
+
+    /** Sets what the document is said to have cost, for a screen that shows it. */
+    fun setSpent(documentId: String, usd: Double) = flowOf(documentId).update { it.copy(spentUsd = usd) }
+
+    override fun open(documentId: String, direction: TranslationDirection): FakeTranslationSession {
+        calls.add("open $documentId $direction")
+        val session = FakeTranslationSession(this, documentId, direction) { contentOf(documentId) }
+        sessions.add(session)
+        return session
+    }
+
+    override suspend fun lookup(request: LookupRequest): Result<WordMeaning> {
+        calls.add("lookup ${request.selection}")
+        if (lookupsPaused) return Result.failure(TranslationException(TranslationProblem.SPENDING_PAUSE))
+        return lookupResult(request)
+    }
+
+    override suspend fun storedBytes(): Long = stored
+
+    override suspend fun clear(documentId: String?) {
+        calls.add("clear $documentId")
+        stored = 0
+    }
+}
+
+/** A session of [FakeTranslator]: translates at once, in memory, and lets a test set what the screen shows. */
+class FakeTranslationSession internal constructor(
+    private val owner: FakeTranslator,
+    val documentId: String,
+    val direction: TranslationDirection,
+    private val content: () -> DocumentContent?,
+) : TranslationSession {
+    private val blocks = HashMap<Int, TranslatedBlock>()
+    private val failures = HashMap<Int, TranslationFailure>()
+    private var revision = 0L
+    private var phase = TranslationPhase.IDLE
+    private var problem: TranslationProblem? = null
+    private var engine: AiEngineKind? = null
+    private var pending = 0
+    private var spentUsd = 0.0
+    private var pauseAtUsd = 2.0
+    var closed = false
+        private set
+
+    private val _state = MutableStateFlow(snapshot())
+    override val state: StateFlow<TranslationState> = _state
+
+    private fun snapshot(): TranslationState {
+        val view =
+            object : TranslationView {
+                override val revision: Long = this@FakeTranslationSession.revision
+
+                private val frozen = HashMap(blocks)
+                private val frozenFailures = HashMap(failures)
+
+                override fun get(block: Int): TranslatedBlock? = frozen[block]
+
+                override fun failure(block: Int): TranslationFailure? = frozenFailures[block]
+            }
+        return TranslationState(view, phase, engine, problem, pending, spentUsd, pauseAtUsd)
+    }
+
+    private fun publish() {
+        _state.value = snapshot()
+    }
+
+    /** Sets what the screen shows of the work. Anything left out stays as it was; [problem] null is "no problem". */
+    fun set(
+        phase: TranslationPhase = this.phase,
+        problem: TranslationProblem? = this.problem,
+        engine: AiEngineKind? = this.engine,
+        pendingBlocks: Int = this.pending,
+        spentUsd: Double = this.spentUsd,
+        pauseAtUsd: Double = this.pauseAtUsd,
+    ) {
+        this.phase = phase
+        this.problem = problem
+        this.engine = engine
+        this.pending = pendingBlocks
+        this.spentUsd = spentUsd
+        this.pauseAtUsd = pauseAtUsd
+        publish()
+    }
+
+    /** Marks a block as one that could not be translated. */
+    fun fail(block: Int, why: TranslationFailure) {
+        failures[block] = why
+        publish()
+    }
+
+    private fun translated(block: Block): TranslatedBlock {
+        val used = engine ?: owner.availability.engine ?: AiEngineKind.CLOUD
+        val kept = block.kind == BlockKind.CODE || block.kind == BlockKind.FORMULA || block.kind == BlockKind.REFERENCE || block.text.isBlank()
+        if (kept) {
+            val starts = block.sentenceStarts.ifEmpty { listOf(0).takeIf { block.text.isNotBlank() }.orEmpty() }
+            return TranslatedBlock(block.index, block.text, starts, starts.indices.toList(), TranslatedOrigin.KEPT, engine = used)
+        }
+        val sentences = block.sentenceStarts.indices.map { block.sentence(it) }.ifEmpty { listOf(block.text) }
+        val out = StringBuilder()
+        val starts = ArrayList<Int>()
+        for (sentence in sentences) {
+            if (out.isNotEmpty()) out.append(' ')
+            starts.add(out.length)
+            out.append(owner.translate(sentence))
+        }
+        return TranslatedBlock(block.index, out.toString(), starts, sentences.indices.toList(), TranslatedOrigin.MODEL, engine = used, model = "fake", translatedAt = 1_700_000_000_000)
+    }
+
+    private fun translate(range: IntRange) {
+        val c = content() ?: return
+        // A window that says it shows the whole document (Int.MAX_VALUE) is cut to the blocks there are, as the real session cuts it.
+        for (i in range.first.coerceAtLeast(0)..range.last.coerceAtMost(c.blocks.lastIndex)) {
+            val block = c.blocks.getOrNull(i) ?: continue
+            blocks[i] = translated(block)
+            failures.remove(i)
+        }
+        revision++
+        publish()
+    }
+
+    override fun follow(firstVisible: Int, lastVisible: Int) {
+        owner.calls.add("follow $documentId $firstVisible $lastVisible")
+        if (owner.translateOnFollow) translate(firstVisible.coerceAtLeast(0)..maxOf(firstVisible, lastVisible))
+    }
+
+    override fun translateBlock(block: Int) {
+        owner.calls.add("translateBlock $documentId $block")
+        translate(block..block)
+    }
+
+    override fun rest() {
+        owner.calls.add("rest $documentId")
+    }
+
+    override fun pause() {
+        owner.calls.add("pause $documentId")
+    }
+
+    override fun resume() {
+        owner.calls.add("resume $documentId")
+        problem = null
+        phase = TranslationPhase.IDLE
+        publish()
+    }
+
+    override fun continueOnPhone() {
+        owner.calls.add("continueOnPhone $documentId")
+        engine = AiEngineKind.LOCAL_MODEL
+        problem = null
+        phase = TranslationPhase.IDLE
+        publish()
+    }
+
+    override fun retranslate(block: Int) {
+        owner.calls.add("retranslate $documentId $block")
+        translate(block..block)
+    }
+
+    override fun close() {
+        owner.calls.add("close $documentId")
+        closed = true
+    }
 }

@@ -160,7 +160,7 @@ class SourcesAboutTest {
         assertEquals(names.size, licences.size)
         listOf(
             "sherpa-onnx", "ONNX Runtime", "espeak-ng", "Piper", "Kokoro", "PdfBox-Android", "Tesseract4Android", "tessdata", "LiteRT-LM",
-            "Gemma", "jsoup", "OkHttp", "Commons Compress", "AndroidX", "Compose", "Media3", "Kotlin", "kotlinx",
+            "Gemma", "jsoup", "OkHttp", "Commons Compress", "Zoomable", "AndroidX", "Compose", "Media3", "Kotlin", "kotlinx",
         ).forEach { wanted -> assertTrue("$wanted is credited", names.any { it.contains(wanted) }) }
         names.forEach { compose.onNode(hasAnyAncestor(hasTestTag(AboutComponentsTag)) and hasText(it)).assertExists() }
         assertEquals("Apache-2.0", licences[names.indexOf("sherpa-onnx")])

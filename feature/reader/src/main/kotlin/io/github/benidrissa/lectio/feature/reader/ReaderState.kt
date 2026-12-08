@@ -5,11 +5,18 @@ import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
+import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.DocumentTranslation
 import io.github.benidrissa.lectio.model.Evidence
 import io.github.benidrissa.lectio.model.ReadingPlan
 import io.github.benidrissa.lectio.model.Skeleton
 import io.github.benidrissa.lectio.model.TimeBudget
+import io.github.benidrissa.lectio.model.TranslationAvailability
+import io.github.benidrissa.lectio.model.TranslationDirection
+import io.github.benidrissa.lectio.model.TranslationDisplay
+import io.github.benidrissa.lectio.model.TranslationState
 import io.github.benidrissa.lectio.model.VoiceReadiness
+import io.github.benidrissa.lectio.model.WordMeaning
 
 internal enum class ReaderPhase { LOADING, READY, UNAVAILABLE }
 
@@ -36,10 +43,78 @@ internal sealed interface ReaderSheet {
     }
 
     data class Questions(val marks: List<AnswerMark>) : ReaderSheet
+
+    /** Language of the document, how it is shown, what it has cost. */
+    data object Translation : ReaderSheet
+
+    /** The first use: key, consent and what is sent, in the reader. [then] is what the person was doing, to be done once it is saved. */
+    data class TranslationSetup(
+        val then: AfterSetup,
+        /** A key is stored and only the agreement is missing: the sheet does not ask for the key again. */
+        val agreementOnly: Boolean = false,
+        /** The cloud is set up (key and agreement) but never confirmed for translation: only « Oui » is asked, nothing is typed. */
+        val confirm: Boolean = false,
+        /** The last « Enregistrer » did not work: the sheet stays open and says so. */
+        val saveFailed: Boolean = false,
+    ) : ReaderSheet
+
+    /** The small sheet of a long press: the sentence, its translation, the word. The details are in [ReaderState.peek]. */
+    data object Peek : ReaderSheet
 }
 
+/** What to do once the engine is ready: show a display, or open the peek that a long press asked for. Both null: just carry on. */
+internal data class AfterSetup(val display: TranslationDisplay? = null, val peek: PeekTarget? = null)
+
+/** Where a long press landed: the block, the character offset in the text shown, and whether that text is the translation. */
+internal data class PeekTarget(val block: Int, val offset: Int, val translated: Boolean)
+
+internal sealed interface MeaningState {
+    data object None : MeaningState
+
+    data object Loading : MeaningState
+
+    data class Done(val meaning: WordMeaning) : MeaningState
+
+    data object Failed : MeaningState
+
+    /** The document's spending stands at a step the person has not accepted: nothing is asked until they say so (« Continuer »). */
+    data object Paused : MeaningState
+}
+
+/**
+ * The long press: the source sentence under the finger and the word with its meaning. The translation of the sentence is not kept
+ * here: it is read from the open session's view.
+ */
+internal data class Peek(
+    val block: Int,
+    /** The source sentence (index in the block), whatever the text the finger was on. */
+    val sourceSentence: Int,
+    val word: String?,
+    val meaning: MeaningState = MeaningState.None,
+    /** The language the meaning of [word] is written in ("fr" or "en"), to tag it for a screen reader. */
+    val wordTarget: String? = null,
+)
+
+/** What the reader knows of the translation of this document. Nothing here is a translation: see [TranslationState.view]. */
+internal data class TranslationUi(
+    /** Stored per document by the translator: display, corrected language, cost. */
+    val doc: DocumentTranslation = DocumentTranslation(),
+    /** The state of the open session, or null while none is open. */
+    val engine: TranslationState? = null,
+    /** The translation was shown during this visit: the strip stays so that the person can come back to it. */
+    val usedHere: Boolean = false,
+    /** What the strip brings back from the original. */
+    val lastShown: TranslationDisplay = TranslationDisplay.TRANSLATION,
+    /** Read when the translation sheet opens. */
+    val availability: TranslationAvailability? = null,
+)
+
+/** The phone's model is the one translating (no cloud provided, or the person's choice): quality clearly lower, a key can be added. */
+internal val ReaderState.phoneTranslates: Boolean
+    get() = (translation.engine?.engine ?: translation.availability?.engine) == AiEngineKind.LOCAL_MODEL
+
 /** A short line shown for a few seconds at the bottom of the text. */
-internal enum class ReaderNotice { MARK_HINT, NOTHING_TO_READ, AUDIO_FAILED }
+internal enum class ReaderNotice { MARK_HINT, NOTHING_TO_READ, AUDIO_FAILED, ZOOM_HINT }
 
 /**
  * Asks the list to show [block]. With [exact] the block goes to the top of the screen (table of contents); otherwise the list only
@@ -105,4 +180,22 @@ internal data class ReaderState(
     val showPlayer: Boolean = false,
     val notice: ReaderNotice? = null,
     val noticeToken: Long = 0,
+    val translation: TranslationUi = TranslationUi(),
+    val peek: Peek? = null,
+    /** The block whose picture is open in the viewer, or null. */
+    val viewer: Int? = null,
 )
+
+/** The direction in which this document is translated, or null when its language is neither French nor English and nobody has said. */
+internal val ReaderState.direction: TranslationDirection?
+    get() = io.github.benidrissa.lectio.model.translationDirection(document?.language.orEmpty().substringBefore('-').lowercase(), translation.doc.sourceLanguage)
+
+/** What the person chose for this document. */
+internal val ReaderState.display: TranslationDisplay get() = translation.doc.display
+
+/**
+ * What the text shows now: the original while the search is open (the search works on the original text), and when the direction is
+ * not known (nothing can be translated, so nothing is drawn as waiting for a translation).
+ */
+internal val ReaderState.shownDisplay: TranslationDisplay
+    get() = if (search != null || direction == null) TranslationDisplay.ORIGINAL else translation.doc.display

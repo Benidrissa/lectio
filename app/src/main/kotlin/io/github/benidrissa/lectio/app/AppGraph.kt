@@ -24,12 +24,16 @@ import io.github.benidrissa.lectio.model.ReviewRepository
 import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.SourceKind
+import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.parsing.LectioParsers
 import io.github.benidrissa.lectio.quiz.LectioQuestionService
 import io.github.benidrissa.lectio.quiz.LectioRecallService
 import io.github.benidrissa.lectio.speech.LectioSpeech
+import io.github.benidrissa.lectio.translate.LectioTranslator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -55,6 +59,19 @@ internal class AppGraph(
     private val speechLazy = lazy { LectioSpeech.create(context, data.settings) }
     private val aiLazy = lazy { LectioAi.create(context, data.settings) }
 
+    // One translator for the whole app: its sessions share what a document has cost. Its scope lives as long as the process, and a
+    // failing session must not bring the others down.
+    private val translatorLazy =
+        lazy {
+            LectioTranslator(
+                documents = data.documents,
+                ai = aiLazy.value,
+                settings = data.settings,
+                directoryFor = data::translationsDirectory,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            )
+        }
+
     private val importerImpl =
         LazyImportService { LectioImporter(context, parsersLazy.value, coachLazy.value, data.documents) }
     private val questionsLazy = lazy { LectioQuestionService(data.documents, data.questionStore, aiLazy.value, data.reviews) }
@@ -72,6 +89,7 @@ internal class AppGraph(
     override val voices: VoiceRepository get() = speechLazy.value.voices
     override val dictation: Dictation get() = speechLazy.value.dictation
     override val ai: AiManager get() = aiLazy.value
+    override val translator: Translator get() = translatorLazy.value
     override val settings: SettingsRepository get() = data.settings
     override val pronunciation: PronunciationRepository get() = data.pronunciation
     override val progress: ProgressRepository get() = data.progress

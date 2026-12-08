@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.feature.reader
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.benidrissa.lectio.model.AiManager
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.AudioController
@@ -23,6 +24,10 @@ import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.Technique
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.TranslationDisplay
+import io.github.benidrissa.lectio.model.TranslationProblem
+import io.github.benidrissa.lectio.model.Translator
+import io.github.benidrissa.lectio.model.UnavailableTranslator
 import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.model.isKnownLanguage
@@ -66,6 +71,8 @@ internal class ReaderViewModel(
     private val voices: VoiceRepository,
     private val pronunciation: PronunciationRepository,
     private val settingsRepository: SettingsRepository,
+    translator: Translator = UnavailableTranslator,
+    ai: AiManager? = null,
     scopeOverride: CoroutineScope? = null,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val tickMillis: Long = 1000,
@@ -73,6 +80,7 @@ internal class ReaderViewModel(
     private val seenDelayMillis: Long = 1500,
     private val coverageDelayMillis: Long = 250,
     private val searchDelayMillis: Long = 250,
+    private val zoomHintDelayMillis: Long = 4000,
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
     private val finalScope: CoroutineScope = scopeOverride ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -106,6 +114,19 @@ internal class ReaderViewModel(
     private val activeTime = ActiveTimeTracker()
     private val settingsWrites = AtomicInteger(0)
     private val settingsMutex = Mutex()
+
+    /** Display, session, first use and long press of the translation. */
+    private val translation =
+        TranslationController(
+            documentId = documentId,
+            translator = translator,
+            ai = ai,
+            settings = settingsRepository,
+            scope = scope,
+            state = { _state.value },
+            update = { change -> _state.update(change) },
+            viewport = { viewportFirst..viewportLast },
+        )
 
     private var ticker: Job? = null
     private var positionJob: Job? = null
@@ -200,6 +221,8 @@ internal class ReaderViewModel(
         // What the voice is doing is known before anything is proposed: a voice already reading this document is left alone.
         applyAudio(audio.state.value)
         startObservers()
+        translation.start()
+        scheduleZoomHint()
         if (plan.listen && !_state.value.audioActive) offerVoice()
     }
 
@@ -218,10 +241,62 @@ internal class ReaderViewModel(
 
     // ---- position, blocks seen, session clock -------------------------------------------------------------------------------
 
+    // ---- zoom: the hint and the picture viewer ------------------------------------------------------------------------------
+
+    private var zoomHintHandled = false
+
+    /**
+     * The hint about pinching shows once, a few seconds after the text opens. While another line or a sheet, the player, the original
+     * pages or the picture viewer is on screen, it waits (it would be unseen) and looks again after the same delay. It is stored as seen
+     * only once it has stayed up for its time ([clearNotice]) or after a pinch: a hint that another line replaced comes back next time.
+     */
+    private fun scheduleZoomHint() {
+        if (AppSettings.HINT_READER_ZOOM in _state.value.settings.hintsSeen) {
+            zoomHintHandled = true
+            return
+        }
+        scope.launch {
+            delay(zoomHintDelayMillis)
+            while (!zoomHintHandled && _state.value.hintIsHidden()) delay(zoomHintDelayMillis)
+            if (zoomHintHandled) return@launch
+            zoomHintHandled = true
+            showNotice(ReaderNotice.ZOOM_HINT)
+        }
+    }
+
+    private fun ReaderState.hintIsHidden(): Boolean = notice != null || sheet != null || showOriginal || showPlayer || viewer != null
+
+    /** The person's screen reader makes two-finger gestures its own: the hint about pinching would tell what they may not be able to do. */
+    fun onTouchExploration(enabled: Boolean) {
+        if (enabled) zoomHintHandled = true
+    }
+
+    /** The first pinch teaches what the hint would: the hint is not shown afterwards, and goes away if it is on screen. */
+    fun onPinched() {
+        zoomHintHandled = true
+        if (AppSettings.HINT_READER_ZOOM !in _state.value.settings.hintsSeen) markZoomHintSeen()
+        _state.update { if (it.notice == ReaderNotice.ZOOM_HINT) it.copy(notice = null) else it }
+    }
+
+    private fun markZoomHintSeen() {
+        _state.update { it.copy(settings = it.settings.copy(hintsSeen = it.settings.hintsSeen + AppSettings.HINT_READER_ZOOM)) }
+        finalScope.launch { safe { settingsRepository.update { it.copy(hintsSeen = it.hintsSeen + AppSettings.HINT_READER_ZOOM) } } }
+    }
+
+    /** The button over a picture: it opens in the viewer, over the text. */
+    fun openViewer(block: Int) {
+        _state.update { it.copy(viewer = block) }
+    }
+
+    fun closeViewer() {
+        _state.update { if (it.viewer == null) it else it.copy(viewer = null) }
+    }
+
     /** The range of blocks on screen, reported by the list whenever it changes. */
     fun onViewport(first: Int, last: Int) {
         viewportFirst = first
         viewportLast = last
+        translation.follow()
         if (first == lastSavedPosition) return
         pendingPosition = first
         positionJob?.cancel()
@@ -280,7 +355,12 @@ internal class ReaderViewModel(
     /** The screen is in front (started) or not. The session clock runs only while it is, or while the voice reads this document. */
     fun setInFront(front: Boolean) {
         inFront = front
-        if (front) startTicker() else flushSeconds()
+        if (front) {
+            startTicker()
+            translation.resumeScreen()
+        } else {
+            flushSeconds()
+        }
     }
 
     private fun startTicker() {
@@ -314,6 +394,7 @@ internal class ReaderViewModel(
 
     /** The screen is left: saves the position, the blocks seen and the seconds not yet counted. */
     fun leave() {
+        translation.leaveScreen()
         positionJob?.cancel()
         seenJob?.cancel()
         val position = if (_state.value.phase == ReaderPhase.READY) viewportFirst else null
@@ -436,6 +517,8 @@ internal class ReaderViewModel(
     }
 
     fun clearNotice(token: Long) {
+        val state = _state.value
+        if (state.noticeToken == token && state.notice == ReaderNotice.ZOOM_HINT) markZoomHintSeen()
         _state.update { if (it.noticeToken == token) it.copy(notice = null) else it }
     }
 
@@ -582,6 +665,8 @@ internal class ReaderViewModel(
 
     fun showPlayer(visible: Boolean) {
         _state.update { it.copy(showPlayer = visible) }
+        // Covered, the text stops being read ahead; uncovered, the session is told what is on screen again.
+        translation.follow()
     }
 
     // ---- bars, sheets, jumps ------------------------------------------------------------------------------------------------
@@ -611,10 +696,13 @@ internal class ReaderViewModel(
 
     fun closeSheet() {
         _state.update { it.copy(sheet = null) }
+        translation.onSheetClosed()
     }
 
     fun showOriginal(visible: Boolean) {
         _state.update { it.copy(showOriginal = visible, sheet = null) }
+        translation.onSheetClosed()
+        if (!visible) translation.follow()
     }
 
     /** Table of contents: puts [block] at the top of the screen. */
@@ -631,11 +719,13 @@ internal class ReaderViewModel(
 
     fun openSearch() {
         _state.update { it.copy(search = it.search ?: SearchState(), sheet = null, barsVisible = true) }
+        translation.follow()
     }
 
     fun closeSearch() {
         searchJob?.cancel()
         _state.update { it.copy(search = null) }
+        translation.follow()
     }
 
     fun setQuery(query: String) {
@@ -688,6 +778,54 @@ internal class ReaderViewModel(
                 followVoice = false,
             )
         }
+    }
+
+    // ---- translation --------------------------------------------------------------------------------------------------------
+
+    fun openTranslationSheet() = translation.openSheet()
+
+    fun setTranslationDisplay(display: TranslationDisplay) = translation.setDisplay(display)
+
+    fun setDocumentLanguage(language: String?) {
+        translation.setLanguage(language)
+        // The import could not tell this document's language: what the person says for the translation is kept with the document
+        // too, so that the voice finds its language without asking again. A language the import recognised is never overwritten.
+        val stored = _state.value.document?.language ?: return
+        if (language == null || isKnownLanguage(stored) || !isKnownLanguage(language)) return
+        scope.launch {
+            withContext(NonCancellable) { safe { documents.setLanguage(documentId, language) } } ?: return@launch
+            _state.update { it.copy(document = it.document?.copy(language = language)) }
+        }
+    }
+
+    /** The strip under the top bar: the original, or the translation last shown. */
+    fun toggleTranslationStrip() = translation.toggleStrip()
+
+    fun saveCloudForTranslation(key: String, consent: Boolean, then: AfterSetup) = translation.saveCloud(key, consent, then)
+
+    fun usePhoneForTranslation(then: AfterSetup) = translation.usePhone(then)
+
+    /** « Configurer » and « Corriger la clé » on the problem card. */
+    fun openTranslationSetup() = translation.openSetup()
+
+    /** A touch on a button of the problem card that showed [shown]; it does nothing if the session's problem is another one by now. */
+    fun onTranslationProblemAction(action: ProblemAction, shown: TranslationProblem) = translation.onProblemAction(action, shown)
+
+    fun confirmTranslationCloud(then: AfterSetup) = translation.confirmCloud(then)
+
+    /** « Réessayer » on a passage that failed: the only way a failed passage is asked for again. */
+    fun retranslate(block: Int) = translation.retranslate(block)
+
+    /** « Continuer » on the peek when the word waits for the spending step to be accepted. */
+    fun continuePeek() = translation.continuePeek()
+
+    /** A long press on text: the sentence, its translation and the word, in a small sheet. */
+    fun onLongPress(block: Int, offset: Int, translated: Boolean) = translation.openPeek(PeekTarget(block, offset, translated))
+
+    fun translateFromHere() = translation.translateFromHere()
+
+    override fun onCleared() {
+        translation.leaveScreen()
     }
 
     // ---- display settings ---------------------------------------------------------------------------------------------------

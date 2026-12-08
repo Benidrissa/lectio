@@ -71,4 +71,24 @@
         <item quantity="one">%1$s mot</item>
         <item quantity="other">%1$s mots</item>
     </plurals>
+
+    <!-- Text size (zoom of the reader) and the picture viewer: see io.github.benidrissa.lectio.ui.zoom. -->
+    <string name="ui_zoom_title">Taille du texte</string>
+    <string name="ui_zoom_percent">%1$d&#160;%%</string>
+    <string name="ui_zoom_smaller">Réduire le texte</string>
+    <string name="ui_zoom_larger">Agrandir le texte</string>
+    <string name="ui_zoom_reset">Taille normale</string>
+    <string name="ui_zoom_hint">Vous pouvez aussi pincer le texte avec deux doigts pour l\'agrandir ou le réduire.</string>
+    <string name="ui_zoom_badge_max">%1$d&#160;%% (maximum)</string>
+    <string name="ui_zoom_badge_min">%1$d&#160;%% (minimum)</string>
+    <string name="ui_zoom_announce">Texte à %1$d&#160;%%</string>
+
+    <string name="ui_zoom_viewer_close">Fermer l\'image</string>
+    <string name="ui_zoom_viewer_zoom_in">Agrandir</string>
+    <string name="ui_zoom_viewer_zoom_out">Réduire</string>
+    <string name="ui_zoom_viewer_fit">Image entière</string>
+    <string name="ui_zoom_viewer_state">Image agrandie à %1$d&#160;%%</string>
+    <string name="ui_zoom_viewer_hint">Pincez l\'image ou touchez-la deux fois pour l\'agrandir.</string>
+    <string name="ui_zoom_viewer_error">Cette image ne peut pas être affichée en grand.</string>
+    <string name="ui_zoom_viewer_loading">Chargement de l\'image</string>
 </resources>

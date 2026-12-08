@@ -28,6 +28,8 @@ pdfboxAndroid = "2.0.27.0"
 tesseract4android = "4.9.0"
 sherpaOnnx = "2.0.3"
 litertlm = "0.20.1"
+# Pinch, pan and double tap for the full-screen picture viewer (Apache-2.0, built against Compose 1.12.1).
+zoomable = "2.16.0"
 
 junit = "4.13.2"
 robolectric = "4.17"
@@ -82,6 +84,7 @@ pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbo
 tesseract4android = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract4android" }
 sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx", version.ref = "sherpaOnnx" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
+zoomable = { module = "net.engawapg.lib:zoomable", version.ref = "zoomable" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

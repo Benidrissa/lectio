@@ -48,6 +48,7 @@ include(
     ":core:importer",
     ":core:speech",
     ":core:ai",
+    ":core:translate",
     ":core:ui",
     ":core:lab",
     ":core:feed",

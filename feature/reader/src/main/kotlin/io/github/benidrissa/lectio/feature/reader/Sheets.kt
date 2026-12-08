@@ -93,6 +93,8 @@ import io.github.benidrissa.lectio.ui.languageNameAsTitle
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.VisualDropdown
 import io.github.benidrissa.lectio.ui.VisualOption
+import io.github.benidrissa.lectio.ui.zoom.ReaderZoomController
+import io.github.benidrissa.lectio.ui.zoom.TextSizeControl
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -150,8 +152,6 @@ internal fun SheetPanel(
 
 // ---- display settings -------------------------------------------------------------------------------------------------------
 
-private const val MIN_FONT_SCALE = 0.8f
-private const val MAX_FONT_SCALE = 2f
 private const val MIN_LINE_SPACING = 1.2f
 private const val MAX_LINE_SPACING = 2f
 
@@ -160,6 +160,7 @@ private fun roundTenth(value: Float): Float = (value * 10).roundToInt() / 10f
 @Composable
 internal fun DisplaySheet(
     settings: AppSettings,
+    controller: ReaderZoomController,
     onReader: (persist: Boolean, (ReaderSettings) -> ReaderSettings) -> Unit,
     onTheme: (ThemeMode) -> Unit,
     onPersist: () -> Unit,
@@ -172,20 +173,12 @@ internal fun DisplaySheet(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            StepSlider(
-                label = stringResource(R.string.reader_display_text_size),
-                valueText = stringResource(R.string.reader_percent, (reader.fontScale * 100).roundToInt()),
-                value = reader.fontScale,
-                range = MIN_FONT_SCALE..MAX_FONT_SCALE,
-                steps = 11,
-                lessIcon = Icons.Filled.TextDecrease,
-                lessDescription = stringResource(R.string.reader_display_text_smaller),
-                moreIcon = Icons.Filled.TextIncrease,
-                moreDescription = stringResource(R.string.reader_display_text_larger),
-                tag = "reader_font_scale",
-                onChange = { value -> onReader(false) { it.copy(fontScale = roundTenth(value)) } },
-                onFinished = onPersist,
-                onStep = { delta -> onReader(true) { it.copy(fontScale = roundTenth(it.fontScale + delta).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)) } },
+            // Through the controller, so that the passage being read stays in place and the text has one source of size.
+            TextSizeControl(
+                scale = controller.zoom.committed,
+                onScale = controller::setScale,
+                onReset = controller::reset,
+                hint = stringResource(R.string.reader_display_text_hint),
             )
             StepSlider(
                 label = stringResource(R.string.reader_display_line_spacing),

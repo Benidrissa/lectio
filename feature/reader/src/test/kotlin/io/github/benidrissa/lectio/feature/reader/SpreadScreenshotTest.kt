@@ -59,7 +59,9 @@ class SpreadScreenshotTest {
         sessionId: Long? = null,
         withAudioBar: Boolean = false,
     ) {
-        graph.settings.state.value = pagedSettings(twoPages, ReaderSettings(fontScale = fontScale)).copy(theme = theme)
+        // The pinch hint is a line over the middle of the bottom edge, where these tests look for an empty gutter: it is already seen.
+        graph.settings.state.value =
+            pagedSettings(twoPages, ReaderSettings(fontScale = fontScale)).copy(theme = theme, hintsSeen = setOf(io.github.benidrissa.lectio.model.AppSettings.HINT_READER_ZOOM))
         compose.setContent {
             Themed(graph, theme) {
                 ReaderScreen(
@@ -248,7 +250,7 @@ class SpreadScreenshotTest {
         render(graph, ThemeMode.DARK)
         looksRight(ThemeMode.DARK)
         compose.onNodeWithTag("reader_tool_display").performClick()
-        compose.await { compose.exists("reader_font_scale_more") }
+        compose.await { compose.exists(io.github.benidrissa.lectio.ui.zoom.TextSizeControlTags.LARGER) }
         compose.onNodeWithTag("reader_two_pages").performScrollTo()
         compose.advance(300)
         assertTrue(compose.exists("reader_two_pages"))

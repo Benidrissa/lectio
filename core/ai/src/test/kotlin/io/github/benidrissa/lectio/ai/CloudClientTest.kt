@@ -3,9 +3,12 @@ package io.github.benidrissa.lectio.ai
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.LlmDetail
+import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LlmUsage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -279,5 +282,184 @@ class CloudClientTest {
         assertEquals(LlmFailure.OTHER, mapCloudError(IllegalStateException("bug"), texts).failure)
         val already = LlmException(LlmFailure.RATE_LIMITED, "déjà")
         assertEquals(already, mapCloudError(already, texts))
+    }
+
+    @Test
+    fun `a system prompt marked for the cache is one block with cache_control, and the effort follows the request`() {
+        server.enqueue(cloudReply())
+        runBlocking {
+            cloud.complete(key, LlmRequest(system = "Règle. ".repeat(600), prompt = "Bonjour", cacheSystem = true, effort = LlmEffort.MEDIUM))
+        }
+        val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+        val system = body.getValue("system").jsonArray
+        assertEquals(1, system.size)
+        assertEquals("ephemeral", system[0].jsonObject.getValue("cache_control").jsonObject.getValue("type").jsonPrimitive.content)
+        assertEquals("medium", body.getValue("output_config").jsonObject.getValue("effort").jsonPrimitive.content)
+        // The default stays what it was: a plain string and the lowest effort.
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(system = "Sois bref.", prompt = "Bonjour")) }
+        val plain = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+        assertEquals("Sois bref.", plain.getValue("system").jsonPrimitive.content)
+        assertEquals("low", plain.getValue("output_config").jsonObject.getValue("effort").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `usage and truncation reach the caller`() {
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_06","type":"message","role":"assistant","model":"claude-opus-5-5",
+                 "content":[{"type":"text","text":"Une partie"}],
+                 "stop_reason":"max_tokens","stop_sequence":null,
+                 "usage":{"input_tokens":120,"output_tokens":900,"cache_creation_input_tokens":1900,"cache_read_input_tokens":0,
+                          "output_tokens_details":{"thinking_tokens":300}}}
+                """.trimIndent(),
+            ),
+        )
+        val reply = runBlocking { cloud.complete(key, LlmRequest(prompt = "Bonjour")) }
+        assertTrue(reply.truncated)
+        assertEquals(LlmUsage(inputTokens = 120, outputTokens = 900, thinkingTokens = 300, cacheReadTokens = 0, cacheWriteTokens = 1900), reply.usage)
+
+        server.enqueue(cloudReply())
+        val normal = runBlocking { cloud.complete(key, LlmRequest(prompt = "Bonjour")) }
+        assertFalse(normal.truncated)
+        assertNotNull(normal.usage)
+    }
+
+    @Test
+    fun `the reason of a failure reaches the caller`() {
+        server.enqueue(error(529, "overloaded_error"))
+        assertEquals(LlmDetail.OVERLOADED, failureOf().detail)
+        server.enqueue(error(402, "billing_error"))
+        assertEquals(LlmDetail.BILLING, failureOf().detail)
+        server.enqueue(error(504, "timeout_error"))
+        assertEquals(LlmDetail.TIMEOUT, failureOf().detail)
+        server.enqueue(error(500, "api_error"))
+        assertEquals(LlmDetail.OVERLOADED, failureOf().detail)
+        server.enqueue(error(502, "api_error"))
+        assertEquals(LlmDetail.OVERLOADED, failureOf().detail)
+        // A plain 400 is nothing to wait for.
+        server.enqueue(error(400, "invalid_request_error"))
+        assertEquals(LlmDetail.NONE, failureOf().detail)
+        // A 429 is a rate limit unless it says that the spend is the cause.
+        server.enqueue(error(429, "rate_limit_error"))
+        failureOf().also {
+            assertEquals(LlmFailure.RATE_LIMITED, it.failure)
+            assertEquals(LlmDetail.NONE, it.detail)
+        }
+        server.enqueue(
+            MockResponse().setResponseCode(429).setHeader("content-type", "application/json").setHeader("x-should-retry", "false")
+                .setBody("""{"type":"error","error":{"type":"rate_limit_error","message":"You have reached your workspace spend limit."},"request_id":"req_2"}"""),
+        )
+        failureOf().also {
+            assertEquals(LlmFailure.RATE_LIMITED, it.failure)
+            assertEquals(LlmDetail.BILLING, it.detail)
+        }
+    }
+
+    @Test
+    fun `a spent credit balance, answered 400, is a billing failure`() {
+        for (message in listOf(
+            "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+            "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+        )) {
+            server.enqueue(
+                MockResponse().setResponseCode(400).setHeader("content-type", "application/json").setHeader("x-should-retry", "false")
+                    .setBody("""{"type":"error","error":{"type":"invalid_request_error","message":"$message"},"request_id":"req_3"}"""),
+            )
+            val failure = failureOf()
+            assertEquals(message, LlmDetail.BILLING, failure.detail)
+            assertEquals(message, texts.get(R.string.ai_error_cloud_billing), failure.message)
+        }
+    }
+
+    @Test
+    fun `a request that names its route is not retried by the SDK, one that does not name it is`() {
+        val retrying = ClaudeCloud(texts, baseUrl = server.url("/").toString().trimEnd('/'))
+        try {
+            val failing = MockResponse().setResponseCode(500).setHeader("content-type", "application/json").setHeader("x-should-retry", "true")
+                .setBody("""{"type":"error","error":{"type":"api_error","message":"boom"}}""")
+            fun send(request: LlmRequest) =
+                runBlocking { runCatching { retrying.complete(key, request) }.exceptionOrNull() as LlmException }
+            val before = server.requestCount
+            repeat(3) { server.enqueue(failing) }
+            send(LlmRequest(prompt = "Bonjour", route = io.github.benidrissa.lectio.model.LlmRoute.CLOUD))
+            assertEquals(1, server.requestCount - before)
+            val mid = server.requestCount
+            repeat(3) { server.enqueue(failing) }
+            send(LlmRequest(prompt = "Bonjour"))
+            assertEquals(3, server.requestCount - mid)
+        } finally {
+            retrying.reset()
+        }
+    }
+
+    @Test
+    fun `a refusal, a cut and an empty reply carry what they used`() {
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_10","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],
+                 "stop_reason":"refusal","stop_sequence":null,"usage":{"input_tokens":7,"output_tokens":3}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_11","type":"message","role":"assistant","model":"claude-opus-5-5",
+                 "content":[{"type":"thinking","thinking":"","signature":"sig"}],
+                 "stop_reason":"max_tokens","stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":16000}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_12","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],
+                 "stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":4,"output_tokens":0}}
+                """.trimIndent(),
+            ),
+        )
+        val refused = failureOf().usage
+        assertEquals(7, refused?.inputTokens)
+        assertEquals(3, refused?.outputTokens)
+        assertEquals(16_000, failureOf().usage?.outputTokens)
+        assertEquals(4, failureOf().usage?.inputTokens)
+        // A failure without an answer from the service has no usage.
+        server.enqueue(error(500, "api_error"))
+        assertEquals(null, failureOf().usage)
+    }
+
+    @Test
+    fun `a refusal, a cut and an empty reply have their own reason`() {
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_07","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],
+                 "stop_reason":"refusal","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":0}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_08","type":"message","role":"assistant","model":"claude-opus-5-5",
+                 "content":[{"type":"thinking","thinking":"","signature":"sig"}],
+                 "stop_reason":"max_tokens","stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":16000}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            cloudReply(
+                """
+                {"id":"msg_09","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],
+                 "stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":0}}
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(LlmDetail.REFUSED, failureOf().detail)
+        assertEquals(LlmDetail.TRUNCATED, failureOf().detail)
+        assertEquals(LlmDetail.EMPTY, failureOf().detail)
     }
 }

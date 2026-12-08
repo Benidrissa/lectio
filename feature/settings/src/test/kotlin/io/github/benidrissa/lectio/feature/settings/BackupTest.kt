@@ -65,6 +65,12 @@ class BackupTest {
     }
 
     @Test
+    fun `the page says that the stored translations and what was spent are in the file`() {
+        open()
+        compose.onNodeWithText("traductions enregistrées et montants dépensés", substring = true).assertExists()
+    }
+
+    @Test
     fun `a lost password is said to be unrecoverable`() {
         open()
         compose.onNodeWithText("Si vous perdez ce mot de passe, la sauvegarde ne pourra pas être récupérée", substring = true).assertExists()
