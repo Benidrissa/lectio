@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.feed.service
 import io.github.benidrissa.lectio.feed.AttemptGate
 import io.github.benidrissa.lectio.feed.Contest
 import io.github.benidrissa.lectio.feed.DayClock
+import io.github.benidrissa.lectio.feed.DefaultSurprisePolicy
 import io.github.benidrissa.lectio.feed.FactLevels
 import io.github.benidrissa.lectio.feed.FeedHistory
 import io.github.benidrissa.lectio.feed.FeedPlanner
@@ -65,7 +66,7 @@ class FeedServiceImpl(
     private val sources: FeedSources,
     private val reviews: ReviewRepository,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
-    private val surprises: SurprisePolicy = SurprisePolicy { _, _ -> null },
+    private val surprises: SurprisePolicy = DefaultSurprisePolicy,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : FeedService {
@@ -161,7 +162,7 @@ class FeedServiceImpl(
                 attempt.declined -> Judgement(Verdict.DECLINED, EvidenceClass.RULES, AiEngineKind.RULES)
                 // The verdict is the person's and the evidence SELF; the coverage and the matched words stay those of the rules, so
                 // that a miss does not count as coverage 0 (it would never be among the facts of the day).
-                prefs.judgeMode == JudgeMode.SELF ->
+                prefs.judgeMode == JudgeMode.SELF && item.kind != ItemKind.CLOZE ->
                     RulesJudge.judge(item, attempt, fact.language).copy(
                         verdict = attempt.selfGrade?.takeIf { it in VALID } ?: Verdict.WRONG,
                         evidence = EvidenceClass.SELF,
@@ -276,6 +277,8 @@ class FeedServiceImpl(
     private fun relearn(snapshot: FactSnapshot, item: FeedItem, verdict: Verdict, earlierToday: List<FeedEvent>, seed: Long, now: Long): FeedItem? {
         if (verdict != Verdict.WRONG && verdict != Verdict.DECLINED) return null
         if (item.freshness == Freshness.RELEARN || earlierToday.any { it.freshness == Freshness.RELEARN }) return null
+        // A missed blank comes back as the same blank: its answer was just shown, so the same word is asked.
+        if (item.kind == ItemKind.CLOZE) return item.copy(freshness = Freshness.RELEARN, key = item.key + RELEARN_SUFFIX)
         return ItemFactories.make(snapshot, ItemKind.CARD, Freshness.RELEARN, now, seed)?.let { it.copy(key = it.key + RELEARN_SUFFIX) }
     }
 
@@ -378,7 +381,7 @@ class FeedServiceImpl(
     private fun wordCount(text: String): Int = text.trim().split(WHITESPACE).count { it.isNotEmpty() }
 
     /**
-     * What there was to retrieve when Flux first opened [day]: the facts that can be asked as a card, were not asked yet that day,
+     * What there was to retrieve when Flux first opened [day]: the facts that can be asked in some form (a card, or a blank for a fact without question), were not asked yet that day,
      * and are new or due (a resting fact has its due date ahead; an early review is not something to retrieve). The engine
      * offers no such count, and the size of the run would cap every goal at 15 points.
      */
@@ -387,7 +390,7 @@ class FeedServiceImpl(
         return snapshots
             .filter { it.fact.id !in askedToday }
             .filter { snapshot -> states[snapshot.fact.id]?.dueAt.let { it == null || it <= now } }
-            .count { ItemFactories.make(it, ItemKind.CARD, Freshness.NEW, now, 0) != null }
+            .count { FeedPlanner.askable(it, counted, now, zone()) }
             .coerceAtMost(Thresholds.FACTS_MAX)
     }
 
