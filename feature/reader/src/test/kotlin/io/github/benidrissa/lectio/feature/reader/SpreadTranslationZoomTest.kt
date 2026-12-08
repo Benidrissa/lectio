@@ -198,6 +198,26 @@ class SpreadTranslationZoomTest {
 
     // ---- pictures ---------------------------------------------------------------------------------------------------------
 
+    /**
+     * Turns the pages until the picture of block [index] is drawn on the spread. A picture is decoded off the main thread, and its
+     * block grows once the size of the picture is known, which can send it to the next page. So a spread that holds the block is
+     * given the time to draw it before the page is turned: a slow machine must not turn past a picture that is still being decoded.
+     */
+    private fun turnToPicture(index: Int) {
+        val tag = "reader_image_$index"
+
+        fun onSpread() = compose.fragments().any { it.block == index }
+        var turns = 0
+        while (!(onSpread() && compose.exists(tag))) {
+            if (onSpread()) {
+                compose.await { compose.exists(tag) || !onSpread() }
+            } else {
+                check(turns++ < 20 && compose.turnPage()) { "block $index is on none of the spreads" }
+            }
+        }
+        compose.waitForIdle()
+    }
+
     @Test
     fun theViewerOpensFromTheButtonOfAPictureAndDoesNotTurnThePage() {
         val base = graph()
@@ -212,15 +232,8 @@ class SpreadTranslationZoomTest {
                     }
             }
         show(withPicture)
-        var before = compose.fragments()
-        var found = compose.exists("reader_image_8")
-        // The picture may be on a later spread: turn until it is shown.
-        var turns = 0
-        while (!found && turns++ < 10 && compose.turnPage()) {
-            found = compose.exists("reader_image_8")
-        }
-        compose.await { compose.exists("reader_image_8") }
-        before = compose.fragments()
+        turnToPicture(8)
+        val before = compose.fragments()
         compose.await { compose.exists("reader_image_open_8") }
         compose.onNodeWithTag("reader_image_open_8").performClick()
         compose.await { compose.exists(PictureViewerTags.ROOT) }
@@ -243,9 +256,7 @@ class SpreadTranslationZoomTest {
                     }
             }
         show(withPicture)
-        var turns = 0
-        while (!compose.exists("reader_image_8") && turns++ < 10 && compose.turnPage()) Unit
-        compose.await { compose.exists("reader_image_8") }
+        turnToPicture(8)
         val picture = compose.onNodeWithTag("reader_image_8").getBoundsInRoot()
         val page = compose.onNodeWithTag("reader_spread").getBoundsInRoot()
         val pageHeight = page.bottom - page.top
