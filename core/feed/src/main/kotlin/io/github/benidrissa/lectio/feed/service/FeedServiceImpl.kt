@@ -11,6 +11,7 @@ import io.github.benidrissa.lectio.feed.ItemFactories
 import io.github.benidrissa.lectio.feed.RulesJudge
 import io.github.benidrissa.lectio.feed.ScoreboardBuilder
 import io.github.benidrissa.lectio.feed.Scoring
+import io.github.benidrissa.lectio.feed.SurpriseDraw
 import io.github.benidrissa.lectio.feed.Thresholds
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.EngagementPrefs
@@ -181,6 +182,16 @@ class FeedServiceImpl(
         // The gap is measured here, on the whole log and before the old card is written, and stored as it is.
         val gap = FactLevels.gapDays(snapshot, earlier, now)
         val doubleDay = DayClock.isDoubleDay(day)
+        // What the answer earns by itself: a gold card is kept only on an answer that pays and was not helped.
+        val plain =
+            if (!valid) {
+                emptyList()
+            } else {
+                Scoring.points(
+                    item.kind, verdict, judgement.evidence, item.freshness, attempt.hintUsed, contested = false,
+                    gapDays = gap, dailyIndex = dailyIndex, confidence = attempt.confidence, gold = false, doubleDay = doubleDay,
+                )
+            }
         val surprise =
             if (!valid) {
                 null
@@ -196,7 +207,10 @@ class FeedServiceImpl(
                         daysSincePastReturn = 0,
                         atRunEnd = false,
                     )
-                surprises.draw(seed, context)?.takeUnless { it.kind == SurpriseKind.GOLD_CARD && verdict != Verdict.RIGHT }
+                surprises.draw(seed, context)?.takeUnless {
+                    it.kind == SurpriseKind.GOLD_CARD &&
+                        (verdict != Verdict.RIGHT || !SurpriseDraw.goldCounts(item.freshness, attempt.hintUsed, plain))
+                }
             }
         val gold = surprise?.kind == SurpriseKind.GOLD_CARD
         val lines = ArrayList<PointLine>()

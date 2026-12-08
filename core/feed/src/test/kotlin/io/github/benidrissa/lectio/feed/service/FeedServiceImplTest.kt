@@ -906,6 +906,36 @@ class FeedServiceImplTest {
     }
 
     @Test
+    fun aGoldCardIsNotKeptOnAnAnswerThatWasHelpedOrThatPaysNothing() = runTest {
+        val gold = serviceWith(alwaysGold)
+
+        // Right with a hint: the points are halved and the card is not gold.
+        val hinted = gold.submit(FeedSamples.item(0), right().copy(hintUsed = true), runId = 1, now = now)
+        assertEquals(Verdict.RIGHT, hinted.judgement.verdict)
+        assertNull(hinted.surprise)
+        assertFalse(hinted.event.gold)
+        assertTrue(hinted.lines.none { it.label == PointSource.GOLD.label })
+
+        // The same fact twenty minutes later pays nothing: a double of nothing is not announced, and no gold is stored.
+        val again = gold.submit(FeedSamples.item(0), right(), runId = 1, now = now + 20 * 60_000L)
+        assertEquals(Verdict.RIGHT, again.judgement.verdict)
+        assertTrue(again.lines.isEmpty())
+        assertNull(again.surprise)
+        assertFalse(again.event.gold)
+        assertTrue(store.all().none { it.gold })
+    }
+
+    @Test
+    fun aSecondChanceIsNeverGold() = runTest {
+        val item = FeedSamples.item(0).copy(freshness = Freshness.RELEARN)
+        val outcome = serviceWith(alwaysGold).submit(item, right(), runId = 1, now = now)
+
+        assertEquals(Verdict.RIGHT, outcome.judgement.verdict)
+        assertNull(outcome.surprise)
+        assertFalse(outcome.event.gold)
+    }
+
+    @Test
     fun aWrongAnswerIsNeverGoldWhateverThePolicyDraws() = runTest {
         val outcome = serviceWith(alwaysGold).submit(FeedSamples.item(0), typedAttempt(wrongAnswer), runId = 1, now = now)
 
