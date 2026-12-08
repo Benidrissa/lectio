@@ -239,16 +239,83 @@ class AttemptGateTest {
         assertEquals(AttemptGate.REJECTED_REASON, check("a1 b2 c3"))
     }
 
+    private val capitalCard = made("Quelle est la capitale de la France ?", "Paris", "La capitale de la France est Paris depuis des siècles.")
+
+    private val twentyCapitals =
+        "Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo " +
+            "Stockholm Helsinki Varsovie Budapest Athènes Sofia Bucarest Bruxelles Amsterdam Copenhague"
+
     @Test
-    fun aListOfGuessesIsRefusedAndALongAnswerThatExplainsItselfPasses() {
-        val capital = made("Quelle est la capitale de la France ?", "Paris", "La capitale de la France est Paris depuis des siècles.")
-        val twenty =
-            "Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo " +
-                "Stockholm Helsinki Varsovie Budapest Athènes Sofia Bucarest Bruxelles Amsterdam Copenhague"
-        assertEquals(AttemptGate.REJECTED_REASON, check(twenty, capital))
-        assertNull(check("La capitale de la France est Paris, sur la Seine", capital))
-        // Twelve different content words are still an answer (the expected answer has one key: the limit is twelve).
-        assertNull(check("Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki", capital))
+    fun twentyDifferentContentWordsPassTheGateAndTwentyOneAreRefusedWithTheirOwnReason() {
+        // The expected answer has one key: the limit is max(20, 4 x 1) = 20 different keys.
+        assertNull(check(twentyCapitals, capitalCard))
+        assertEquals("Trop de réponses différentes : donnez-en une seule.", AttemptGate.GUESS_LIST_REASON)
+        assertEquals(AttemptGate.GUESS_LIST_REASON, check("$twentyCapitals Zagreb", capitalCard))
+        // Twelve are an answer too.
+        assertNull(check("Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki", capitalCard))
+        // A real answer that explains itself stays an answer.
+        assertNull(check("La capitale de la France est Paris, sur la Seine", capitalCard))
+    }
+
+    @Test
+    fun aLongHonestAnswerOfThirtyTwoWordsPasses() {
+        val sleep = made("Pendant quelle phase du sommeil les souvenirs se consolident-ils ?", "Pendant le sommeil profond", "Les souvenirs de la journée se consolident pendant le sommeil profond.")
+        val text = "Le cerveau trie bien les souvenirs pendant la nuit, et que le sommeil profond fixe ce que l'on a appris dans la journée, mais je ne sais pas pour les gestes."
+        assertEquals(32, TextKit.words(text).size)
+        assertNull(check(text, sleep))
+    }
+
+    @Test
+    fun theSaladOfKeywordsIsRefusedTypedWithOrWithoutAccents() {
+        val values =
+            made(
+                "Quelles valeurs la devise de la République proclame-t-elle ?",
+                "égalité liberté fraternité solidarité dignité société justice paix",
+                "La République repose sur de nombreuses valeurs partagées par tous.",
+            )
+        assertEquals(AttemptGate.REJECTED_REASON, check("égalité liberté fraternité solidarité dignité société justice paix", values))
+        assertEquals(AttemptGate.REJECTED_REASON, check("egalite liberte fraternite solidarite dignite societe justice paix", values))
+    }
+
+    @Test
+    fun aLittleWordCountsInTheSaladTestWithOrWithoutItsAccent() {
+        val night =
+            made(
+                "Que renforce une bonne nuit ?",
+                "Cerveau, sommeil profond, mémoire, consolidation, apprentissage, révision, nuit",
+                "Le repos nocturne aide à retenir ce qui a été appris la veille.",
+            )
+        // Seven keywords and one little word in eight: one word in eight is little, so this is no salad, accent or not.
+        assertNull(check("cerveau sommeil profond mémoire consolidation apprentissage révision après", night))
+        assertNull(check("cerveau sommeil profond memoire consolidation apprentissage revision apres", night))
+    }
+
+    @Test
+    fun theQuestionTypedAgainWithoutAccentsIsRefusedLikeTheQuestion() {
+        val spacing =
+            made(
+                "Quelle est la durée de la répétition espacée ?",
+                "Plusieurs jours entre deux révisions",
+                "Un intervalle de plusieurs jours sépare deux révisions successives.",
+            )
+        assertEquals(AttemptGate.REJECTED_REASON, check("Quelle est la durée de la répétition espacée ?", spacing))
+        assertEquals(AttemptGate.REJECTED_REASON, check("Quelle est la duree de la repetition espacee ?", spacing))
+    }
+
+    @Test
+    fun aFormulaTypedWithPlainFiguresAnswersTheFormulaWithSubscripts() {
+        val gas = made("Quelle est la formule du dioxyde de carbone ?", "CO₂", "Le dioxyde de carbone, de formule CO₂, est un gaz à effet de serre.")
+        assertEquals(1, gas.minWords)
+        assertNull(check("CO2", gas))
+        assertNull(check("CO₂", gas))
+    }
+
+    @Test
+    fun aCodeWrittenWithAHyphenIsOneTermAndItsPlainTypingPasses() {
+        val code = made("Quel codage de caractères couvre toutes les langues ?", "UTF-8", "Le codage UTF-8 couvre toutes les langues du monde.")
+        assertEquals(1, code.minWords)
+        assertNull(check("UTF8", code))
+        assertNull(check("UTF-8", code))
     }
 
     @Test
@@ -282,5 +349,15 @@ class AttemptGateTest {
         val capital = made("Quelle est la capitale de la France ?", "Paris", "Paris abrite le gouvernement français.")
         assertEquals(AttemptGate.REJECTED_REASON, check("Quelle est la capitale de la France ?", capital))
         assertEquals(AttemptGate.REJECTED_REASON, check("la capitale de la France", capital))
+    }
+    @Test
+    fun aFigureGluedToItsUnitIsNotTooShortForTheSameAnswerWrittenApart() {
+        val distance = made("Quelle distance sépare les deux villages ?", "10 km", "Les deux villages sont séparés par dix kilomètres de route.")
+        assertEquals(2, distance.minWords)
+        assertNull(check("10km", distance))
+        val weight = made("Combien pèse le colis ?", "3,5 kg", "Le colis posé sur la balance pèse un peu plus de trois kilos.")
+        assertNull(check("3,5kg", weight))
+        val size = made("Quelle est la taille du fichier ?", "2 GB", "Le fichier occupe deux gigaoctets sur le disque.")
+        assertNull(check("2GB", size))
     }
 }

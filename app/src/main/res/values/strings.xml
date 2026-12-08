@@ -6,6 +6,7 @@
 
     <!-- Bottom navigation -->
     <string name="app_nav_label">Navigation principale</string>
+    <string name="app_tab_feed">Flux</string>
     <string name="app_tab_library">Bibliothèque</string>
     <string name="app_tab_reviews">Révisions</string>
     <string name="app_tab_progress">Progrès</string>

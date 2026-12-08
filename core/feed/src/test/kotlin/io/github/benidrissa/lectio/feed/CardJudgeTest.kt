@@ -11,12 +11,24 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.text.Normalizer
 
 class CardJudgeTest {
     private fun card(expected: String, longAnswer: Boolean = false): FeedItem = Fx.item(0, longAnswer = longAnswer).copy(expected = expected)
 
     private fun judge(expected: String, said: String, language: String = "fr", longAnswer: Boolean = false, self: Verdict? = null): Judgement =
         RulesJudge.judge(card(expected, longAnswer), Fx.attempt(said, selfGrade = self), language)
+
+    private val capitalQuestion = "Quelle est la capitale de la France ?"
+
+    private fun judgeCapital(said: String, expected: String = "Paris"): Judgement =
+        RulesJudge.judge(Fx.item(0).copy(prompt = capitalQuestion, expected = expected), Fx.attempt(said), "fr")
+
+    private fun assertRight(expected: String, said: String) {
+        val j = judge(expected, said)
+        assertEquals("$expected / $said", Verdict.RIGHT, j.verdict)
+        assertEquals("$expected / $said", 1f, j.coverage, 0.0001f)
+    }
 
     private val sleep = "Le sommeil profond consolide les souvenirs"
 
@@ -161,6 +173,122 @@ class CardJudgeTest {
     }
 
     @Test
+    fun anExpectedAnswerWithDecomposedAccentsIsMetWithOrWithoutThem() {
+        val decomposedParis = Normalizer.normalize("à Paris", Normalizer.Form.NFD)
+        assertRight(decomposedParis, "à Paris")
+        assertRight(decomposedParis, "a paris")
+        val decomposedWar = Normalizer.normalize("après la guerre", Normalizer.Form.NFD)
+        assertRight(decomposedWar, "après la guerre")
+        assertRight(decomposedWar, "apres la guerre")
+    }
+
+    @Test
+    fun aFigureGluedToLettersLosesItsAccents() {
+        assertRight("1ère guerre mondiale", "1ere guerre mondiale")
+        assertRight("1ère", "1ere")
+    }
+
+    @Test
+    fun aFeminineOrPluralTypedWithoutAccentsMeetsItsMasculine() {
+        assertRight("dernier", "derniere")
+        assertRight("dernier", "dernière")
+        assertRight("fondé", "fondee")
+        assertRight("fondé", "fondees")
+    }
+
+    @Test
+    fun aContentWordTypedAsALittleWordIsFound() {
+        assertRight("Sûr", "sur")
+    }
+
+    @Test
+    fun anElidedLittleWordAnswerIsMetWithoutTheElision() {
+        assertRight("L'été", "été")
+        assertRight("L'été", "ete")
+        assertEquals(Verdict.WRONG, judge("L'été", "hiver").verdict)
+    }
+
+    @Test
+    fun aFigureAndItsUnitAreOneOrTwoWordsAlike() {
+        assertRight("10 km", "10km")
+        assertRight("10km", "10 km")
+        assertNotRight(judge("10km", "km"))
+        assertRight("B12", "B 12")
+    }
+
+    private fun assertNotRight(j: Judgement) = assertTrue(j.verdict != Verdict.RIGHT)
+
+    @Test
+    fun aHyphenInAFormulaOrNameDoesNotMatter() {
+        assertRight("UTF-8", "UTF8")
+        assertRight("UTF8", "UTF-8")
+    }
+
+    @Test
+    fun subscriptsAreTypedAsFigures() {
+        assertRight("CO\u2082", "CO2")
+        assertRight("H\u2082O", "H2O")
+    }
+
+    @Test
+    fun aNumberWithItsThousandsSetApartIsOneNumberAfterAComma() {
+        assertRight("En 1914, 150 000 morts", "en 1914 150 000 morts")
+    }
+
+    @Test
+    fun twelveOrTwentyGuessesWithTheRightOneArePartlyRightAndDiluted() {
+        val twelve = judgeCapital("Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki")
+        assertEquals(Verdict.PARTIAL, twelve.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, twelve.note)
+        assertEquals("diluted", twelve.note)
+        assertEquals(1f, twelve.coverage, 0.0001f)
+        val twenty =
+            judgeCapital(
+                "Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki " +
+                    "Varsovie Budapest Athènes Bruxelles Amsterdam Copenhague Bucarest Sofia",
+            )
+        assertEquals(Verdict.PARTIAL, twenty.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, twenty.note)
+    }
+
+    @Test
+    fun sayingTheQuestionAgainNeverDilutes() {
+        val j = judgeCapital("La capitale de la France est Paris, sur la Seine")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
+    }
+
+    @Test
+    fun aShortExplanationIsNotDiluted() {
+        // Beside the question's capitale and france: paris, grande, ville, trouve, seine (5 keys, under 8).
+        val j = judgeCapital("Paris est la capitale de la France, c'est la grande ville qui se trouve sur la Seine")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
+    }
+
+    @Test
+    fun aLongHonestAnswerIsPartialAndDilutedButContestable() {
+        val said =
+            "La capitale de la France est Paris, une ville située sur la Seine, dans le nord du pays, où se trouvent " +
+                "le gouvernement, le Parlement et la tour Eiffel depuis des siècles."
+        val item = Fx.item(0).copy(prompt = capitalQuestion, expected = "Paris")
+        val attempt = Fx.attempt(said)
+        val j = RulesJudge.judge(item, attempt, "fr")
+        assertEquals(Verdict.PARTIAL, j.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, j.note)
+        assertEquals(1f, j.coverage, 0.0001f)
+        assertEquals(1, j.matched.size)
+        assertTrue(RulesJudge.contestable(item, attempt, j))
+    }
+
+    @Test
+    fun anExpectedAnswerOfFourKeysIsNeverDiluted() {
+        val j = judge(sleep, "$sleep cerveau neurones hippocampe cortex mémoire nuit rêves cycles repos hormones")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
+    }
+
+    @Test
     fun aLongAnswerTakesTheStricterOfRulesAndSelfGrade() {
         val rightAskedPartial = judge(sleep, sleep, longAnswer = true, self = Verdict.PARTIAL)
         assertEquals(Verdict.PARTIAL, rightAskedPartial.verdict)
@@ -245,5 +373,50 @@ class CardJudgeTest {
         assertEquals(EvidenceClass.RULES, j.evidence)
         assertEquals(AiEngineKind.RULES, j.engine)
         assertEquals("no judge", j.note)
+    }
+    @Test
+    fun aLittleWordIsHeardAsAnUnaccentedWordOnlyInAShortAnswer() {
+        // "sur" alone, or nearly alone, is "sûr" typed without its accent.
+        assertEquals(Verdict.RIGHT, judge("Sûr", "sur").verdict)
+        assertEquals(Verdict.RIGHT, judge("Sûr", "bien sur").verdict)
+        // Inside a sentence it is the preposition: a wrong answer does not become right because it holds a little word.
+        assertEquals(Verdict.WRONG, judge("Sûr", "Il compte sur ses amis").verdict)
+        assertEquals(Verdict.WRONG, judge("Le maïs", "mais non, pas du tout cela").verdict)
+        assertEquals(Verdict.RIGHT, judge("Le maïs", "le mais").verdict)
+        // The word itself, with its accent, is found in an answer of any length.
+        assertEquals(Verdict.RIGHT, judge("Sûr", "Il faut en être sûr avant de répondre").verdict)
+    }
+    @Test
+    fun aLittleWordOfTheAnswerIsNotTheExpectedWordItLooksLike() {
+        // "par" shares a stem form with "Paris": a little word is heard by its exact spelling only.
+        assertEquals(Verdict.WRONG, judge("Paris", "par").verdict)
+        assertEquals(Verdict.WRONG, judge("Paris", "Lyon, par exemple").verdict)
+        assertEquals(Verdict.RIGHT, judge("Paris", "paris").verdict)
+    }
+
+    @Test
+    fun aPowerIsReadApartFromItsNumber() {
+        assertEquals(Verdict.RIGHT, judge("10⁶", "10^6").verdict)
+        assertEquals(Verdict.RIGHT, judge("10⁶", "10 puissance 6").verdict)
+        assertEquals(Verdict.WRONG, judge("10⁶", "106").verdict)
+        assertEquals(Verdict.RIGHT, judge("6,02 × 10²³", "6,02 x 10^23").verdict)
+    }
+
+    @Test
+    fun aFirstArticleIsLeftOutOfAnAnswerOfLittleWordsAndNothingElseIs() {
+        assertEquals(Verdict.RIGHT, judge("Le même", "même").verdict)
+        assertEquals(Verdict.RIGHT, judge("Le même", "le même").verdict)
+        assertEquals(Verdict.RIGHT, judge("Il y a", "il y a").verdict)
+        assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
+    }
+    @Test
+    fun littleWordsBeforeTheAnswerDoNotHideIt() {
+        assertEquals(Verdict.RIGHT, judge("Est", "à l'est").verdict)
+        assertEquals(Verdict.RIGHT, judge("L'été", "à l'été").verdict)
+        assertEquals(Verdict.RIGHT, judge("Sûr", "c'est sur").verdict)
+        // Still not in a sentence, and still not another answer.
+        assertEquals(Verdict.WRONG, judge("Sûr", "Il compte sur ses amis").verdict)
+        assertEquals(Verdict.WRONG, judge("Est", "à l'ouest").verdict)
+        assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
     }
 }

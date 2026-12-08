@@ -75,6 +75,18 @@ class CardItemsTest {
     }
 
     @Test
+    fun aCodeWithAHyphenIsOneTermAndAsksForOneWord() {
+        // The toolkit cuts "UTF-8" in two keys, but it is one term: "UTF8" answers it.
+        assertEquals(1, make(withAnswer("UTF-8"))!!.minWords)
+    }
+
+    @Test
+    fun aNameWithALittleWordAndAFormulaAsksForTwoWords() {
+        // Keys: "vitamine" and "b12" (the article is a little word); three terms.
+        assertEquals(2, make(withAnswer("la vitamine B12"))!!.minWords)
+    }
+
+    @Test
     fun aOneWordAnswerAsksForOneWord() {
         assertEquals(1, make(withAnswer("Oui"))!!.minWords)
     }

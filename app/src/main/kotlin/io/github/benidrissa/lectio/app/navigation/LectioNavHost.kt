@@ -29,6 +29,9 @@ internal fun LectioNavHost(
     pendingImport: ImportRequest?,
     onImportConsumed: () -> Unit,
     modifier: Modifier = Modifier,
+    startDestination: String = Routes.LIBRARY,
+    feedAvailable: Boolean = false,
+    onFluxFirstFrame: () -> Unit = {},
 ) {
     val sessions = LocalGraph.current.sessions
     val scope = rememberCoroutineScope()
@@ -37,6 +40,7 @@ internal fun LectioNavHost(
     val fill = Modifier.fillMaxSize()
     val openSources = { navController.navigate(Routes.settingsPage(SettingsPage.SOURCES)) { launchSingleTop = true } }
     val openVoices = { navController.navigate(Routes.settingsPage(SettingsPage.VOICES)) { launchSingleTop = true } }
+    val openDocument = { id: String -> navController.navigate(Routes.document(id)) { launchSingleTop = true } }
     val goBack: () -> Unit = { navController.popBackStack() }
 
     val idArgument = navArgument(Routes.ARG_ID) { type = NavType.StringType }
@@ -53,7 +57,7 @@ internal fun LectioNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.LIBRARY,
+        startDestination = startDestination,
         modifier = modifier,
         // Short fades: a slow transition between two tabs feels like waiting, and the screens draw their own background.
         enterTransition = { fadeIn(tween(FADE_IN_MS)) },
@@ -61,9 +65,19 @@ internal fun LectioNavHost(
         popEnterTransition = { fadeIn(tween(FADE_IN_MS)) },
         popExitTransition = { fadeOut(tween(FADE_OUT_MS)) },
     ) {
+        composable(Routes.FEED) {
+            screens.FeedTab(
+                available = feedAvailable,
+                onOpenLibrary = { navController.navigateToTab(Routes.LIBRARY) },
+                onOpenDocument = openDocument,
+                onOpenSettings = { navController.navigate(Routes.settingsPage(SettingsPage.REMINDERS)) { launchSingleTop = true } },
+                onFirstFrame = onFluxFirstFrame,
+                modifier = fill,
+            )
+        }
         composable(Routes.LIBRARY) {
             screens.LibraryTab(
-                onOpenDocument = { id -> navController.navigate(Routes.document(id)) { launchSingleTop = true } },
+                onOpenDocument = openDocument,
                 pendingImport = pendingImport,
                 onImportConsumed = onImportConsumed,
                 modifier = fill,
