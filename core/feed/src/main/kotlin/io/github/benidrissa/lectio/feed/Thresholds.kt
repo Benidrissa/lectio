@@ -74,7 +74,11 @@ object Thresholds {
     /** An attempt is compared with this many of the person's latest ones... */
     const val RECENT_ATTEMPTS: Int = 20
 
-    /** ...and is a repeat when this share of its words is shared with one of them. */
+    /**
+     * The specification's "repeat when this share of its words is shared with one of them". NOT APPLIED: the text of an attempt
+     * is never stored, only a number made from it, so the repeat test is an exact one (the same words in the same order, on
+     * texts of [CARD_MIN_WORDS] words or more). Kept as the number to use the day a comparable trace is stored.
+     */
     const val RECENT_ATTEMPT_OVERLAP: Float = 0.90f
 
     /** More than this share of its words being the question's words, in the same order: a copy of the question. */
@@ -99,12 +103,23 @@ object Thresholds {
     const val SALAD_MIN_WORDS: Int = 8
 
     /**
-     * A list of guesses: a card answer with more different content words than this, and more than
-     * [GUESS_LIST_KEYS_PER_EXPECTED] times those of the expected answer, is refused (twenty capitals for "Paris" would hold
-     * the right one). Set high on purpose: an answer that explains itself at length must pass.
+     * A list of guesses, refused outright: a card answer with more different content words than this, and more than
+     * [GUESS_LIST_KEYS_PER_EXPECTED] times those of the expected answer. Set very high: an honest answer is never refused,
+     * even one dictated at length; below it, a list of guesses is not refused but cannot be right (see [DILUTED_PRECISION]).
      */
-    const val GUESS_LIST_MIN_KEYS: Int = 12
+    const val GUESS_LIST_MIN_KEYS: Int = 20
     const val GUESS_LIST_KEYS_PER_EXPECTED: Int = 4
+
+    /**
+     * A diluted answer: to an expected answer of at most [DILUTED_MAX_EXPECTED_KEYS] keys, an answer that says at least
+     * [DILUTED_MIN_SAID_KEYS] different content words beside those of the question, of which less than [DILUTED_PRECISION] are
+     * expected ones. The judge only counts the expected keys it finds, so a dozen guesses would hold the right one: such an
+     * answer is at most partly right, and so raises no level. Twelve capitals for "Paris" are diluted (1 in 12); a sentence
+     * that gives the answer and explains it in a few words is not.
+     */
+    const val DILUTED_MAX_EXPECTED_KEYS: Int = 3
+    const val DILUTED_MIN_SAID_KEYS: Int = 8
+    const val DILUTED_PRECISION: Float = 0.15f
 
     // ---- points ----
 

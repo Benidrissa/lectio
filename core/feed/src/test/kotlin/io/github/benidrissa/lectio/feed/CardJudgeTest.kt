@@ -11,12 +11,24 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.text.Normalizer
 
 class CardJudgeTest {
     private fun card(expected: String, longAnswer: Boolean = false): FeedItem = Fx.item(0, longAnswer = longAnswer).copy(expected = expected)
 
     private fun judge(expected: String, said: String, language: String = "fr", longAnswer: Boolean = false, self: Verdict? = null): Judgement =
         RulesJudge.judge(card(expected, longAnswer), Fx.attempt(said, selfGrade = self), language)
+
+    private val capitalQuestion = "Quelle est la capitale de la France ?"
+
+    private fun judgeCapital(said: String, expected: String = "Paris"): Judgement =
+        RulesJudge.judge(Fx.item(0).copy(prompt = capitalQuestion, expected = expected), Fx.attempt(said), "fr")
+
+    private fun assertRight(expected: String, said: String) {
+        val j = judge(expected, said)
+        assertEquals("$expected / $said", Verdict.RIGHT, j.verdict)
+        assertEquals("$expected / $said", 1f, j.coverage, 0.0001f)
+    }
 
     private val sleep = "Le sommeil profond consolide les souvenirs"
 
@@ -158,6 +170,122 @@ class CardJudgeTest {
         val other = judge("Pour le moins", "Pour moi")
         assertEquals(Verdict.WRONG, other.verdict)
         assertEquals(0f, other.coverage, 0.0001f)
+    }
+
+    @Test
+    fun anExpectedAnswerWithDecomposedAccentsIsMetWithOrWithoutThem() {
+        val decomposedParis = Normalizer.normalize("à Paris", Normalizer.Form.NFD)
+        assertRight(decomposedParis, "à Paris")
+        assertRight(decomposedParis, "a paris")
+        val decomposedWar = Normalizer.normalize("après la guerre", Normalizer.Form.NFD)
+        assertRight(decomposedWar, "après la guerre")
+        assertRight(decomposedWar, "apres la guerre")
+    }
+
+    @Test
+    fun aFigureGluedToLettersLosesItsAccents() {
+        assertRight("1ère guerre mondiale", "1ere guerre mondiale")
+        assertRight("1ère", "1ere")
+    }
+
+    @Test
+    fun aFeminineOrPluralTypedWithoutAccentsMeetsItsMasculine() {
+        assertRight("dernier", "derniere")
+        assertRight("dernier", "dernière")
+        assertRight("fondé", "fondee")
+        assertRight("fondé", "fondees")
+    }
+
+    @Test
+    fun aContentWordTypedAsALittleWordIsFound() {
+        assertRight("Sûr", "sur")
+    }
+
+    @Test
+    fun anElidedLittleWordAnswerIsMetWithoutTheElision() {
+        assertRight("L'été", "été")
+        assertRight("L'été", "ete")
+        assertEquals(Verdict.WRONG, judge("L'été", "hiver").verdict)
+    }
+
+    @Test
+    fun aFigureAndItsUnitAreOneOrTwoWordsAlike() {
+        assertRight("10 km", "10km")
+        assertRight("10km", "10 km")
+        assertNotRight(judge("10km", "km"))
+        assertRight("B12", "B 12")
+    }
+
+    private fun assertNotRight(j: Judgement) = assertTrue(j.verdict != Verdict.RIGHT)
+
+    @Test
+    fun aHyphenInAFormulaOrNameDoesNotMatter() {
+        assertRight("UTF-8", "UTF8")
+        assertRight("UTF8", "UTF-8")
+    }
+
+    @Test
+    fun subscriptsAreTypedAsFigures() {
+        assertRight("CO\u2082", "CO2")
+        assertRight("H\u2082O", "H2O")
+    }
+
+    @Test
+    fun aNumberWithItsThousandsSetApartIsOneNumberAfterAComma() {
+        assertRight("En 1914, 150 000 morts", "en 1914 150 000 morts")
+    }
+
+    @Test
+    fun twelveOrTwentyGuessesWithTheRightOneArePartlyRightAndDiluted() {
+        val twelve = judgeCapital("Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki")
+        assertEquals(Verdict.PARTIAL, twelve.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, twelve.note)
+        assertEquals("diluted", twelve.note)
+        assertEquals(1f, twelve.coverage, 0.0001f)
+        val twenty =
+            judgeCapital(
+                "Paris Londres Rome Madrid Berlin Vienne Prague Lisbonne Dublin Oslo Stockholm Helsinki " +
+                    "Varsovie Budapest Athènes Bruxelles Amsterdam Copenhague Bucarest Sofia",
+            )
+        assertEquals(Verdict.PARTIAL, twenty.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, twenty.note)
+    }
+
+    @Test
+    fun sayingTheQuestionAgainNeverDilutes() {
+        val j = judgeCapital("La capitale de la France est Paris, sur la Seine")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
+    }
+
+    @Test
+    fun aShortExplanationIsNotDiluted() {
+        // Beside the question's capitale and france: paris, grande, ville, trouve, seine (5 keys, under 8).
+        val j = judgeCapital("Paris est la capitale de la France, c'est la grande ville qui se trouve sur la Seine")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
+    }
+
+    @Test
+    fun aLongHonestAnswerIsPartialAndDilutedButContestable() {
+        val said =
+            "La capitale de la France est Paris, une ville située sur la Seine, dans le nord du pays, où se trouvent " +
+                "le gouvernement, le Parlement et la tour Eiffel depuis des siècles."
+        val item = Fx.item(0).copy(prompt = capitalQuestion, expected = "Paris")
+        val attempt = Fx.attempt(said)
+        val j = RulesJudge.judge(item, attempt, "fr")
+        assertEquals(Verdict.PARTIAL, j.verdict)
+        assertEquals(CardJudge.DILUTED_NOTE, j.note)
+        assertEquals(1f, j.coverage, 0.0001f)
+        assertEquals(1, j.matched.size)
+        assertTrue(RulesJudge.contestable(item, attempt, j))
+    }
+
+    @Test
+    fun anExpectedAnswerOfFourKeysIsNeverDiluted() {
+        val j = judge(sleep, "$sleep cerveau neurones hippocampe cortex mémoire nuit rêves cycles repos hormones")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertNull(j.note)
     }
 
     @Test
