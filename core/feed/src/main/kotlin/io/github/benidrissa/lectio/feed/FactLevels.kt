@@ -154,7 +154,8 @@ object FactLevels {
         if (event.freshness == Freshness.RELEARN && event.verdict != Verdict.REJECTED) return held
         // A form that gives a cue (a blank) is no proof either way: right, it stops at RECALLED; missed, it costs its points
         // and no level.
-        if (event.kind.cued && (event.verdict == Verdict.WRONG || event.verdict == Verdict.DECLINED)) return held
+        if (event.kind.cued && event.verdict == Verdict.WRONG) return held
+        if (event.kind.cued && event.verdict == Verdict.DECLINED) return prev
         return when (event.verdict) {
             Verdict.REJECTED -> prev
             Verdict.DECLINED -> if (prev <= FactLevel.TRIED) prev else lower(prev)
@@ -220,9 +221,10 @@ object FactLevels {
         }
 
         /**
-         * Where the due date of a fact without a card counts from: its last answer that was not given ahead of time (an early
-         * answer moves neither the step nor the due date, as an early card does not write the old card); with only early
-         * answers, the last exposure.
+         * Where the due date of a fact without a card counts from: its last answer that was not given ahead of time, or was
+         * missed (a right answer given early moves neither the step nor the due date, as an early card does not write the
+         * old card; a miss, early or not, puts the fact back at the first step); with only early right answers, the last
+         * exposure.
          */
         fun scheduledFrom(): Long? = lastOnTimeAt ?: lastExposureAt()
 
@@ -251,7 +253,10 @@ object FactLevels {
             level = next
             if (level > highest) highest = level
             lastEventAt = event.at
-            val early = event.freshness == Freshness.EARLY
+            // Ahead of time, only a miss counts for the schedule: a fact that was forgotten must come back soon, while a right
+            // answer that came early must not push the due date away.
+            val missed = event.verdict == Verdict.WRONG || event.verdict == Verdict.DECLINED
+            val early = event.freshness == Freshness.EARLY && !missed
             if (!early) lastOnTimeAt = event.at
             val shown = event.freshness == Freshness.RELEARN
             if (event.verdict == Verdict.RIGHT && !event.contested && !shown) {

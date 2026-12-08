@@ -339,4 +339,22 @@ class BlankPickerTest {
         assertTrue(row.none { it == "2" || it == "3" || it == "figures" })
         assertTrue(hidden("Voir aussi les pages 12 à 14 du manuel de référence complet", "fr").none { it == "12" || it == "14" })
     }
+    @Test
+    fun aRealWordMadeOfRomanLettersIsNotTakenForANumber() {
+        // "Mer" is a name here, not a thousand and something: it can be hidden.
+        assertEquals(setOf("Mer"), hidden("Les navires traversent la Mer en trois longues semaines de voyage", "fr"))
+        // A century with a raised ending is a Roman number all the same.
+        assertTrue(hidden("Au XVIII\u1D49 siècle les philosophes des Lumières écrivent pour un large public", "fr").none { it.startsWith("XVIII") })
+    }
+
+    @Test
+    fun aFigureBetweenParenthesesWithItsMeasureIsTheFact() {
+        assertEquals(setOf("12"), hidden("Une faible part des élèves (12 %) retient la leçon entière", "fr"))
+    }
+
+    @Test
+    fun theVerbAIsNotAJoiningWord() {
+        // "le tableau 2 a 1500 lignes": 2 is a reference, 1500 is a fact.
+        assertEquals(setOf("1500"), hidden("Dans ce fichier le tableau 2 a 1500 lignes de données brutes", "fr"))
+    }
 }

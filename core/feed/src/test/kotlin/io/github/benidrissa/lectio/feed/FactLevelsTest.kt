@@ -714,6 +714,9 @@ class FactLevelsTest {
             assertEquals(FactLevel.RETAINED_7, step(FactLevel.RETAINED_7, ev(Fx.at(0), verdict = verdict, kind = ItemKind.CLOZE)))
             assertEquals(FactLevel.RECALLED, step(FactLevel.RECALLED, ev(Fx.at(0), verdict = verdict, kind = ItemKind.CLOZE)))
         }
+        // "Je ne sais pas" on a blank is no attempt: a new fact stays new. A wrong word is one: the fact was tried.
+        assertEquals(FactLevel.NEW, step(FactLevel.NEW, ev(Fx.at(0), verdict = Verdict.DECLINED, kind = ItemKind.CLOZE)))
+        assertEquals(FactLevel.TRIED, step(FactLevel.NEW, ev(Fx.at(0), verdict = Verdict.WRONG, kind = ItemKind.CLOZE)))
         // The same miss on a card costs one level.
         assertEquals(FactLevel.RECALLED, step(FactLevel.RETAINED_7, ev(Fx.at(0), verdict = Verdict.WRONG)))
     }
@@ -729,5 +732,14 @@ class FactLevelsTest {
         assertEquals(before.step, after.step)
         assertEquals(before.dueAt, after.dueAt)
         assertEquals(Fx.at(7), after.dueAt)
+    }
+    @Test
+    fun aMissAheadOfTimeStillPutsAFactWithoutACardBackAtTheFirstStep() {
+        // Right on day 0 (step 1, due on day 7), missed ahead of time on day 3: forgotten, so step 0 and due the day after.
+        val first = ev(Fx.at(0))
+        val missed = ev(Fx.at(3), verdict = Verdict.WRONG, freshness = Freshness.EARLY, gapDays = 3f)
+        val state = FactLevels.replay(Fx.fresh(0), listOf(first, missed), Fx.at(3))
+        assertEquals(0, state.step)
+        assertEquals(Fx.at(4), state.dueAt)
     }
 }

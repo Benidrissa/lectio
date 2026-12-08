@@ -99,9 +99,10 @@ class ClozeJudgeTest {
     }
 
     @Test
-    fun aWordIsNotAFigure() {
-        assertEquals(Verdict.WRONG, verdict("4", "quatre"))
+    fun aWordIsNotAFigureUnlessItNamesIt() {
+        assertEquals(Verdict.WRONG, verdict("4", "kilo"))
         assertEquals(Verdict.WRONG, verdict("hippocampe", "1914"))
+        assertEquals(Verdict.RIGHT, verdict("4", "quatre"))
     }
 
     @Test
@@ -203,8 +204,10 @@ class ClozeJudgeTest {
 
     @Test
     fun aFigureAnswerWithoutTheFigureIsWrong() {
-        assertEquals(Verdict.WRONG, verdict("4", "environ quatre"))
+        assertEquals(Verdict.WRONG, verdict("4", "environ cinq"))
         assertEquals(Verdict.WRONG, verdict("4", "kg"))
+        // In letters it is still the figure.
+        assertEquals(Verdict.RIGHT, verdict("4", "environ quatre"))
     }
 
     @Test
@@ -255,5 +258,9 @@ class ClozeJudgeTest {
         assertEquals(Verdict.WRONG, verdict("4", "cinq"))
         // A word that is not a figure is not read as one elsewhere.
         assertEquals(Verdict.WRONG, verdict("cortex", "quatre"))
+        // Beside the figure itself, a number in letters is a word like another; and two number words are another number.
+        assertEquals(Verdict.RIGHT, verdict("4", "4 sur dix"))
+        assertEquals(Verdict.WRONG, verdict("4", "quatre-vingts"))
+        assertEquals(Verdict.WRONG, verdict("4", "quatre cents"))
     }
 }

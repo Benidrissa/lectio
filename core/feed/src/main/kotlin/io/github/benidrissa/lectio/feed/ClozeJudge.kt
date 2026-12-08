@@ -110,11 +110,15 @@ object ClozeJudge : KindJudge {
     }
 
     /**
-     * When the blank is a figure, the words of the answer that name a number are read as that number ("quatre" for "4",
-     * "twenty" for "20"). "un", "une" and "one" are read so only when they are the whole answer: elsewhere they are articles.
+     * When the blank is a figure and the answer gives it in letters, the word that names the number is read as that number
+     * ("quatre" for "4", "twenty" for "20"). Only when the answer holds no figure (in "environ 4 sur dix", "dix" is a word
+     * beside the figure, not a second number) and names one number only ("quatre-vingts" is not four). "un", "une" and "one"
+     * are read so only when they are the whole answer: elsewhere they are articles.
      */
     private fun inFigures(expected: List<String>, typed: List<String>): List<String> {
         if (expected.size != 1 || !plainFigure.matches(TextKit.number(expected[0]))) return typed
+        if (typed.any { word -> word.any { it.isDigit() } }) return typed
+        if (typed.count { Words.fold(it).removeSuffix("s") in NUMBER_WORDS || Words.fold(it) in NUMBER_WORDS } != 1) return typed
         return typed.map { word ->
             val folded = Words.fold(word)
             if (folded in ARTICLE_NUMBERS && typed.size > 1) word else NUMBER_WORDS[folded] ?: word

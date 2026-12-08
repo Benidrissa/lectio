@@ -39,7 +39,7 @@ object BlankPicker {
                 val span = spans[it]
                 it > 0 && span.start >= firstEnd && keyCounts[sameWordKey(span.word, language)] == 1 &&
                     !inSpacedGroup(sentence, spans, it) && !isGlued(sentence, spans, it) && !touchesRaisedFigure(sentence, span) &&
-                    !(isFigure(span.word) && carriesNothing(sentence, spans, it)) && !namesAReference(spans, it) &&
+                    !(isFigure(span.word) && carriesNothing(sentence, spans, it, language)) && !namesAReference(spans, it) &&
                     !isRomanNumeral(sentence.substring(span.start, span.end))
             }
 
@@ -124,16 +124,18 @@ object BlankPicker {
      * Martin, 2020)", "[12, 13]", "l'équation (3)"), and the number of a figure, a page or a section, alone or in a row
      * ("figure 2", "p. 45", "les figures 2 et 3").
      */
-    private fun carriesNothing(sentence: String, spans: List<WordSpan>, index: Int): Boolean {
+    private fun carriesNothing(sentence: String, spans: List<WordSpan>, index: Int, language: String): Boolean {
         val span = spans[index]
-        if (isEnclosed(sentence, span.start)) return true
+        // Between parentheses a figure is a reference, unless it carries a measure: "(12 %)" is the fact itself.
+        if (isEnclosed(sentence, span.start) && !carriesMeasure(sentence, span, language)) return true
         // Walk back over the figures and the little joining words of a row ("2, 3 et 4") to the word that names them.
         var at = index - 1
         var steps = 0
         while (at >= 0 && steps < REFERENCE_ROW_MAX) {
             val word = Words.fold(spans[at].word)
             if (isReferenceWord(word)) return true
-            if (!isFigure(spans[at].word) && word !in ROW_JOINERS) return false
+            // The joining words are read as written: "à" joins ("pages 12 à 14"), "a" is a verb ("le tableau 2 a 1500 lignes").
+            if (!isFigure(spans[at].word) && composed(spans[at].word) !in ROW_JOINERS) return false
             at--
             steps++
         }
@@ -221,12 +223,18 @@ object BlankPicker {
 
     /** Words after which a figure is a number of reference, not a fact (accents folded, lower case): "figure 2", "p. 45". */
     // The little words that join the figures of a row after a word of reference: "figures 2 et 3", "pages 4 to 6".
-    private val ROW_JOINERS = setOf("et", "and", "a", "ou", "or", "to", "au")
+    private val ROW_JOINERS = setOf("et", "and", "à", "ou", "or", "to", "au")
 
     // How far back a figure looks for the word of reference that names its row.
     private const val REFERENCE_ROW_MAX = 6
 
-    private val ROMAN = Regex("^[IVXLCDM]+(?:e|er|re|ère|ème|eme|me|nd|nde|rd|th|st)?$")
+    // A well-formed number in Roman figures of two letters or more, or one of I, V, X, with or without the ending of an
+    // ordinal (also written with raised letters). "Mer", "Mme", "Le" or "DVD" are words, not numbers.
+    private val ROMAN =
+        Regex(
+            "^(?=[IVXLCDM]{2,}|[IVX])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})" +
+                "(?:e|er|re|ère|ème|eme|nd|nde|rd|th|st|\u1D49|\u1D49\u02B3|\u02B3\u1D49)?$",
+        )
 
     private val REFERENCE_WORDS =
         setOf(
