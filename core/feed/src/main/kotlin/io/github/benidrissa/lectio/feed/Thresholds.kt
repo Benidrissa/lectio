@@ -56,6 +56,9 @@ object Thresholds {
     const val CLOZE_ONE_EDIT_MIN_LENGTH: Int = 6
     const val CLOZE_TWO_EDITS_MIN_LENGTH: Int = 10
 
+    /** A figure hidden by a blank may be given with at most this many other words ("3,5 kg", "environ 4 éléments"). */
+    const val CLOZE_FIGURE_OTHER_WORDS_MAX: Int = 2
+
     /** At most one blank per fact in this many days. */
     const val CLOZE_PER_FACT_DAYS: Int = 3
 
@@ -127,6 +130,13 @@ object Thresholds {
     const val DILUTED_MAX_EXPECTED_KEYS: Int = 3
     const val DILUTED_MIN_SAID_KEYS: Int = 8
     const val DILUTED_SAID_PER_FOUND: Int = 4
+
+    /**
+     * Only an answer that reads like a list can be diluted: one where less than this share of the words are little words. A
+     * sentence that gives the answer and explains it, however long, has about half of its words little ones; a row of guesses
+     * has almost none. (Guesses joined by "ou" pass: the model judge will close that; an honest reader must not pay for it.)
+     */
+    const val DILUTED_LITTLE_WORD_SHARE: Float = 0.30f
 
     // ---- points ----
 
@@ -291,6 +301,18 @@ object Thresholds {
     // ---- the planner of the feed ----
 
     const val RUN_SIZE: Int = 5
+
+    /**
+     * Up to this many items, every order of a run is tried to keep the items of one document and the items of one form apart
+     * (720 orders at most, slot 1 staying in place); a longer run is put in order by two passes.
+     */
+    const val ARRANGE_ALL_ORDERS_UP_TO: Int = 7
+
+    /**
+     * A fact at "retrieved" or above is not asked ahead of time when it is due within this many days: any exposure, even a
+     * blank, sets back the clock of its next proof, and it would be asked on its own day anyway.
+     */
+    const val EARLY_NOT_WITHIN_DAYS: Int = 2
 
     /** After this many days away, the first run is short and shows no backlog. */
     const val REPRISE_AFTER_DAYS: Int = 7

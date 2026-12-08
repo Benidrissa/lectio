@@ -6,6 +6,7 @@ import io.github.benidrissa.lectio.model.FactSnapshot
 import io.github.benidrissa.lectio.model.FactState
 import io.github.benidrissa.lectio.model.FeedEvent
 import io.github.benidrissa.lectio.model.Freshness
+import io.github.benidrissa.lectio.model.ItemKind
 import io.github.benidrissa.lectio.model.LegacyCard
 import io.github.benidrissa.lectio.model.Verdict
 import org.junit.Assert.assertEquals
@@ -273,16 +274,55 @@ class FeedPlannerTest {
         val snapshots = (0..4).map { seen(it, dueAt = now + day) }
         val states = (0..4).map { state(it, dueAt = now + day, r = 0.9f - 0.1f * it) }
         val fresh = planOf(snapshots, states)
-        assertEquals(setOf("fact-4", "fact-3", "fact-2"), ids(fresh).toSet())
+        // Same level and same due date: the id settles it (the weakest memory no longer comes first).
+        assertEquals(setOf("fact-0", "fact-1", "fact-2"), ids(fresh).toSet())
         assertTrue(fresh.items.all { it.freshness == Freshness.EARLY })
 
         val oneDone = listOf(Fx.event(20, now - 2 * hour, freshness = Freshness.EARLY))
-        assertEquals(setOf("fact-4", "fact-3"), ids(planOf(snapshots, states, oneDone)).toSet())
+        assertEquals(setOf("fact-0", "fact-1"), ids(planOf(snapshots, states, oneDone)).toSet())
 
         val threeDone = (20..22).map { Fx.event(it, now - 2 * hour, freshness = Freshness.EARLY) }
         assertTrue(planOf(snapshots, states, threeDone).items.isEmpty())
         val fiveDone = (20..24).map { Fx.event(it, now - 2 * hour, freshness = Freshness.EARLY) }
         assertTrue(planOf(snapshots, states, fiveDone).items.isEmpty())
+    }
+
+    @Test
+    fun aRecalledFactDueTomorrowIsNotOfferedEarlyWhileOneDueInFiveDaysIs() {
+        val snapshots = listOf(seen(0, dueAt = now + day), seen(1, dueAt = now + 5 * day))
+        val states =
+            listOf(
+                state(0, level = FactLevel.RECALLED, dueAt = now + day),
+                state(1, level = FactLevel.RECALLED, dueAt = now + 5 * day),
+            )
+        assertEquals(listOf("fact-1"), ids(planOf(snapshots, states)))
+    }
+
+    @Test
+    fun aTriedFactDueTomorrowIsOfferedEarlyAndComesBeforeTheOthers() {
+        val snapshots = listOf(seen(0, dueAt = now + 5 * day), seen(1, dueAt = now + day), seen(2, dueAt = now + 9 * day))
+        val states =
+            listOf(
+                state(0, level = FactLevel.RECALLED, dueAt = now + 5 * day),
+                state(1, level = FactLevel.TRIED, dueAt = now + day),
+                state(2, level = FactLevel.RECALLED, dueAt = now + 9 * day),
+            )
+        // Two early items already done today: one is left, and it is the fact that has no proof at stake.
+        val twoDone = (20..21).map { Fx.event(it, now - 2 * hour, freshness = Freshness.EARLY) }
+        assertEquals(listOf("fact-1"), ids(planOf(snapshots, states, twoDone)))
+        assertEquals(setOf("fact-0", "fact-1", "fact-2"), ids(planOf(snapshots, states)).toSet())
+    }
+
+    @Test
+    fun earlyItemsOfRecalledFactsComeFromTheFarthestDueDate() {
+        val snapshots = listOf(seen(0, dueAt = now + 3 * day), seen(1, dueAt = now + 5 * day), seen(2, dueAt = now + 9 * day))
+        val states = snapshots.indices.map { state(it, level = FactLevel.RECALLED, dueAt = snapshots[it].legacy!!.dueAt) }
+        // Only one early item is allowed per call here: the day already holds two, so the supply is cut to the first of its order.
+        val twoDone = (20..21).map { Fx.event(it, now - 2 * hour, freshness = Freshness.EARLY) }
+        assertEquals(listOf("fact-2"), ids(planOf(snapshots, states, twoDone)))
+        val oneDone = twoDone.take(1)
+        assertEquals(setOf("fact-2", "fact-1"), ids(planOf(snapshots, states, oneDone)).toSet())
+        assertEquals(setOf("fact-2", "fact-1", "fact-0"), ids(planOf(snapshots, states)).toSet())
     }
 
     @Test
@@ -293,7 +333,7 @@ class FeedPlannerTest {
     }
 
     @Test
-    fun aFactWithoutQuestionOrAnswerIsLeftOut() {
+    fun aFactWithoutQuestionOrAnswerIsAskedAsABlankAndTheOtherAsACard() {
         val snapshots =
             listOf(
                 FactSnapshot(Fx.fact(0, question = null)),
@@ -302,6 +342,21 @@ class FeedPlannerTest {
                 FactSnapshot(Fx.fact(3)),
             )
         val states = (0..3).map { state(it, level = FactLevel.NEW, dueAt = null, r = 1f) }
+        val plan = planOf(snapshots, states)
+        assertEquals(setOf("fact-0", "fact-1", "fact-2", "fact-3"), ids(plan).toSet())
+        assertEquals(ItemKind.CARD, plan.items.single { it.fact.id.value == "fact-3" }.kind)
+        for (id in listOf("fact-0", "fact-1", "fact-2")) assertEquals(id, ItemKind.CLOZE, plan.items.single { it.fact.id.value == id }.kind)
+    }
+
+    @Test
+    fun aFactWithoutQuestionOrAnswerAndWithoutASentenceIsLeftOut() {
+        val snapshots =
+            listOf(
+                FactSnapshot(Fx.fact(0, question = null, sentence = "")),
+                FactSnapshot(Fx.fact(1, answer = null, sentence = "  ")),
+                FactSnapshot(Fx.fact(3)),
+            )
+        val states = listOf(0, 1, 3).map { state(it, level = FactLevel.NEW, dueAt = null, r = 1f) }
         assertEquals(listOf("fact-3"), ids(planOf(snapshots, states)))
     }
 
@@ -456,12 +511,12 @@ class FeedPlannerTest {
     }
 
     @Test
-    fun threeHundredFactsWithoutQuestionOrAnswerDoNotPushTheFiveCardsOutOfTheRun() {
-        // The 300 facts that cannot be asked are the most recently created, so they would fill the cut to FACTS_MAX first.
+    fun threeHundredFactsWithoutQuestionOrAnswerNorSentenceDoNotPushTheFiveCardsOutOfTheRun() {
+        // The 300 facts that cannot be asked in any form (no card, and no sentence to blank) are the most recently created, so they would fill the cut to FACTS_MAX first.
         val cards = (0..4).map { Fx.fresh(it) }
         val blank =
             (100 until 100 + 300).map { n ->
-                FactSnapshot(Fx.fact(n, question = if (n % 2 == 0) null else "Une question ?", answer = if (n % 2 == 0) "Une réponse" else null, createdAt = Fx.at(-1)))
+                FactSnapshot(Fx.fact(n, question = if (n % 2 == 0) null else "Une question ?", answer = if (n % 2 == 0) "Une réponse" else null, sentence = "", createdAt = Fx.at(-1)))
             }
         val snapshots = cards + blank
         val states = snapshots.map { state(it.fact.id.value.removePrefix("fact-").toInt(), level = FactLevel.NEW, dueAt = null, r = 1f) }
@@ -504,5 +559,157 @@ class FeedPlannerTest {
         val (snapshots, states) = dueFacts(8)
         val plan = FeedPlanner.plan(snapshots, states.associateBy { it.factId }, emptyList(), EngagementPrefs(), now, 7L, zone = Fx.UTC)
         assertEquals(Thresholds.RUN_SIZE, plan.items.size)
+    }
+
+    // ---- the form of the item: a card or a blank ----
+
+    /** An idea: no question, no answer, a sentence long enough to be blanked. */
+    private fun idea(n: Int, document: String = documentOf(n)): FactSnapshot =
+        FactSnapshot(Fx.fact(n, document = document, question = null, answer = null))
+
+    private fun kindOf(plan: FeedPlan, id: String): ItemKind = plan.items.single { it.fact.id.value == id }.kind
+
+    @Test
+    fun anIdeaFactIsAskedAsABlank() {
+        val plan = planOf(listOf(idea(0)), listOf(state(0, level = FactLevel.NEW, dueAt = null, r = 1f)))
+        val item = plan.items.single()
+        assertEquals(ItemKind.CLOZE, item.kind)
+        assertEquals("fact-0", item.fact.id.value)
+    }
+
+    @Test
+    fun anIdeaFactThatHadABlankTwoDaysAgoIsLeftOutAndComesBackAfterThreeDays() {
+        val snapshots = listOf(idea(0))
+        val states = listOf(state(0, r = 0.3f))
+        val twoDaysAgo = listOf(Fx.event(0, now - 2 * day, kind = ItemKind.CLOZE))
+        assertTrue(planOf(snapshots, states, twoDaysAgo).items.isEmpty())
+
+        val threeDaysAgo = listOf(Fx.event(0, now - 3 * day, kind = ItemKind.CLOZE))
+        assertEquals(ItemKind.CLOZE, planOf(snapshots, states, threeDaysAgo).items.single().kind)
+    }
+
+    @Test
+    fun aRejectedBlankDoesNotCountAsABlankOfTheLastDays() {
+        val rejected = listOf(Fx.event(0, now - day, Verdict.REJECTED, kind = ItemKind.CLOZE))
+        assertEquals(listOf("fact-0"), ids(planOf(listOf(idea(0)), listOf(state(0)), rejected)))
+    }
+
+    @Test
+    fun aDueCardFactIsACardEvenWhenItNeverHadABlankOrHadOneYesterday() {
+        val snapshots = listOf(seen(0))
+        val states = listOf(state(0))
+        assertEquals(ItemKind.CARD, planOf(snapshots, states).items.single().kind)
+        val yesterday = listOf(Fx.event(0, now - day, kind = ItemKind.CLOZE))
+        assertEquals(ItemKind.CARD, planOf(snapshots, states, yesterday).items.single().kind)
+    }
+
+    @Test
+    fun aNewCardFactIsACard() {
+        val plan = planOf(listOf(Fx.fresh(0)), listOf(state(0, level = FactLevel.NEW, dueAt = null, r = 1f)))
+        assertEquals(ItemKind.CARD, plan.items.single().kind)
+    }
+
+    @Test
+    fun aCardFactAskedAheadOfTimeIsABlankAndACardWhenItHadABlankYesterday() {
+        val snapshots = listOf(seen(0, dueAt = now + day))
+        val states = listOf(state(0, dueAt = now + day))
+        val early = planOf(snapshots, states).items.single()
+        assertEquals(Freshness.EARLY, early.freshness)
+        assertEquals(ItemKind.CLOZE, early.kind)
+
+        val blankYesterday = listOf(Fx.event(0, now - day, kind = ItemKind.CLOZE))
+        val again = planOf(snapshots, states, blankYesterday).items.single()
+        assertEquals(Freshness.EARLY, again.freshness)
+        assertEquals(ItemKind.CARD, again.kind)
+
+        val cardYesterday = listOf(Fx.event(0, now - day, kind = ItemKind.CARD))
+        assertEquals(ItemKind.CLOZE, planOf(snapshots, states, cardYesterday).items.single().kind)
+    }
+
+    @Test
+    fun aMissedBlankComesBackAsABlankAndAMissedCardAsACard() {
+        val (snapshots, states) = dueFacts(3)
+        val blank = planOf(snapshots, states, listOf(Fx.event(0, now - 2 * hour, Verdict.WRONG, kind = ItemKind.CLOZE)))
+        assertEquals(Freshness.RELEARN, blank.items.single { it.fact.id.value == "fact-0" }.freshness)
+        assertEquals(ItemKind.CLOZE, kindOf(blank, "fact-0"))
+
+        val card = planOf(snapshots, states, listOf(Fx.event(0, now - 2 * hour, Verdict.WRONG, kind = ItemKind.CARD)))
+        assertEquals(Freshness.RELEARN, card.items.single { it.fact.id.value == "fact-0" }.freshness)
+        assertEquals(ItemKind.CARD, kindOf(card, "fact-0"))
+    }
+
+    @Test
+    fun aMissedCardOfAnIdeaFactComesBackAsABlankBecauseTheCardCannotBeMade() {
+        val snapshots = listOf(idea(0), seen(1))
+        val states = listOf(state(0), state(1))
+        val plan = planOf(snapshots, states, listOf(Fx.event(0, now - 2 * hour, Verdict.WRONG, kind = ItemKind.CARD)))
+        val item = plan.items.single { it.fact.id.value == "fact-0" }
+        assertEquals(Freshness.RELEARN, item.freshness)
+        assertEquals(ItemKind.CLOZE, item.kind)
+    }
+
+    @Test
+    fun aRunNeverHoldsThreeItemsOfOneKindInARowWhenAnotherOrderExists() {
+        // Three ideas (blanks) and two cards, new, with documents alternating so that the order is free of document clashes.
+        val document = { n: Int -> if (n % 2 == 0) "doc-a" else "doc-b" }
+        val snapshots = (0..2).map { idea(it, document(it)) } + (3..4).map { FactSnapshot(Fx.fact(it, document = document(it))) }
+        val states = (0..4).map { state(it, level = FactLevel.NEW, dueAt = null, r = 1f) }
+        val plan = planOf(snapshots, states)
+        assertEquals(5, plan.items.size)
+        assertEquals(3, plan.items.count { it.kind == ItemKind.CLOZE })
+        assertEquals("fact-0", plan.items.first().fact.id.value)
+        val kinds = plan.items.map { it.kind }
+        for (i in 2 until kinds.size) assertFalse("three in a row at $i: $kinds", kinds[i] == kinds[i - 1] && kinds[i] == kinds[i - 2])
+    }
+
+    @Test
+    fun aRunOfOneKindOnlyStaysAsItIsWhenNoOtherOrderExists() {
+        val snapshots = (0..3).map { idea(it, "doc-a") }
+        val states = (0..3).map { state(it, level = FactLevel.NEW, dueAt = null, r = 1f) }
+        val plan = planOf(snapshots, states)
+        assertEquals(listOf("fact-0", "fact-1", "fact-2", "fact-3"), ids(plan))
+        assertTrue(plan.items.all { it.kind == ItemKind.CLOZE })
+    }
+    @Test
+    fun aFactIsAskableAsACardOrAsABlankItHasNotHadLately() {
+        val card = Fx.fresh(0)
+        val idea = FactSnapshot(Fx.fact(1, question = null, answer = null))
+        val nothing = FactSnapshot(Fx.fact(2, question = null, answer = null, sentence = ""))
+        assertTrue(FeedPlanner.askable(card, emptyList(), now, Fx.UTC))
+        assertTrue(FeedPlanner.askable(idea, emptyList(), now, Fx.UTC))
+        assertFalse(FeedPlanner.askable(nothing, emptyList(), now, Fx.UTC))
+        // An idea that had a blank two days ago rests; three days later it can be asked again. Another fact's blank does not count.
+        val twoDaysAgo = Fx.event(1, now - 2 * day, kind = ItemKind.CLOZE)
+        assertFalse(FeedPlanner.askable(idea, listOf(twoDaysAgo), now, Fx.UTC))
+        assertTrue(FeedPlanner.askable(idea, listOf(twoDaysAgo), now + day, Fx.UTC))
+        assertTrue(FeedPlanner.askable(idea, listOf(Fx.event(0, now - 2 * day, kind = ItemKind.CLOZE)), now, Fx.UTC))
+        // A card stays askable whatever blanks it had.
+        assertTrue(FeedPlanner.askable(card, listOf(Fx.event(0, now - day, kind = ItemKind.CLOZE)), now, Fx.UTC))
+    }
+    @Test
+    fun aFactSeenLessThanAnHourAgoIsNotOffered() {
+        // Three old cards reviewed twenty minutes ago in the old screen, not yet due: an answer now would pay nothing.
+        val justSeen = (0..2).map { FactSnapshot(Fx.fact(it), LegacyCard(1, 2, now - 20 * 60_000L, now + 5 * day)) }
+        val states = (0..2).map { state(it, step = 1, dueAt = now + 5 * day) }
+        val nothing = planOf(justSeen, states)
+        assertEquals(0, nothing.items.size)
+        assertEquals(0, nothing.payableCount)
+        // Reviewed two hours ago, the same card is offered ahead of time.
+        val earlier = listOf(FactSnapshot(Fx.fact(0), LegacyCard(1, 2, now - 2 * hour, now + 5 * day)))
+        val offered = planOf(earlier, listOf(state(0, step = 1, dueAt = now + 5 * day)))
+        assertEquals(listOf("fact-0"), ids(offered))
+        assertEquals(Freshness.EARLY, offered.items[0].freshness)
+    }
+
+    @Test
+    fun aRunWhoseDocumentsCanBeKeptApartIsKeptApartWhateverThePlannedOrder() {
+        // Planned by urgency: A, A, B, C, C. One pass of swaps left C next to C; an order without neighbours exists.
+        val documents = listOf("doc-a", "doc-a", "doc-b", "doc-c", "doc-c")
+        val (snapshots, states) = dueFacts(5) { documents[it] }
+        val plan = planOf(snapshots, states)
+        val order = plan.items.map { it.fact.documentId }
+        assertEquals(5, order.size)
+        assertEquals("fact-0", plan.items[0].fact.id.value)
+        assertTrue((1 until order.size).none { order[it] == order[it - 1] })
     }
 }

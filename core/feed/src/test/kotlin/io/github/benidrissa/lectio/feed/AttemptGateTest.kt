@@ -360,4 +360,12 @@ class AttemptGateTest {
         val size = made("Quelle est la taille du fichier ?", "2 GB", "Le fichier occupe deux gigaoctets sur le disque.")
         assertNull(check("2GB", size))
     }
+    @Test
+    fun anAnswerWrittenWithSignsHasNoWordsToCountAndPasses() {
+        val equal = made("Quel opérateur compare deux valeurs ?", "==", "Deux valeurs se comparent avec un double signe égal.")
+        assertEquals(1, equal.minWords)
+        assertNull(check("==", equal))
+        assertNull(check("=", equal))
+        assertEquals(AttemptGate.REJECTED_REASON, check("   ", equal))
+    }
 }

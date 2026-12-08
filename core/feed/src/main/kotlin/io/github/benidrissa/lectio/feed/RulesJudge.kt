@@ -15,10 +15,11 @@ fun interface KindJudge {
 
 /** The judge by rules. It hands the attempt to the judge of the item's kind. */
 object RulesJudge {
-    // One line per kind. Work package 1 registers CARD, work package 3 adds CLOZE: one line each, nothing else changes here.
+    // One line per kind: CARD (read for its keys) and CLOZE (one word, judged exactly).
     private val judges: Map<ItemKind, KindJudge> =
         mapOf(
             ItemKind.CARD to CardJudge,
+            ItemKind.CLOZE to ClozeJudge,
         )
 
     /**
