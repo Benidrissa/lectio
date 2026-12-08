@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
@@ -67,9 +68,12 @@ internal fun buildBlockText(
     overlay: BlockOverlay,
     palette: BlockPalette,
     linkListener: LinkInteractionListener?,
+    /** The language of the text when it is not the document's own (a translation), so that speech and hyphenation use the right one. */
+    locale: LocaleList? = null,
 ): AnnotatedString {
     val text = block.text
     val builder = AnnotatedString.Builder(text)
+    if (locale != null && text.isNotEmpty()) builder.addStyle(SpanStyle(localeList = locale), 0, text.length)
     // First, so that the bold words of the text itself stay bolder than the sentence around them.
     overlay.emphasis?.let { range ->
         val start = range.min.coerceIn(0, text.length)

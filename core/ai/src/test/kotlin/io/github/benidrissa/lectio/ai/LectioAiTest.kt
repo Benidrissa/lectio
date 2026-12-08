@@ -8,6 +8,7 @@ import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LlmRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -367,6 +368,31 @@ class LectioAiTest {
             h.server.enqueue(cloudReply())
             ai.complete(request)
             assertNull("a success clears the last error", ai.status.value.lastError)
+        }
+    }
+
+    @Test
+    fun `a request that names its route neither sets nor clears the error of question writing`() {
+        val h = harness()
+        val ai = h.build()
+        h.server.enqueue(MockResponse().setResponseCode(401).setHeader("x-should-retry", "false").setBody("""{"type":"error","error":{"type":"authentication_error","message":"invalid"}}"""))
+        run {
+            ai.setCloudKey(key)
+            ai.setCloudConsent(true)
+            ai.failure()
+            val questionError = ai.status.value.lastError
+            assertNotNull(questionError)
+
+            // A success on a named route does not clear it...
+            h.server.enqueue(cloudReply())
+            ai.complete(request.copy(route = LlmRoute.CLOUD))
+            assertEquals(questionError, ai.status.value.lastError)
+
+            // ... and a failure on a named route does not replace it.
+            h.server.enqueue(MockResponse().setResponseCode(429).setHeader("x-should-retry", "false").setBody("""{"type":"error","error":{"type":"rate_limit_error","message":"slow"}}"""))
+            assertEquals(LlmFailure.RATE_LIMITED, runCatching { ai.complete(request.copy(route = LlmRoute.CLOUD)) }.exceptionOrNull().let { (it as LlmException).failure })
+            assertEquals(questionError, ai.status.value.lastError)
+            assertFalse(ai.status.value.busy)
         }
     }
 
@@ -784,5 +810,89 @@ class LectioAiTest {
             first.setPreference(AiPreference.AUTO)
         }
         assertThrows(LlmException::class.java) { runBlocking { first.setPreference(AiPreference.RULES_ONLY); first.complete(request) } }
+    }
+
+    @Test
+    fun `a request that names the cloud gets the cloud whatever the preference, and only with a key and the agreement`() {
+        for (preference in AiPreference.entries) for (local in listOf(false, true)) for (key in listOf(false, true)) for (consent in listOf(false, true)) {
+            val label = "preference=$preference local=$local key=$key consent=$consent"
+            val h = harness()
+            if (local) h.installModel()
+            val ai = h.build()
+            h.server.enqueue(cloudReply())
+            run {
+                if (key) ai.setCloudKey(this@LectioAiTest.key)
+                ai.setCloudConsent(consent)
+                ai.setPreference(preference)
+                val cloud = key && consent
+                assertEquals(label, if (cloud) AiEngineKind.CLOUD else null, ai.ready(LlmRoute.CLOUD))
+                if (cloud) {
+                    assertEquals(label, AiEngineKind.CLOUD, ai.complete(request.copy(route = LlmRoute.CLOUD)).engine)
+                    assertEquals(label, 1, h.server.requestCount)
+                    assertEquals(label, 0, h.engines.opens.get())
+                } else {
+                    // Never a silent fallback to the phone's model.
+                    assertEquals(label, LlmFailure.NOT_READY, runCatching { ai.complete(request.copy(route = LlmRoute.CLOUD)) }.exceptionOrNull().let { (it as LlmException).failure })
+                    assertEquals(label, 0, h.server.requestCount)
+                    assertEquals(label, 0, h.engines.opens.get())
+                }
+            }
+            h.close()
+            harnesses.remove(h)
+        }
+    }
+
+    @Test
+    fun `a request that names the phone gets the phone whatever the preference, and nothing else`() {
+        for (preference in AiPreference.entries) for (local in listOf(false, true)) {
+            val label = "preference=$preference local=$local"
+            val h = harness()
+            if (local) h.installModel()
+            val ai = h.build()
+            h.server.enqueue(cloudReply())
+            run {
+                ai.setCloudKey(key)
+                ai.setCloudConsent(true)
+                ai.setPreference(preference)
+                assertEquals(label, if (local) AiEngineKind.LOCAL_MODEL else null, ai.ready(LlmRoute.LOCAL))
+                if (local) {
+                    assertEquals(label, AiEngineKind.LOCAL_MODEL, ai.complete(request.copy(route = LlmRoute.LOCAL)).engine)
+                } else {
+                    assertEquals(label, LlmFailure.NOT_READY, runCatching { ai.complete(request.copy(route = LlmRoute.LOCAL)) }.exceptionOrNull().let { (it as LlmException).failure })
+                }
+                assertEquals(label, 0, h.server.requestCount)
+            }
+            h.close()
+            harnesses.remove(h)
+        }
+    }
+
+    @Test
+    fun `the default route is the preference, and ready without a route is the same`() {
+        val h = harness()
+        h.installModel()
+        val ai = h.build()
+        run {
+            ai.setCloudKey(key)
+            ai.setCloudConsent(true)
+            for (preference in AiPreference.entries) {
+                ai.setPreference(preference)
+                assertEquals(preference.name, ai.ready(), ai.ready(LlmRoute.PREFERENCE))
+            }
+        }
+    }
+
+    @Test
+    fun `taking back the agreement stops a request that named the cloud`() {
+        val h = harness()
+        val ai = h.build()
+        run {
+            ai.setCloudKey(key)
+            ai.setCloudConsent(true)
+            ai.setPreference(AiPreference.RULES_ONLY)
+            ai.setCloudConsent(false)
+            assertEquals(LlmFailure.NOT_READY, runCatching { ai.complete(request.copy(route = LlmRoute.CLOUD)) }.exceptionOrNull().let { (it as LlmException).failure })
+        }
+        assertEquals(0, h.server.requestCount)
     }
 }

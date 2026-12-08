@@ -78,7 +78,7 @@ class BackupTest : DataTestBase() {
         storage.reviews.review(storage.reviews.observeAll().first().first().id, ReviewGrade.GOOD, clock.now + DAY)
         storage.pronunciation.save(PronunciationEntry(written = "IRM", spoken = "i-r-m", language = "fr"))
         storage.pronunciation.save(PronunciationEntry(written = "Dunlosky", spoken = "Dun-los-ki"))
-        storage.settings.update { it.copy(theme = ThemeMode.DARK, wordsPerMinute = 300, selectedVoices = mapOf("fr" to "voice-a"), validatedVoices = setOf("voice-a")) }
+        storage.settings.update { it.copy(theme = ThemeMode.DARK, wordsPerMinute = 300, selectedVoices = mapOf("fr" to "voice-a"), validatedVoices = setOf("voice-a"), hintsSeen = setOf(AppSettings.HINT_READER_ZOOM, AppSettings.HINT_TRANSLATION_NOTE)) }
         storage.flush()
         return article.id to novel.id
     }
@@ -155,6 +155,9 @@ class BackupTest : DataTestBase() {
         assertEquals(300, settings.wordsPerMinute)
         assertEquals(emptyMap<String, String>(), settings.selectedVoices)
         assertEquals(emptySet<String>(), settings.validatedVoices)
+
+        // The confirmation to send passages to the cloud is given on each phone: the backup does not bring it, the other hints come.
+        assertEquals(setOf(AppSettings.HINT_READER_ZOOM), settings.hintsSeen)
 
         // Nothing is left over from the unpacking.
         assertTrue(File(otherRoot, "backup-staging").listFiles().orEmpty().isEmpty())

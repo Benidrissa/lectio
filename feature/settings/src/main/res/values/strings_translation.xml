@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Main page -->
+    <string name="settings_main_translation">Traduction</string>
+    <string name="settings_main_translation_cloud">Claude, avec votre clé</string>
+    <string name="settings_main_translation_phone">Modèle du téléphone seulement</string>
+
+    <!-- Page -->
+    <string name="settings_translation_title">Traduction</string>
+    <string name="settings_translation_note">Traduction automatique&#160;: elle peut contenir des erreurs. En cas de doute, le texte original fait foi.</string>
+    <string name="settings_translation_cost">La traduction est facturée par Anthropic sur votre clé&#160;: comptez quelques centimes de dollar par page.</string>
+    <string name="settings_translation_only_read">Seul ce que vous lisez est traduit, jamais un document entier.</string>
+
+    <string name="settings_translation_engine">Moteur</string>
+    <string name="settings_translation_engine_cloud">Claude, avec votre clé</string>
+    <string name="settings_translation_engine_cloud_description">La meilleure qualité. Les passages que vous lisez sont envoyés à Anthropic. Sans clé, le modèle du téléphone traduit, s\'il est installé.</string>
+    <string name="settings_translation_engine_phone">Modèle du téléphone seulement</string>
+    <string name="settings_translation_engine_phone_description">Rien n\'est envoyé. Qualité nettement inférieure.</string>
+
+    <string name="settings_translation_state_ready_cloud">Prêt&#160;: votre clé et votre accord sont enregistrés.</string>
+    <string name="settings_translation_state_no_key">Il manque votre clé Anthropic.</string>
+    <string name="settings_translation_state_no_consent">Il manque votre accord pour envoyer des passages à Anthropic.</string>
+    <string name="settings_translation_state_ready_phone">Prêt&#160;: un modèle est installé sur le téléphone.</string>
+    <string name="settings_translation_state_no_model">Aucun modèle n\'est installé sur le téléphone.</string>
+    <string name="settings_translation_phone_available">Un modèle est installé sur le téléphone&#160;: il vous est proposé si Claude ne répond pas, et ne sert jamais sans votre choix.</string>
+    <string name="settings_translation_state_phone_meanwhile">Le modèle du téléphone traduit en attendant&#160;: la qualité est nettement inférieure à celle de Claude.</string>
+    <string name="settings_translation_state_nothing">Rien ne peut traduire pour l\'instant. Ajoutez votre clé et votre accord, ou installez un modèle sur le téléphone.</string>
+    <string name="settings_translation_open_ai">Ouvrir la page IA</string>
+
+    <string name="settings_translation_ahead">Traduire quelques pages d\'avance</string>
+    <string name="settings_translation_ahead_help">Environ trois ou quatre pages d\'avance. Un passage que vous n\'ouvrez pas n\'est pas traduit.</string>
+
+    <string name="settings_translation_english">Anglais</string>
+    <string name="settings_translation_english_british">Britannique</string>
+    <string name="settings_translation_english_british_description">Colour, organise, centre.</string>
+    <string name="settings_translation_english_american">Américain</string>
+    <string name="settings_translation_english_american_description">Color, organize, center.</string>
+
+    <string name="settings_translation_spending">Pause de dépense</string>
+    <string name="settings_translation_spending_help">Pour chaque document, la traduction s\'arrête et vous demande chaque fois qu\'il a coûté ce montant de plus.</string>
+    <string name="settings_translation_spending_option">%1$d&#160;$</string>
+    <string name="settings_translation_spending_description">La traduction s\'arrête et vous demande chaque fois que ce document a coûté ce montant de plus.</string>
+
+    <string name="settings_translation_stored">Traductions enregistrées</string>
+    <string name="settings_translation_stored_size">Espace utilisé&#160;: %1$s</string>
+    <string name="settings_translation_stored_none">Aucune traduction enregistrée.</string>
+    <string name="settings_translation_stored_help">Les traductions enregistrées sont supprimées avec leur document.</string>
+    <string name="settings_translation_clear">Effacer les traductions</string>
+    <string name="settings_translation_clear_title">Effacer les traductions&#160;?</string>
+    <string name="settings_translation_clear_text">Les traductions de tous vos documents sont supprimées de ce téléphone. Les documents ne changent pas. Retraduire un passage coûtera de nouveau quelques centimes.</string>
+    <string name="settings_translation_clear_confirm">Effacer</string>
+
+    <!-- Display page -->
+    <string name="settings_display_text_size_phone">La taille choisie ici s\'ajoute à la taille de police de votre téléphone.</string>
+</resources>

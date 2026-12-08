@@ -1,12 +1,15 @@
 package io.github.benidrissa.lectio.feature.reader
 
+import android.content.Context
 import android.content.res.Configuration
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -41,6 +47,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +60,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -61,12 +70,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
+import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.LectioTopBar
 import io.github.benidrissa.lectio.ui.LocalGraph
+import io.github.benidrissa.lectio.ui.zoom.PictureViewer
+import io.github.benidrissa.lectio.ui.zoom.ZoomBadge
+import io.github.benidrissa.lectio.ui.zoom.reflowAccessibilityActions
+import io.github.benidrissa.lectio.ui.zoom.reflowList
+import io.github.benidrissa.lectio.ui.zoom.reflowZoomInput
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -112,6 +129,8 @@ fun ReaderScreen(
                             voices = graph.voices,
                             pronunciation = graph.pronunciation,
                             settingsRepository = graph.settings,
+                            translator = graph.translator,
+                            ai = graph.ai,
                         )
                     }
                 },
@@ -188,7 +207,6 @@ private fun StatusView(unavailable: Boolean, onBack: () -> Unit) {
     }
 }
 
-private const val MAX_TEXT_WIDTH_DP = 720
 private const val BARS_SCROLL_THRESHOLD_DP = 24
 
 @Composable
@@ -213,6 +231,10 @@ private fun ReaderLoaded(
     // Two pages side by side: in the "Pages" layout, on a screen wide enough for the text size (see showsTwoPages).
     val configuration = LocalConfiguration.current
     var readerWidth by remember { mutableIntStateOf(0) }
+    // The layout follows the size the text really has (the zoom's committed size), not the stored setting: a pinch to 400 % must fall
+    // back to one column. The zoom is built after the list state, which changes with the layout, so the size it settled on is carried
+    // here from one composition to the next, and starts the zoom of the next layout.
+    var effectiveScale by remember { mutableFloatStateOf(reader.fontScale) }
     val twoPages =
         showsTwoPages(
             mode = reader.twoPages,
@@ -220,8 +242,8 @@ private fun ReaderLoaded(
             widthDp = if (readerWidth > 0) readerWidth / density.density else configuration.screenWidthDp.toFloat(),
             screenHeightDp = configuration.screenHeightDp.toFloat(),
             landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            textSizeDp = BASE_TEXT_SP * reader.fontScale * density.fontScale,
-            lineHeightDp = BASE_TEXT_SP * reader.fontScale * reader.lineSpacing * density.fontScale,
+            textSizeDp = BASE_TEXT_SP * effectiveScale * density.fontScale,
+            lineHeightDp = BASE_TEXT_SP * effectiveScale * reader.lineSpacing * density.fontScale,
         )
     val place = rememberReadingPlace(viewModel.currentPosition().coerceIn(0, lastIndex))
     val spread = remember(twoPages) { if (twoPages) SpreadState(place.anchor) else null }
@@ -236,7 +258,33 @@ private fun ReaderLoaded(
     val barsVisible = state.barsVisible || state.search != null
     val hide by animateFloatAsState(if (barsVisible) 0f else 1f, label = "bars")
 
-    val style = rememberReaderStyle(reader, document.language)
+    // The zoom: its committed size is the one source of the text style, so that a pinch in progress and the stored setting never fight.
+    val metrics = rememberReaderMetrics()
+    val controller =
+        rememberReaderZoom(
+            listState = listState,
+            reader = reader,
+            initialScale = effectiveScale,
+            language = document.language,
+            blocks = blocks,
+            metrics = metrics,
+            hasMarks = state.marks.isNotEmpty(),
+            persist = { value -> viewModel.updateReader { it.copy(fontScale = value) } },
+        )
+    val zoom = controller.zoom
+    SideEffect { effectiveScale = zoom.committed }
+    val zoomEnabled = state.sheet == null && !state.showOriginal && !state.showPlayer && state.viewer == null
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focus) { runCatching { focus.requestFocus() } }
+    // The first pinch teaches what the hint says.
+    LaunchedEffect(zoom) { snapshotFlow { zoom.active }.collect { if (it) viewModel.onPinched() } }
+    // The voice's sentence, not the pinch's anchor, stays in view when the size changes while the list follows the voice.
+    val followingVoice by rememberUpdatedState(state.followVoice && state.audioActive)
+    LaunchedEffect(zoom) {
+        snapshotFlow { zoom.committed }.drop(1).collect { if (followingVoice) viewModel.followVoiceAgain() }
+    }
+    val style = rememberReaderStyle(reader.copy(fontScale = zoom.committed), document.language, metrics.screenWidthDp, metrics.density)
+    val columnMaxDp = metrics.columnDp(zoom.committed)
     val palette = rememberBlockPalette()
     val linkListener =
         remember(context) {
@@ -286,6 +334,11 @@ private fun ReaderLoaded(
     }
 
     val view = LocalView.current
+    // With a screen reader the two-finger hint would be for gestures the reader may not get: it is not given.
+    LaunchedEffect(view) {
+        val touchExploration = (view.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isTouchExplorationEnabled == true
+        viewModel.onTouchExploration(touchExploration)
+    }
     DisposableEffect(reader.keepScreenOn, view) {
         view.keepScreenOn = reader.keepScreenOn
         onDispose { view.keepScreenOn = false }
@@ -298,7 +351,8 @@ private fun ReaderLoaded(
         viewModel.onUserScrolled()
         scope.launch {
             val viewport = listState.layoutInfo.viewportSize.height - topHeight - bottomHeight
-            val overlap = with(density) { 28.dp.toPx() }
+            // Overlap of one line of the body: the last line read stays at the top of the next page, whatever the text size.
+            val overlap = with(density) { style.body.lineHeight.toPx() }
             listState.animateScrollBy(direction * (viewport - overlap).coerceAtLeast(120f))
         }
     }
@@ -316,6 +370,16 @@ private fun ReaderLoaded(
             last.coerceIn(0, lastIndex)
         }
     }
+
+    // While the search is open the original is shown: the search works on the original text.
+    val shown = state.shownDisplay
+    val targetLocale = remember(state.direction) { state.direction?.let { LocaleList(it.target) } }
+    val translationView = state.translation.engine?.view
+    val translationUsed = AppSettings.HINT_TRANSLATION_USED in state.settings.hintsSeen
+    val translationEnv =
+        remember(shown, translationView, targetLocale, viewModel, translationUsed) {
+            TranslationEnv(shown, translationView, targetLocale, viewModel::retranslate, viewModel::onLongPress, longPressEnabled = translationUsed)
+        }
 
     val env =
         BlockEnv(
@@ -344,6 +408,10 @@ private fun ReaderLoaded(
             blockCount = blocks.size,
             onFinishPart = { viewModel.finishPart { onExit(ReaderExit.DONE) } },
             onContinuePart = viewModel::continueBeyondPart,
+            translation = translationEnv,
+            zoom = zoom.committed,
+            registry = controller.registry,
+            onOpenImage = viewModel::openViewer,
         )
 
     // « J'ai terminé » from the menu: the whole document when the session covers all of it, else only the part.
@@ -352,7 +420,15 @@ private fun ReaderLoaded(
     val finishDocument = { viewModel.finishDocument { onExit(ReaderExit.DONE) } }
 
     // imePadding: with the keyboard up for the search, the toolbar and the text stay above it (a no-op when the window already resizes).
-    Box(Modifier.fillMaxSize().onSizeChanged { readerWidth = it.width }.imePadding()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { readerWidth = it.width }
+            .imePadding()
+            .reflowZoomInput(controller, zoomEnabled)
+            .focusRequester(focus)
+            .focusable(),
+    ) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -394,15 +470,17 @@ private fun ReaderLoaded(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .reflowList(controller)
+                        .reflowAccessibilityActions(controller)
                         .testTag("reader_list")
                         .semantics { this[FirstVisibleBlockKey] = listState.firstVisibleItemIndex },
             ) {
                 items(count = blocks.size, key = { it }, contentType = { blocks[it].kind }) { index ->
-                    BlockItem(blocks[index], env, Modifier.widthIn(max = MAX_TEXT_WIDTH_DP.dp))
+                    BlockItem(blocks[index], env, Modifier.widthIn(max = columnMaxDp.dp))
                 }
                 // A session on the last part of the document ends with that part's own marker: it does not finish the document.
                 if (part?.last != lastIndex) {
-                    item(key = "end", contentType = "end") { EndCard(onFinish = finishDocument, Modifier.widthIn(max = MAX_TEXT_WIDTH_DP.dp)) }
+                    item(key = "end", contentType = "end") { EndCard(onFinish = finishDocument, Modifier.widthIn(max = columnMaxDp.dp)) }
                 }
             }
         }
@@ -439,7 +517,19 @@ private fun ReaderLoaded(
                                 onOriginal = { viewModel.showOriginal(true) },
                                 onToggleTimer = viewModel::toggleTimer,
                                 onFinish = finishFromMenu,
+                                onTranslation = viewModel::openTranslationSheet,
                             )
+                            val translationDoc = state.translation.doc
+                            if (state.direction != null && (translationDoc.display != TranslationDisplay.ORIGINAL || state.translation.usedHere || translationDoc.spentUsd > 0.0)) {
+                                TranslationStrip(
+                                    display = translationDoc.display,
+                                    direction = state.direction,
+                                    working = state.translationWorking,
+                                    onToggle = viewModel::toggleTranslationStrip,
+                                    phone = state.phoneTranslates,
+                                    onAddKey = viewModel::openTranslationSetup,
+                                )
+                            }
                         }
                         if (state.skim) {
                             SkimBadgeRow(state.skimEvidence, onOpenSources = onOpenSources, onShowWarning = { viewModel.setSkimWarning(true) })
@@ -476,6 +566,18 @@ private fun ReaderLoaded(
             persistent = {
                 Column {
                     if (state.audioActive) audioBar { viewModel.showPlayer(true) }
+                    val engine = state.translation.engine
+                    val problem = engine?.problem
+                    if (state.shownDisplay != TranslationDisplay.ORIGINAL && problem != null && state.sheet !is ReaderSheet.Peek) {
+                        ProblemCard(
+                            problem = problem,
+                            spentUsd = engine.spentUsd,
+                            direction = state.direction,
+                            phoneReady = state.translation.availability?.localReady == true,
+                            // The problem the card shows travels with the touch: if the session's has changed meanwhile, nothing is done.
+                            onAction = { action -> viewModel.onTranslationProblemAction(action, problem) },
+                        )
+                    }
                     ProgressLine(
                         page = blocks[firstVisible].page,
                         percent = progressPercent(lastVisible, blocks.size, part),
@@ -503,6 +605,8 @@ private fun ReaderLoaded(
             },
         )
 
+        ZoomBadge(zoom, Modifier.align(Alignment.TopCenter).padding(top = with(density) { topHeight.toDp() } + 8.dp))
+
         val notice = state.notice
         val showFollow = state.audioActive && !state.followVoice
         if (notice != null || showFollow) {
@@ -519,6 +623,7 @@ private fun ReaderLoaded(
                                 ReaderNotice.MARK_HINT -> R.string.reader_mark_hint
                                 ReaderNotice.NOTHING_TO_READ -> R.string.reader_nothing_to_read
                                 ReaderNotice.AUDIO_FAILED -> R.string.reader_audio_failed
+                                ReaderNotice.ZOOM_HINT -> R.string.reader_zoom_hint
                             },
                         ),
                     )
@@ -530,6 +635,7 @@ private fun ReaderLoaded(
             ReaderSheet.Display ->
                 DisplaySheet(
                     settings = state.settings,
+                    controller = controller,
                     onReader = { persist, transform -> viewModel.updateReader(persist, transform) },
                     onTheme = viewModel::updateTheme,
                     onPersist = viewModel::persistSettings,
@@ -569,6 +675,41 @@ private fun ReaderLoaded(
                     onDismiss = viewModel::closeSheet,
                 )
             is ReaderSheet.Questions -> QuestionsSheet(sheet.marks, onDismiss = viewModel::closeSheet)
+            ReaderSheet.Translation ->
+                TranslationSheet(
+                    state = state,
+                    onDisplay = viewModel::setTranslationDisplay,
+                    onLanguage = viewModel::setDocumentLanguage,
+                    onDismiss = viewModel::closeSheet,
+                    onAddKey = viewModel::openTranslationSetup,
+                )
+            is ReaderSheet.TranslationSetup ->
+                TranslationSetupSheet(
+                    then = sheet.then,
+                    phoneReady = state.translation.availability?.localReady == true,
+                    readAhead = state.settings.translation.readAhead,
+                    agreementOnly = sheet.agreementOnly,
+                    confirm = sheet.confirm,
+                    saveFailed = sheet.saveFailed,
+                    onSave = { key, consent -> viewModel.saveCloudForTranslation(key, consent, sheet.then) },
+                    onConfirm = { viewModel.confirmTranslationCloud(sheet.then) },
+                    onUsePhone = { viewModel.usePhoneForTranslation(sheet.then) },
+                    onDismiss = viewModel::closeSheet,
+                )
+            ReaderSheet.Peek -> {
+                val peek = state.peek
+                if (peek != null) {
+                    PeekSheet(
+                        state,
+                        peek,
+                        blocks.getOrNull(peek.block),
+                        onFromHere = viewModel::translateFromHere,
+                        onDismiss = viewModel::closeSheet,
+                        onContinue = viewModel::continuePeek,
+                        onRetry = viewModel::retranslate,
+                    )
+                }
+            }
             null -> Unit
         }
 
@@ -580,6 +721,19 @@ private fun ReaderLoaded(
                 onClose = { viewModel.showOriginal(false) },
                 twoPages = reader.twoPages,
             )
+        }
+
+        // The picture of a block, over the text (not a dialog): back closes it, in the scrolling and in the paged layout alike.
+        state.viewer?.let { blocks.getOrNull(it) }?.let { picture ->
+            val path = picture.image?.let(viewModel::imagePath)
+            if (path != null) {
+                PictureViewer(
+                    path = path,
+                    title = stringResource(R.string.reader_viewer_title),
+                    caption = pictureCaption(blocks, picture),
+                    onClose = viewModel::closeViewer,
+                )
+            }
         }
 
         if (state.showPlayer) {
@@ -629,6 +783,11 @@ private suspend fun PointerInputScope.watchUserScroll(viewModel: ReaderViewModel
         } while (event.changes.any { it.pressed })
     }
 }
+
+/** What a picture says about itself: its own text, or the caption that follows it. */
+internal fun pictureCaption(blocks: List<io.github.benidrissa.lectio.model.Block>, picture: io.github.benidrissa.lectio.model.Block): String? =
+    picture.text.takeIf { it.isNotBlank() }
+        ?: blocks.getOrNull(picture.index + 1)?.takeIf { it.kind == io.github.benidrissa.lectio.model.BlockKind.CAPTION && it.text.isNotBlank() }?.text
 
 /**
  * The block at the top of the screen, exposed as a semantics property that screen readers do not know. It lets tests and tools read

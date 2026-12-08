@@ -95,10 +95,6 @@
 
     <!-- Display sheet -->
     <string name="reader_display_title">Affichage</string>
-    <string name="reader_percent">%1$d&#160;%%</string>
-    <string name="reader_display_text_size">Taille du texte</string>
-    <string name="reader_display_text_smaller">Réduire le texte</string>
-    <string name="reader_display_text_larger">Agrandir le texte</string>
     <string name="reader_display_line_spacing">Interligne</string>
     <string name="reader_display_spacing_tighter">Resserrer les lignes</string>
     <string name="reader_display_spacing_looser">Espacer les lignes</string>

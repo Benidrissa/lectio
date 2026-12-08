@@ -32,6 +32,9 @@ internal class DocumentFiles(
 
     fun contentFile(id: String): File = File(directory(id), CONTENT)
 
+    /** Where the translations of a document are kept. It lives inside the document's directory: deleting the document deletes them. */
+    fun translationsDirectory(id: String): File = File(directory(id), TRANSLATIONS)
+
     fun originalFile(id: String): File = File(directory(id), ORIGINAL)
 
     /** A file directly inside the document's directory, such as the cover. */
@@ -143,6 +146,7 @@ internal class DocumentFiles(
         const val CONTENT = "content.json"
         const val ORIGINAL = "original.pdf"
         const val IMAGES = "images"
+        const val TRANSLATIONS = "translations"
         private const val INVALID = ".invalid"
         private const val STREAM_BUFFER = 64 * 1024
         private val SAFE_ID = Regex("[A-Za-z0-9_-]{1,80}")

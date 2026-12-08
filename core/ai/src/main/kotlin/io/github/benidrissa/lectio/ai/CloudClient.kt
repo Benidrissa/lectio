@@ -7,6 +7,7 @@ import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicRetryableException
 import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.BadRequestException
 import com.anthropic.errors.CredentialResolutionException
 import com.anthropic.errors.GatewayTimeoutException
 import com.anthropic.errors.NoCredentialsException
@@ -19,15 +20,21 @@ import com.anthropic.errors.RequestTimeoutException
 import com.anthropic.errors.ServiceUnavailableException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.beta.AnthropicBeta
+import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
 import com.anthropic.models.beta.messages.BetaMessage
 import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaStopReason
+import com.anthropic.models.beta.messages.BetaTextBlockParam
 import com.anthropic.models.beta.messages.MessageCreateParams
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.LlmDetail
+import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LlmRoute
+import io.github.benidrissa.lectio.model.LlmUsage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +76,9 @@ internal class ClaudeCloud(
             try {
                 withContext(dispatcher) {
                     val client = clientFor(apiKey)
+                        // A request that names its route comes from the translation engine, which has its own back-off and halves a request
+                        // that times out: the SDK's silent retries (three read timeouts of 120 s in a row) would only delay that.
+                        .let { if (request.route != LlmRoute.PREFERENCE) it.withOptions { options -> options.maxRetries(0) } else it }
                     client.async().beta().messages().create(paramsFor(request)).awaitCancellable()
                 }
             } catch (e: CancellationException) {
@@ -124,10 +134,21 @@ internal class ClaudeCloud(
             .model(CLOUD_MODEL)
             // Thinking shares this budget with the answer, so it is generous.
             .maxTokens(maxOf(MAX_TOKENS, request.maxOutputTokens).toLong())
-            .apply { request.system?.takeIf { it.isNotBlank() }?.let { system(it) } }
+            .apply {
+                request.system?.takeIf { it.isNotBlank() }?.let { text ->
+                    if (request.cacheSystem) {
+                        // The system prompt is the stable prefix: the service keeps it for five minutes and reads it back for a twentieth of the price.
+                        val block = BetaTextBlockParam.builder().text(text).cacheControl(BetaCacheControlEphemeral.builder().build()).build()
+                        systemOfBetaTextBlockParams(listOf(block))
+                    } else {
+                        system(text)
+                    }
+                }
+            }
             .addUserMessage(request.prompt)
-            // The task is short, structured text: the lowest effort is enough, and the cheapest.
-            .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.LOW).build())
+            // Short, structured text: the lowest effort is the default, and the cheapest. A caller that asks for more keeps it the same for
+            // requests that share a system prompt, because a change of effort loses the cache.
+            .outputConfig(BetaOutputConfig.builder().effort(effortOf(request.effort)).build())
             // A request the safety classifiers decline is run again, server side, on the model Anthropic recommends.
             .fallbacksDefault()
             .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
@@ -137,20 +158,40 @@ internal class ClaudeCloud(
         // The stop reason comes first: a refusal can come with an empty or partial content.
         val stop = message.stopReason().orElse(null)
         if (stop == BetaStopReason.REFUSAL) {
-            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_cloud_refused))
+            // The service answered and billed the request: its usage goes with the failure.
+            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_cloud_refused), detail = LlmDetail.REFUSED, usage = usageOf(message))
         }
         val text =
             message.content()
                 .mapNotNull { block -> block.text().orElse(null)?.text() }
                 .joinToString("")
                 .trim()
+        val truncated = stop == BetaStopReason.MAX_TOKENS
         if (text.isEmpty()) {
-            val problem = if (stop == BetaStopReason.MAX_TOKENS) R.string.ai_error_cloud_truncated else R.string.ai_error_cloud_empty
-            throw LlmException(LlmFailure.OTHER, texts.get(problem))
+            val problem = if (truncated) R.string.ai_error_cloud_truncated else R.string.ai_error_cloud_empty
+            throw LlmException(LlmFailure.OTHER, texts.get(problem), detail = if (truncated) LlmDetail.TRUNCATED else LlmDetail.EMPTY, usage = usageOf(message))
         }
         val served = message.model().asString().ifBlank { CLOUD_MODEL }
-        return LlmReply(text = text, engine = AiEngineKind.CLOUD, model = served)
+        return LlmReply(text = text, engine = AiEngineKind.CLOUD, model = served, truncated = truncated, usage = usageOf(message))
     }
+
+    private fun usageOf(message: BetaMessage): LlmUsage {
+        val usage = message.usage()
+        return LlmUsage(
+            inputTokens = usage.inputTokens().toInt(),
+            outputTokens = usage.outputTokens().toInt(),
+            thinkingTokens = usage.outputTokensDetails().map { it.thinkingTokens().toInt() }.orElse(0),
+            cacheReadTokens = usage.cacheReadInputTokens().orElse(0L).toInt(),
+            cacheWriteTokens = usage.cacheCreationInputTokens().orElse(0L).toInt(),
+        )
+    }
+
+    private fun effortOf(effort: LlmEffort?): BetaOutputConfig.Effort =
+        when (effort) {
+            null, LlmEffort.LOW -> BetaOutputConfig.Effort.LOW
+            LlmEffort.MEDIUM -> BetaOutputConfig.Effort.MEDIUM
+            LlmEffort.HIGH -> BetaOutputConfig.Effort.HIGH
+        }
 
     private companion object {
         const val MAX_TOKENS = 16_000
@@ -181,6 +222,9 @@ internal fun mapCloudError(error: Throwable, texts: AiTexts): LlmException {
             is GatewayTimeoutException, is RequestTimeoutException -> LlmFailure.NETWORK to R.string.ai_error_cloud_network
             is OverloadedException, is ServiceUnavailableException -> LlmFailure.OTHER to R.string.ai_error_cloud_overloaded
             is PaymentRequiredException -> LlmFailure.OTHER to R.string.ai_error_cloud_billing
+            // A spent credit balance (or usage limit) is answered 400 invalid_request_error, with the reason in the message.
+            is BadRequestException ->
+                LlmFailure.OTHER to (if (isSpendLimit(spendText(error))) R.string.ai_error_cloud_billing else R.string.ai_error_cloud_other)
             is NotFoundException -> LlmFailure.OTHER to R.string.ai_error_cloud_model_unavailable
             is AnthropicServiceException -> LlmFailure.OTHER to R.string.ai_error_cloud_other
             is AnthropicIoException, is AnthropicRetryableException, is IOException ->
@@ -188,7 +232,30 @@ internal fun mapCloudError(error: Throwable, texts: AiTexts): LlmException {
             is AnthropicException -> LlmFailure.OTHER to R.string.ai_error_cloud_other
             else -> LlmFailure.OTHER to R.string.ai_error_cloud_other
         }
-    return LlmException(failure, texts.get(message), error)
+    val detail =
+        when {
+            error is OverloadedException || error is ServiceUnavailableException -> LlmDetail.OVERLOADED
+            error is PaymentRequiredException -> LlmDetail.BILLING
+            // A 429 is usually a rate limit, but the service also answers it when the account's own spend limit or credit is spent.
+            error is RateLimitException && isSpendLimit(spendText(error)) -> LlmDetail.BILLING
+            error is BadRequestException && isSpendLimit(spendText(error)) -> LlmDetail.BILLING
+            error is GatewayTimeoutException || error is RequestTimeoutException || error.cause is java.net.SocketTimeoutException -> LlmDetail.TIMEOUT
+            // Overloaded or failing: any other 5xx too (500, 502...), so that the engine backs off for all of them.
+            error is AnthropicServiceException && error.statusCode() >= 500 -> LlmDetail.OVERLOADED
+            else -> LlmDetail.NONE
+        }
+    return LlmException(failure, texts.get(message), error, detail)
+}
+
+/** What the service said, whichever way the SDK carries it. */
+private fun spendText(error: AnthropicServiceException): String = "${error.apiMessage().orElse("")} ${error.message.orEmpty()}"
+
+private val SPEND_LIMIT_MARKERS = listOf("spend limit", "spending limit", "usage limit", "credit balance", "billing")
+
+/** True when the text of a 429 names the account's spend rather than the pace of the requests. */
+internal fun isSpendLimit(message: String?): Boolean {
+    val text = message?.lowercase() ?: return false
+    return SPEND_LIMIT_MARKERS.any { it in text }
 }
 
 /** Waits for the future without blocking a thread, and abandons it when the coroutine is cancelled. */

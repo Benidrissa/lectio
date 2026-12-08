@@ -218,7 +218,7 @@ class SettingsRepositoryTest : DataTestBase() {
         assertEquals(2000, settings.wordsPerMinute)
         assertEquals(0, settings.reminderHour)
         assertEquals(2f, settings.audioSpeed, 0f)
-        assertEquals(2f, settings.reader.fontScale, 0f)
+        assertEquals(4f, settings.reader.fontScale, 0f)
         assertEquals(1.2f, settings.reader.lineSpacing, 0f)
         assertEquals("what is readable is kept", Goal.TRIAGE, settings.lastGoal)
         assertTrue(settings.reader.paged)

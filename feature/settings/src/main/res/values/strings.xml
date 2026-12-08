@@ -83,9 +83,9 @@
     <string name="settings_ai_pref_auto">Automatique</string>
     <string name="settings_ai_pref_auto_description">Le modèle du téléphone s\'il est installé, sinon le cloud si vous avez donné votre accord, sinon les règles automatiques.</string>
     <string name="settings_ai_pref_rules">Règles automatiques, sans IA</string>
-    <string name="settings_ai_pref_rules_description">Toujours disponibles, même hors ligne. Les questions sont plus simples.</string>
+    <string name="settings_ai_pref_rules_description">Pour les questions et le rappel&#160;: toujours disponibles, même hors ligne, mais plus simples. La traduction a son propre choix de moteur (Réglages, Traduction).</string>
     <string name="settings_ai_pref_local">IA sur le téléphone</string>
-    <string name="settings_ai_pref_local_description">Utilise le modèle téléchargé&#160;: rien ne quitte le téléphone.</string>
+    <string name="settings_ai_pref_local_description">Pour les questions et le rappel, utilise le modèle téléchargé&#160;: rien ne quitte le téléphone. La traduction a son propre choix de moteur (Réglages, Traduction) et peut utiliser le cloud.</string>
     <string name="settings_ai_pref_cloud">IA cloud</string>
     <string name="settings_ai_pref_cloud_description">Envoie le texte des sections à Anthropic (Claude), avec votre accord.</string>
     <string name="settings_ai_active_rules">En ce moment, les questions sont écrites par les règles automatiques, sans IA.</string>
@@ -117,7 +117,7 @@
     <string name="settings_ai_failure_other">Le modèle n\'a pas pu répondre. Réessayez.</string>
 
     <string name="settings_ai_cloud_title">Cloud (désactivé par défaut)</string>
-    <string name="settings_ai_cloud_explanation">Si vous activez cette option, le texte des sections de vos documents est envoyé à Anthropic (Claude) pour écrire les questions et comparer votre rappel. Sans votre accord, rien n\'est envoyé. Il vous faut votre propre clé d\'API, et le service vous facture ses appels.</string>
+    <string name="settings_ai_cloud_explanation">Si vous activez cette option, le texte des sections de vos documents est envoyé à Anthropic (Claude) pour écrire les questions et comparer votre rappel et, si vous utilisez la traduction, pour traduire les passages que vous lisez. Sans votre accord, rien n\'est envoyé. Il vous faut votre propre clé d\'API, et le service vous facture ses appels.</string>
     <string name="settings_ai_consent">J\'accepte d\'envoyer le texte de mes documents à ce service</string>
     <string name="settings_ai_key_label">Clé d\'API</string>
     <string name="settings_ai_key_replace">Nouvelle clé d\'API</string>
@@ -137,7 +137,7 @@
     <string name="settings_privacy_intro">Ce que Lectio fait, et ne fait pas, de vos données.</string>
     <string name="settings_privacy_local">Vos documents sont traités sur ce téléphone.</string>
     <string name="settings_privacy_no_tracking">Pas de compte, pas de statistiques d\'usage, pas de publicité.</string>
-    <string name="settings_privacy_network">Le réseau n\'est utilisé que lorsque vous le demandez&#160;: importer un lien ou un DOI, télécharger une voix ou un modèle, utiliser l\'IA cloud si vous l\'avez activée.</string>
+    <string name="settings_privacy_network">Le réseau n\'est utilisé que lorsque vous le demandez&#160;: importer un lien ou un DOI, télécharger une voix ou un modèle, utiliser l\'IA cloud si vous l\'avez activée (questions, comparaison du rappel, traduction des passages que vous lisez).</string>
     <string name="settings_privacy_drive">Les fichiers Google Drive s\'ouvrent par le sélecteur du système, fichier par fichier&#160;: Lectio n\'a aucun accès au reste de votre Drive.</string>
     <string name="settings_privacy_drm">Les livres protégés par un verrou numérique (DRM) ne sont pas ouverts, et Lectio n\'essaie jamais de le contourner.</string>
     <string name="settings_privacy_erase">Pour tout effacer, supprimez vos documents dans la bibliothèque ou désinstallez l\'application.</string>
@@ -218,7 +218,7 @@
     <!-- Backup -->
     <string name="settings_backup_title">Sauvegarde</string>
     <string name="settings_backup_heading">Sauvegarde et transfert</string>
-    <string name="settings_backup_intro">Exportez votre bibliothèque (documents, questions, fiches de révision, historique et dictionnaire de prononciation) dans un seul fichier chiffré. Les modèles de voix et la clé d\'API ne sont pas inclus.</string>
+    <string name="settings_backup_intro">Exportez votre bibliothèque (documents, traductions enregistrées et montants dépensés, questions, fiches de révision, historique et dictionnaire de prononciation) dans un seul fichier chiffré. Les modèles de voix et la clé d\'API ne sont pas inclus.</string>
     <string name="settings_backup_replaces_sync">Cette sauvegarde remplace la synchronisation pour le moment&#160;: gardez le fichier dans Drive ou envoyez-le sur un autre téléphone. Seul le mot de passe l\'ouvre.</string>
     <string name="settings_backup_export_title">Exporter</string>
     <string name="settings_backup_export_help">Choisissez un mot de passe, puis l\'endroit où écrire le fichier.</string>
@@ -290,6 +290,7 @@
         <item>jsoup</item>
         <item>OkHttp</item>
         <item>Apache Commons Compress</item>
+        <item>Zoomable (image ouverte en grand)</item>
         <item>AndroidX, Jetpack Compose et Media3</item>
         <item>Kotlin et kotlinx</item>
     </string-array>
@@ -303,6 +304,7 @@
         <item>Apache-2.0</item>
         <item>Apache-2.0 (pour la version proposée)</item>
         <item>MIT</item>
+        <item>Apache-2.0</item>
         <item>Apache-2.0</item>
         <item>Apache-2.0</item>
         <item>Apache-2.0</item>

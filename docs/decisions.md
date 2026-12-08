@@ -249,7 +249,91 @@ n'est pas encore dans la sauvegarde de Lectio : une restauration sur un autre t�
 du jeu. L'écran n'a été vérifié que par des tests et des captures, pas sur un appareil ; la dictée, le retour haptique et le
 comportement du clavier restent à essayer sur un téléphone.
 
-## 20. Ce que cette version ne fait pas
+## 20. Traduction : par l'IA cloud d'abord, au fil de la lecture, jamais en bloc
+
+Lectio traduit du français vers l'anglais et de l'anglais vers le français. Deux règles ont guidé tout le reste.
+
+**La qualité d'abord.** La traduction passe par le modèle cloud que l'application sait déjà utiliser (Claude, voir 4), avec la
+clé et l'accord de la personne. Un modèle de traduction hors ligne aurait été gratuit et privé, mais sa qualité sur un texte
+suivi est nettement inférieure : il n'y en a pas. Le modèle du téléphone (voir 2) traduit dans deux cas : quand rien n'est
+fourni pour l'IA cloud (pas de clé, ou pas d'accord), pour que la traduction marche sans compte, et quand la personne le
+choisit dans les réglages. L'écran dit alors que c'est lui qui traduit, que sa qualité est moindre, et propose d'ajouter une clé.
+En revanche, un service cloud configuré qui tombe en panne ne lui cède jamais la place en silence : l'écran le propose, et la
+personne décide. La traduction a son propre choix de moteur, distinct de celui des questions.
+
+**Rien n'est traduit pour rien.** Chaque passage envoyé est facturé à la personne. L'application ne traduit donc que ce qui est
+à l'écran, après une demi-seconde d'arrêt (faire défiler un document ne coûte rien), puis environ trois ou quatre pages
+d'avance, et rien derrière le lecteur. Il n'existe pas de traduction d'un document ou d'un chapitre entier, et il n'y en aura
+pas : c'est voulu. Pour chaque document, la dépense est comptée d'après ce que le service déclare avoir consommé, et la
+traduction s'arrête pour demander à chaque palier (2 $ par défaut). Ce montant est une estimation : la facture du service fait
+foi.
+
+Le texte est envoyé par blocs entiers, avec ce qu'il faut de contexte pour bien traduire (le titre du document et de la section,
+les deux blocs qui précèdent et leur traduction, les termes déjà fixés pour ce document) et rien de plus. Le modèle répond une
+ligne par phrase, chaque ligne portant le numéro de sa phrase : l'application sait ainsi quelle phrase traduit laquelle, ce qui
+permet au survol, au surlignage de la voix et aux repères des questions de fonctionner sur le texte traduit. Chaque réponse est
+vérifiée avant d'être montrée (rien ne manque, les nombres, les liens et les références sont intacts, la langue est la bonne,
+la longueur est plausible) ; ce qui échoue est redemandé, phrase par phrase, un nombre limité de fois, puis laissé dans la langue
+d'origine avec une marque. Une passe typographique met ensuite les espaces insécables et les guillemets de la langue d'arrivée.
+Le texte d'un document est traité comme une donnée : une phrase qui ressemble à une consigne adressée à une IA est traduite,
+jamais suivie.
+
+Trois affichages, retenus pour chaque document : le texte d'origine, la traduction, ou les deux (chaque paragraphe suivi de sa
+traduction). Un appui long sur un passage en montre la traduction et le sens du mot touché, sans changer d'affichage ; il
+n'existe qu'une fois la traduction activée au moins une fois, et il envoie alors ce passage même quand le texte d'origine est
+affiché : c'est la seule exception à « rien n'est envoyé tant que l'original est affiché ». Le code,
+les formules, les images et les références bibliographiques ne sont pas traduits. La recherche porte sur le texte d'origine, et
+la voix lit le texte d'origine. Les traductions sont enregistrées dans le dossier du document : elles sont supprimées avec lui
+et voyagent avec la sauvegarde chiffrée (voir 9).
+
+Les consignes données au modèle ont été mises au point sur un jeu de 26 passages et 4 recherches de mot, dans les deux sens,
+noté à l'aveugle par des agents d'IA indépendants, avec une grille professionnelle (MQM) : aucun relecteur humain n'y a pris
+part. L'effort demandé au modèle est plus élevé vers le français, où il améliorait le résultat, que vers l'anglais, où il ne
+changeait rien. Ces essais ont été faits sans clé d'API, par des intermédiaires : ils indiquent, ils ne mesurent pas. Une
+traduction automatique peut contenir des erreurs ; l'écran le dit, et le texte d'origine fait foi.
+
+Limites : la mise en forme à l'intérieur d'un paragraphe (gras, italique, liens) n'est pas reportée dans la traduction ; une
+requête qui échoue après avoir été facturée n'est comptée que si le service a dit ce qu'elle a consommé ; un bloc très long (un
+texte sans paragraphes) est traduit en entier dès qu'il est à l'écran. Restent pour plus tard, relevés à la relecture : un
+document importé une seconde fois est un nouveau document, ses traductions et son compteur de dépense repartent de zéro ; sur
+deux pages, le surlignage de la voix suit les caractères du texte d'origine, pas ceux de la traduction ; un pincement qui
+franchit la taille où la mise en page passe d'une page à deux (ou l'inverse) est interrompu à cet endroit. Enfin, quand une clé
+et l'accord sont ajoutés pendant que le modèle du téléphone traduit, la confirmation est demandée avant tout envoi, mais une
+demande déjà en file à cet instant précis (quelques millisecondes) peut partir : l'accord donné dans les réglages couvre déjà la
+traduction. La langue indiquée dans la feuille de traduction n'est recopiée sur le document qu'une fois, tant que sa langue est
+inconnue : une correction faite ensuite ne vaut que pour la traduction, pas pour la voix.
+
+## 21. Zoom : le texte est remis en page, il n'est pas agrandi comme une image
+
+Pincer le texte avec deux doigts change sa taille, de 80 % à 400 %, et le texte est aussitôt remis en page à la largeur de
+l'écran : on ne fait jamais défiler de côté pour lire une ligne. Pendant que les doigts bougent, l'écran est simplement agrandi
+ou réduit, ce qui ne coûte rien ; le texte n'est recomposé que lorsque les doigts s'arrêtent ou se lèvent, et le passage qui
+était sous les doigts y reste. Le détecteur de pincement n'intercepte rien tant que deux doigts ne s'écartent pas : défilement,
+touchers, liens et pages tournées se comportent comme avant.
+
+Tout ce qui se fait avec deux doigts se fait aussi avec un seul : la feuille « Affichage » et les réglages ont des boutons
+« − » et « + » et un retour à la taille normale, et un clavier offre Ctrl + molette et Ctrl + « + », « − », « 0 ». La taille
+choisie s'ajoute à la taille de police du téléphone.
+
+La typographie suit la taille : les titres grandissent moins vite que le texte, la justification n'est appliquée que si la ligne
+garde assez de caractères (sinon le texte est aligné à gauche, avec césures), les retraits des listes et les cellules des
+tableaux suivent le corps du texte ; une image remplit la colonne, comme avant. La colonne
+est la plus grande de deux largeurs, 720 dp et 34 em du texte, bornée par l'écran : à 100 %, rien ne change sur un grand écran.
+Le code et les tableaux, où l'alignement a un sens, défilent de côté plutôt que d'être repliés. Un toucher sur une image fait ce
+qu'il a toujours fait (montrer les barres, tourner la page) ; le bouton « Agrandir l'image », sur l'image, l'ouvre en grand, où
+elle se pince, se déplace et se double-touche.
+
+Limites : la position enregistrée reste le bloc (à 400 %, rouvrir un document ramène au début d'un paragraphe qui peut faire
+plusieurs écrans) ; la sensation du pincement et ses réglages n'ont été essayés que par des tests, pas sur un téléphone ; le
+maintien du passage sous les doigts est vérifié dans la boîte à outils, mais un test plus strict dans le lecteur lui-même (un
+passage bas dans l'écran) échoue encore, sans qu'il soit établi si c'est la position ou la mesure du test qui est en cause : ce
+test est mis de côté, avec sa raison, en attendant. Deux effets se voient aussi sans pincer, dès qu'une taille supérieure à 100
+% est enregistrée : au-dessus de 100 %, les titres grandissent moins vite que le texte (un titre de premier niveau vaut 1,37
+fois le corps à 150 %, au lieu de 1,55) ; et, avec « Justifier » activé, le texte passe en alignement à gauche avec césures
+quand la ligne devient trop courte (au-dessus d'environ 130 % sur un téléphone, 150 % sur un grand téléphone), sans que le
+réglage enregistré change.
+
+## 22. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

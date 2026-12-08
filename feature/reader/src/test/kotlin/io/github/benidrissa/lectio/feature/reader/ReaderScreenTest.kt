@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -179,7 +180,10 @@ class ReaderScreenTest {
         }
         val style = layout.single().layoutInput.style
         assertEquals(17f * 1.6f, style.fontSize.value, 0.01f)
-        assertEquals(androidx.compose.ui.text.style.TextAlign.Justify, style.textAlign)
+        // At 160 % a 360 dp screen holds about 24 characters a line: too few to justify without wide gaps, so the text stays ragged
+        // (the setting is kept; it applies again where the line is long enough, see ReaderStyleTest).
+        assertEquals(androidx.compose.ui.text.style.TextAlign.Start, style.textAlign)
+        assertEquals(androidx.compose.ui.text.style.Hyphens.Auto, style.hyphens)
         assertEquals(androidx.compose.ui.text.font.FontFamily.SansSerif, style.fontFamily)
     }
 
@@ -206,6 +210,71 @@ class ReaderScreenTest {
         compose.paragraph("Lire coûte du temps").performClick()
         compose.advance(60)
         assertEquals("a second touch dims it again", 1, dimmed().size)
+    }
+
+    // ---- the touches of a reader who has never translated ------------------------------------------------------------------
+
+    private fun dimmedSpans() = compose.paragraph("Lire coûte du temps").styledText().spanStyles.filter { it.item.color.isSet() }
+
+    private fun showSkimAtTheIntroduction(translationUsed: Boolean) {
+        val (graph, session) = skimGraph()
+        if (translationUsed) graph.settings.state.value = graph.settings.state.value.copy(hintsSeen = graph.settings.state.value.hintsSeen + AppSettings.HINT_TRANSLATION_USED + AppSettings.HINT_TRANSLATION_NOTE)
+        show(graph, sessionId = session)
+        compose.onNodeWithTag("reader_list").performScrollToIndex(4)
+        compose.advance(60)
+        assertEquals("the paragraph starts dimmed", 1, dimmedSpans().size)
+    }
+
+    @Test
+    fun beforeTheTranslationHasBeenUsedASlowTouchOnADimmedParagraphOpensItAsItAlwaysDid() {
+        showSkimAtTheIntroduction(translationUsed = false)
+        compose.paragraph("Lire coûte du temps").performTouchInput { longClick() }
+        compose.advance(300)
+        assertTrue("the paragraph is shown in full", dimmedSpans().isEmpty())
+        assertFalse("no sheet came up", compose.exists("reader_sheet"))
+        assertFalse(compose.exists("reader_peek_original"))
+    }
+
+    @Test
+    fun beforeTheTranslationHasBeenUsedATextOffersNoTranslationActionToAScreenReader() {
+        show(FakeGraph())
+        val actions = compose.paragraph("Lire coûte du temps").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions).orEmpty()
+        assertTrue("no action: " + actions.map { it.label }, actions.none { it.label == "Traduire la première phrase" })
+    }
+
+    @Test
+    fun beforeTheTranslationHasBeenUsedAnyTouchOnPlainTextShowsOrHidesTheBars() {
+        show(FakeGraph())
+        assertTrue(compose.exists("reader_tool_skim"))
+        compose.paragraph("Lire coûte du temps").performTouchInput { longClick() }
+        compose.advance(600)
+        assertFalse("the bars went away, there is no long press", compose.exists("reader_tool_skim"))
+        assertFalse(compose.exists("reader_peek_original"))
+    }
+
+    @Test
+    fun onceTheTranslationHasBeenUsedALongPressOpensThePeekInsteadOfOpeningTheParagraph() {
+        showSkimAtTheIntroduction(translationUsed = true)
+        compose.paragraph("Lire coûte du temps").performTouchInput { longClick() }
+        compose.await { compose.exists("reader_peek_original") }
+        assertEquals("the paragraph stays dimmed", 1, dimmedSpans().size)
+    }
+
+    @Test
+    fun onceTheTranslationHasBeenUsedAShortTouchStillOpensTheParagraph() {
+        showSkimAtTheIntroduction(translationUsed = true)
+        compose.paragraph("Lire coûte du temps").performClick()
+        compose.advance(60)
+        assertTrue(dimmedSpans().isEmpty())
+    }
+
+    @Test
+    fun onceTheTranslationHasBeenUsedATextOffersTheTranslationActionToAScreenReader() {
+        val graph = FakeGraph()
+        graph.settings.state.value = graph.settings.state.value.copy(hintsSeen = graph.settings.state.value.hintsSeen + AppSettings.HINT_TRANSLATION_USED)
+        show(graph)
+        val actions = compose.paragraph("Lire coûte du temps").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions).orEmpty()
+        assertTrue(actions.any { it.label == "Traduire la première phrase" })
     }
 
     @Test
@@ -272,6 +341,8 @@ class ReaderScreenTest {
     @Test
     fun theFirstMarkedPassageOnScreenGetsADiscreetLineThatGoesAway() {
         val graph = FakeGraph()
+        // The one-time hint about pinching comes a few seconds after the text opens, in the same place: it is already seen here.
+        graph.settings.state.value = graph.settings.state.value.copy(hintsSeen = setOf(io.github.benidrissa.lectio.model.AppSettings.HINT_READER_ZOOM))
         graph.questions.all.value = Samples.questions()
         show(graph)
         compose.await { compose.exists("reader_notice") }
@@ -593,12 +664,12 @@ class ReaderScreenTest {
         val graph = FakeGraph()
         show(graph)
         compose.onNodeWithTag("reader_tool_display").performClick()
-        compose.await { compose.exists("reader_font_scale_more") }
-        compose.onNodeWithTag("reader_font_scale_more").performClick()
+        compose.await { compose.exists("text_size_larger") }
+        compose.onNodeWithTag("text_size_larger").performClick()
         compose.await { graph.settings.state.value.reader.fontScale > 1.05f }
         assertEquals(1.1f, graph.settings.state.value.reader.fontScale, 0.001f)
-        compose.onNodeWithTag("reader_font_scale_value").assertExists()
-        assertEquals("110 %", compose.onNodeWithTag("reader_font_scale_value").fetchSemanticsNode().styledText().text)
+        compose.onNodeWithTag("text_size_value").assertExists()
+        assertEquals("110 %", compose.onNodeWithTag("text_size_value").fetchSemanticsNode().styledText().text)
         compose.onNodeWithTag("reader_line_spacing_more").performClick()
         compose.await { graph.settings.state.value.reader.lineSpacing > 1.55f }
         assertEquals(1.6f, graph.settings.state.value.reader.lineSpacing, 0.001f)
@@ -626,7 +697,8 @@ class ReaderScreenTest {
         compose.onNodeWithText("Justifié").performClick()
         compose.await { graph.settings.state.value.reader.justify }
 
-        compose.onNode(hasContentDescription("Mise en page", substring = true)).performClick()
+        // The size control is taller than the old slider: the layout choice is further down the sheet and is scrolled to.
+        compose.onNode(hasContentDescription("Mise en page", substring = true)).performScrollTo().performClick()
         compose.onNodeWithText("Pages").performClick()
         compose.await { graph.settings.state.value.reader.paged }
     }

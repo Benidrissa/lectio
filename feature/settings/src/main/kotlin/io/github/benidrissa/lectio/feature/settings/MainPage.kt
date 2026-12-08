@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Spellcheck
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ private val Entries: List<SettingsPage> =
     listOf(
         SettingsPage.VOICES,
         SettingsPage.AI,
+        SettingsPage.TRANSLATION,
         SettingsPage.PRIVACY,
         SettingsPage.DISPLAY,
         SettingsPage.REMINDERS,
@@ -66,6 +68,7 @@ private fun SettingsPage.icon(): ImageVector =
     when (this) {
         SettingsPage.VOICES -> Icons.Outlined.RecordVoiceOver
         SettingsPage.AI -> Icons.Outlined.AutoAwesome
+        SettingsPage.TRANSLATION -> Icons.Outlined.Translate
         SettingsPage.PRIVACY -> Icons.Outlined.Lock
         SettingsPage.DISPLAY -> Icons.Outlined.Palette
         SettingsPage.REMINDERS -> Icons.Outlined.NotificationsActive
@@ -79,6 +82,7 @@ private fun SettingsPage.titleRes(): Int =
     when (this) {
         SettingsPage.VOICES -> R.string.settings_main_voices
         SettingsPage.AI -> R.string.settings_main_ai
+        SettingsPage.TRANSLATION -> R.string.settings_main_translation
         SettingsPage.PRIVACY -> R.string.settings_main_privacy
         SettingsPage.DISPLAY -> R.string.settings_main_display
         SettingsPage.REMINDERS -> R.string.settings_main_reminders
@@ -156,6 +160,8 @@ private fun stateLine(page: SettingsPage, state: MainState, version: String?): S
                     AiEngineKind.CLOUD -> R.string.settings_main_ai_cloud
                 },
             )
+        SettingsPage.TRANSLATION ->
+            stringResource(if (settings.translation.phoneOnly) R.string.settings_main_translation_phone else R.string.settings_main_translation_cloud)
         SettingsPage.PRIVACY ->
             stringResource(if (settings.wifiOnlyDownloads) R.string.settings_main_privacy_wifi else R.string.settings_main_privacy_mobile)
         SettingsPage.DISPLAY ->

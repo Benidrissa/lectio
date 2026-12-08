@@ -64,6 +64,18 @@ pages côte à côte, comme un livre ouvert ; on tourne les pages d'un toucher s
 d'un PDF s'affichent elles aussi par deux. Un réglage (« Deux pages côte à côte ») permet de les obtenir aussi en paysage sur un
 grand téléphone, ou de ne jamais les afficher.
 
+**Traduire** — du français vers l'anglais et de l'anglais vers le français, au fil de la lecture : le texte d'origine, la
+traduction, ou les deux (chaque paragraphe suivi de sa traduction), au choix pour chaque document ; un appui long sur un passage
+en montre la traduction et le sens du mot touché (il n'existe qu'une fois la traduction activée au moins une fois : avant, le
+texte se comporte comme toujours). La traduction est faite par Claude dès que vous avez fourni une clé et votre
+accord ; sans clé, par le modèle du téléphone s'il est installé, avec une qualité moindre, et l'écran le dit. Rien n'est traduit
+en bloc : seulement ce que vous lisez et quelques pages d'avance, et la dépense, comptée pour chaque document, s'arrête pour
+vous demander à chaque palier. Une traduction automatique peut contenir des erreurs : le texte d'origine fait foi.
+
+**Agrandir** — pincez le texte avec deux doigts : sa taille va de 80 % à 400 % et il est remis en page à la largeur de l'écran,
+sans défilement de côté. Les mêmes réglages existent en boutons dans la feuille « Affichage ». Un toucher sur une image fait ce
+qu'il a toujours fait (montrer les barres, tourner la page) ; le bouton « Agrandir l'image » placé sur l'image l'ouvre en grand.
+
 **Progrès** — résultats aux quiz, rappels, révisions, documents terminés, régularité. La vitesse en mots par minute n'est jamais
 affichée comme un score.
 
@@ -71,7 +83,9 @@ affichée comme un score.
 
 Vos documents restent sur le téléphone. Pas de compte, pas de statistiques d'usage, pas de publicité. Le réseau ne sert que
 lorsque vous le demandez : importer un lien, télécharger une voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée
-vous-même (désactivée par défaut, avec votre propre clé).
+vous-même (désactivée par défaut, avec votre propre clé). Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous
+lisez, avec le titre du document, celui de la section et quelques lignes voisines pour le contexte ; tant que le texte
+d'origine est affiché, rien n'est envoyé, sauf le passage sur lequel vous appuyez longuement pour en demander la traduction.
 
 ## Qui écrit les questions ?
 
@@ -108,7 +122,7 @@ et Android 14.
 
 [GPL-3.0](LICENSE). Composants libres utilisés : sherpa-onnx et ONNX Runtime, espeak-ng, voix Piper et Kokoro (licences propres
 à chaque voix, affichées dans l'application), PdfBox-Android, Tesseract, LiteRT-LM, jsoup, OkHttp, Apache Commons Compress,
-AndroidX, Jetpack Compose, Media3, Kotlin.
+Zoomable (net.engawapg.lib, licence Apache-2.0, pour l'image ouverte en grand), AndroidX, Jetpack Compose, Media3, Kotlin.
 
 ---
 

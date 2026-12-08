@@ -19,27 +19,34 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,16 +54,21 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkInteractionListener
@@ -64,11 +76,21 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.benidrissa.lectio.model.Block
+import io.github.benidrissa.lectio.ui.zoom.BlockLayoutRegistry
+import io.github.benidrissa.lectio.ui.zoom.TextZoom
+import io.github.benidrissa.lectio.ui.zoom.rememberBlockTracker
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.Skeleton
+import io.github.benidrissa.lectio.model.TranslatedBlock
+import io.github.benidrissa.lectio.model.TranslationDisplay
+import io.github.benidrissa.lectio.model.TranslationView
+import io.github.benidrissa.lectio.model.asBlock
+import io.github.benidrissa.lectio.model.isProse
+import io.github.benidrissa.lectio.model.targetSentence
 import io.github.benidrissa.lectio.model.SkimLevel
 import io.github.benidrissa.lectio.model.isProse
 import io.github.benidrissa.lectio.model.sentenceAt
@@ -77,12 +99,54 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A block has to stay on screen this long before it counts as seen (the design says "about half a second"). */
 internal const val DWELL_MILLIS = 500L
 
-/** Width of the left margin that holds the marks of the questions, when the document has any. */
-private val MarkGutter = 48.dp
+/** The button of a marked passage keeps this touch area, whatever the width of the gutter that holds it. */
+private val MarkTarget = 48.dp
+
+/**
+ * What a block needs to show a translation: the display, a view to look blocks up one by one (never a copy of the document), the
+ * language to tag the translated text with, and what to call on a long press or a retry. [Off] shows the original and ignores both.
+ */
+internal class TranslationEnv(
+    val display: TranslationDisplay,
+    val view: TranslationView?,
+    val locale: LocaleList?,
+    val onRetranslate: (block: Int) -> Unit,
+    /** [translated]: the finger was on the translation, so the offset is in the translated text. */
+    val onLongPress: (block: Int, offset: Int, translated: Boolean) -> Unit,
+    /**
+     * The person has turned the translation on at least once on this phone ([io.github.benidrissa.lectio.model.AppSettings.HINT_TRANSLATION_USED]).
+     * Until then the text has no long press and no translation action for a screen reader: its touches are what they were before
+     * translation existed.
+     */
+    val longPressEnabled: Boolean = true,
+) {
+    companion object {
+        val Off = TranslationEnv(TranslationDisplay.ORIGINAL, null, null, {}, { _, _, _ -> }, longPressEnabled = false)
+    }
+}
+
+/**
+ * How one text relates to the source: the original, or the translation [translation] of the source block [source]. Everything the
+ * original carries (sentence numbers, dimming, the marks of the questions, the voice) is carried over by sentences, see
+ * `TranslatedText.kt`.
+ */
+internal class Rendering(
+    val translation: TranslatedBlock? = null,
+    val source: Block? = null,
+    /** The list scrolls to this text when it holds the voice or the match: in `BOTH`, only the original does. */
+    val drivesFocus: Boolean = true,
+    /** The block is shown in the original while its translation is on its way. */
+    val pending: Boolean = false,
+) {
+    companion object {
+        val Original = Rendering()
+    }
+}
 
 /**
  * What a block needs to draw itself: the display style, the skim and voice state, and what to call on a touch. A new one is made
@@ -120,6 +184,13 @@ internal class BlockEnv(
     val blockCount: Int = 0,
     val onFinishPart: () -> Unit = {},
     val onContinuePart: () -> Unit = {},
+    val translation: TranslationEnv = TranslationEnv.Off,
+    /** The text size now shown (the committed zoom): list indents, the gutter, tables and pictures follow it. */
+    val zoom: Float = 1f,
+    /** Where each text block records its layout, so that a change of size can keep the passage being read in place. */
+    val registry: BlockLayoutRegistry? = null,
+    /** The button over a picture: the viewer opens on that block. A touch on the picture itself is not used. */
+    val onOpenImage: (Int) -> Unit = {},
 ) {
     /** How the skeleton treats [block], leaving pictures, and formulas, code and tables (which have no first sentence), whole. */
     private fun skeletonLevel(block: Block): SkimLevel {
@@ -187,23 +258,28 @@ internal fun BlockItem(block: Block, env: BlockEnv, modifier: Modifier = Modifie
     key(index) {
         Column(modifier.fillMaxWidth()) {
             if (env.part?.first == index) PartStartMarker()
-            Row(Modifier.fillMaxWidth()) {
-                if (hasGutter) {
-                    Box(Modifier.followsBand().width(MarkGutter).heightIn(min = 48.dp), contentAlignment = Alignment.TopCenter) {
-                        if (marksHere != null) {
-                            IconButton(onClick = { env.onShowMarks(marksHere) }, modifier = Modifier.touchTarget().testTag("reader_mark_$index")) {
-                                Icon(
-                                    Icons.Filled.QuestionMark,
-                                    contentDescription = stringResource(R.string.reader_mark_description),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
+            Box(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().heightIn(min = if (hasGutter) MarkTarget else 0.dp)) {
+                    if (hasGutter) Spacer(Modifier.width(TextZoom.gutterDp(env.zoom).dp))
+                    Box(Modifier.weight(1f).padding(start = if (hasGutter) 0.dp else 16.dp, end = 16.dp)) {
+                        BlockContent(block, env)
                     }
                 }
-                Box(Modifier.weight(1f).padding(start = if (hasGutter) 0.dp else 16.dp, end = 16.dp)) {
-                    BlockContent(block, env)
+                if (hasGutter && marksHere != null) {
+                    // The button sits over the row, after the text, so that its whole 48 dp touch area is in front of the text and inside
+                    // its parent's bounds (a narrow gutter is less wide than the button, which then reaches over the start of the text).
+                    val gutter = TextZoom.gutterDp(env.zoom).dp
+                    IconButton(
+                        onClick = { env.onShowMarks(marksHere) },
+                        modifier = Modifier.align(Alignment.TopStart).offset(x = (gutter - MarkTarget) / 2).followsBand().size(MarkTarget).testTag("reader_mark_$index"),
+                    ) {
+                        Icon(
+                            Icons.Filled.QuestionMark,
+                            contentDescription = stringResource(R.string.reader_mark_description),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
             if (env.part?.last == index) {
@@ -220,34 +296,105 @@ internal fun BlockItem(block: Block, env: BlockEnv, modifier: Modifier = Modifie
 
 @Composable
 private fun BlockContent(block: Block, env: BlockEnv) {
-    val style = env.style
+    val tr = env.translation
     val dimFrom = env.dimFrom(block)
     val managed = env.skimManaged(block)
+    if (tr.display == TranslationDisplay.ORIGINAL || !block.isTranslatable) {
+        KindContent(block, env, Rendering.Original, dimFrom, managed)
+        return
+    }
+    // One lookup per block on screen: the view is never turned into a copy of the document.
+    val view = tr.view
+    val written = view?.get(block.index)?.takeIf { it.isWritten }
+    val failed = view != null && written == null && view.failure(block.index) != null
+    val waiting = view.isWaiting(block.index)
+    val shown = remember(block, written) { written?.asBlock(block) }
+    Column(Modifier.fillMaxWidth()) {
+        when (tr.display) {
+            TranslationDisplay.TRANSLATION ->
+                if (written != null && shown != null) {
+                    KindContent(shown, env, Rendering(written, block), dimFrom, managed)
+                } else {
+                    KindContent(block, env, Rendering(pending = waiting), dimFrom, managed)
+                    if (failed) FailedMark(block.index, env)
+                }
+            else -> {
+                KindContent(block, env, Rendering.Original, dimFrom, managed)
+                if (written != null && shown != null) {
+                    TranslatedUnder { KindContent(shown, env, Rendering(written, block, drivesFocus = false), dimFrom, managed) }
+                } else if (failed) {
+                    FailedMark(block.index, env)
+                }
+            }
+        }
+    }
+}
+
+/** The translation of a paragraph under it: a 3 dp rule in the secondary colour and a light tint, so that it reads as an aside. */
+@Composable
+private fun TranslatedUnder(content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .padding(top = 2.dp, bottom = 6.dp)
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .testTag("reader_translated_under"),
+    ) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.secondary))
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) { content() }
+    }
+}
+
+/** A passage the engine could not translate: it stays in the original, with a clear mark and a way to try again. */
+@Composable
+private fun FailedMark(block: Int, env: BlockEnv) {
+    Row(Modifier.fillMaxWidth().testTag("reader_translation_failed"), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(R.string.reader_tr_block_failed),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { env.translation.onRetranslate(block) }, modifier = Modifier.heightIn(min = 48.dp).testTag("reader_translation_retry")) {
+            Text(stringResource(R.string.reader_tr_block_retry))
+        }
+    }
+}
+
+@Composable
+private fun KindContent(block: Block, env: BlockEnv, rendering: Rendering, dimFrom: Int?, managed: Boolean) {
+    // One mapping from a block's kind to its style, shared with the zoom's style resolver (ReaderStyle.of).
+    val style = env.style.of(block)
     when (block.kind) {
         BlockKind.HEADING ->
-            RichText(
-                block, style.heading(block.level), env, dimFrom, managed,
-                Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() },
-            )
-        BlockKind.PARAGRAPH -> RichText(block, style.body, env, dimFrom, managed, Modifier.padding(vertical = 6.dp))
-        BlockKind.LIST_ITEM ->
-            Row(Modifier.padding(start = (20 * block.level.coerceIn(0, 6)).dp, top = 3.dp, bottom = 3.dp)) {
-                Text("•", style = style.body, modifier = Modifier.width(20.dp).clearAndSetSemantics { })
-                RichText(block, style.body, env, dimFrom, managed, Modifier.weight(1f))
+            RichText(block, style, env, dimFrom, managed, Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() }, rendering = rendering)
+        BlockKind.PARAGRAPH -> RichText(block, style, env, dimFrom, managed, Modifier.padding(vertical = 6.dp), rendering = rendering)
+        BlockKind.LIST_ITEM -> {
+            // The indent and the bullet's cell follow the text size: a fixed 20 dp cell cannot hold the bullet at 400 %.
+            val metrics = rememberReaderMetrics()
+            val body = metrics.bodyDp(env.zoom)
+            val indent = TextZoom.listIndentDp(block.level.coerceIn(0, 6), body, metrics.columnDp(env.zoom))
+            Row(Modifier.padding(start = indent.dp, top = 3.dp, bottom = 3.dp)) {
+                Text("•", style = style, modifier = Modifier.width(TextZoom.bulletCellDp(body).dp).clearAndSetSemantics { })
+                RichText(block, style, env, dimFrom, managed, Modifier.weight(1f), rendering = rendering)
             }
+        }
         BlockKind.QUOTE ->
             Row(Modifier.padding(vertical = 6.dp).height(IntrinsicSize.Min)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)))
                 Spacer(Modifier.width(12.dp))
-                RichText(block, style.quote, env, dimFrom, managed, Modifier.weight(1f))
+                RichText(block, style, env, dimFrom, managed, Modifier.weight(1f), rendering = rendering)
             }
-        BlockKind.CAPTION -> RichText(block, style.caption, env, dimFrom, managed, Modifier.padding(bottom = 10.dp))
-        BlockKind.FOOTNOTE, BlockKind.REFERENCE -> RichText(block, style.small, env, dimFrom, managed, Modifier.padding(vertical = 3.dp))
+        BlockKind.CAPTION -> RichText(block, style, env, dimFrom, managed, Modifier.padding(bottom = 10.dp), rendering = rendering)
+        BlockKind.FOOTNOTE, BlockKind.REFERENCE -> RichText(block, style, env, dimFrom, managed, Modifier.padding(vertical = 3.dp), rendering = rendering)
         BlockKind.IMAGE -> ImageBlock(block, env)
         BlockKind.FORMULA ->
             DimmableBox(block, env, managed) {
                 Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    RichText(block, style.formula, env, null, false, softWrap = false)
+                    RichText(block, style, env, null, false, softWrap = false)
                 }
             }
         BlockKind.CODE ->
@@ -260,7 +407,7 @@ private fun BlockContent(block: Block, env: BlockEnv) {
                         .horizontalScroll(rememberScrollState())
                         .padding(12.dp),
                 ) {
-                    RichText(block, style.code, env, null, false, softWrap = false)
+                    RichText(block, style, env, null, false, softWrap = false)
                 }
             }
         BlockKind.TABLE -> DimmableBox(block, env, managed) { TableBlock(block, env) }
@@ -275,7 +422,10 @@ private fun DimmableBox(block: Block, env: BlockEnv, managed: Boolean, content: 
     Box(touch.alpha(if (dimmed) 0.45f else 1f)) { content() }
 }
 
-/** The text of a block, with its inline formatting, skim dimming, marks, search matches and the spoken sentence. */
+/**
+ * The text of a block, with its inline formatting, skim dimming, marks, search matches and the spoken sentence. With a translation
+ * ([rendering]) the same things are carried over by sentences: the translated text is the block, [Rendering.source] the original.
+ */
 @Composable
 private fun RichText(
     block: Block,
@@ -285,30 +435,46 @@ private fun RichText(
     skimManaged: Boolean,
     modifier: Modifier = Modifier,
     softWrap: Boolean = true,
+    rendering: Rendering = Rendering.Original,
 ) {
     val index = block.index
+    val translated = rendering.translation
+    val source = rendering.source ?: block
     val marksHere = env.marks[index]
     val spokenHere = env.spoken?.takeIf { it.block == index }
-    val matchesHere = env.search?.byBlock?.get(index)
-    val currentHere = env.search?.currentMatch?.takeIf { it.block == index }
-    val emphasis = env.emphasis(block)
+    // The search works on the original text: while it is open the reader shows the original, so a translation has no matches.
+    val matchesHere = if (translated == null) env.search?.byBlock?.get(index) else null
+    val currentHere = if (translated == null) env.search?.currentMatch?.takeIf { it.block == index } else null
+    // The sentence put forward is the first one of the ORIGINAL; on a translation it is the translated sentences that carry it.
+    val emphasis = env.emphasis(source)
+    val shownDim = if (translated != null && dimFrom != null) mapDimFrom(source, translated, dimFrom) else dimFrom
     val overlay =
-        remember(block, dimFrom, emphasis, marksHere, spokenHere, matchesHere, currentHere) {
+        remember(block, shownDim, emphasis, marksHere, spokenHere, matchesHere, currentHere) {
             BlockOverlay(
-                dimFrom = dimFrom,
-                emphasis = emphasis,
-                passages = marksHere.orEmpty().map { it.range },
-                spoken = spokenHere?.let { spokenRange(block, it.sentence) },
+                dimFrom = shownDim,
+                emphasis = emphasis?.let { if (translated == null) it else mapSourceRange(source, translated, it) },
+                passages = marksHere.orEmpty().mapNotNull { if (translated == null) it.range else mapSourceRange(source, translated, it.range) },
+                spoken = spokenHere?.let { if (translated == null) spokenRange(block, it.sentence) else spokenRange(block, if (it.sentence < 0) -1 else translated.targetSentence(it.sentence)) },
                 matches = matchesHere.orEmpty().map { TextRange(it.start, it.end) },
                 currentMatch = currentHere?.let { TextRange(it.start, it.end) },
             )
         }
-    val annotated = remember(block, overlay, env.palette, env.linkListener) { buildBlockText(block, overlay, env.palette, env.linkListener) }
+    val locale = if (translated != null) env.translation.locale else null
+    val annotated = remember(block, overlay, env.palette, env.linkListener, locale) { buildBlockText(block, overlay, env.palette, env.linkListener, locale) }
     val layout = remember(index) { mutableStateOf<TextLayoutResult?>(null) }
+    // The text size the last layout was made at: after a change of size, the spoken sentence is brought into view only from a layout
+    // made at the new size, never from the old one that is still held until the text is measured again.
+    val layoutZoom = remember(index) { mutableFloatStateOf(Float.NaN) }
+    val zoomNow by rememberUpdatedState(env.zoom)
     val requester = remember { BringIntoViewRequester() }
+    // The text that holds the place for the zoom: the original, or the translation when it replaces it. In BOTH the translation under
+    // the original has its own, unrecorded tracker.
+    val unrecorded = remember { BlockLayoutRegistry() }
+    val track = rememberBlockTracker(if (rendering.drivesFocus) env.registry ?: unrecorded else unrecorded, index)
 
     val focus: TextRange? =
         when {
+            !rendering.drivesFocus -> null
             currentHere != null -> TextRange(currentHere.start, currentHere.end)
             spokenHere != null && env.follow -> overlay.spoken
             else -> null
@@ -317,47 +483,116 @@ private fun RichText(
     val focusToken = if (currentHere != null) searchFocusToken else env.followToken
     LaunchedEffect(focus, focusToken) {
         if (focus == null) return@LaunchedEffect
-        val measured = snapshotFlow { layout.value }.filterNotNull().first()
+        val measured = snapshotFlow { layout.value.takeIf { layoutZoom.floatValue == zoomNow } }.filterNotNull().first()
         requester.bringIntoView(focusRect(measured, focus, env.topMarginPx, env.bottomMarginPx))
     }
 
     val onToggle by rememberUpdatedState(env.onToggleReveal)
     val onSeek by rememberUpdatedState(env.onSeek)
+    val onLongPress by rememberUpdatedState(env.translation.onLongPress)
     val audioActive = env.audioActive
+    // A long press asks for the sentence and the word under the finger, in any display, on running text only, and only once the
+    // person has turned the translation on: before, a touch of any length is a touch.
+    val longPressable = block.isTranslatable && env.translation.longPressEnabled
+    val peekLabel = stringResource(R.string.reader_tr_block_action_peek)
+    val tagged = if (translated != null) textStyle.copy(localeList = env.translation.locale ?: textStyle.localeList) else textStyle
     Text(
         text = annotated,
-        style = textStyle,
+        style = tagged,
         softWrap = softWrap,
-        onTextLayout = { layout.value = it },
+        onTextLayout = {
+            layoutZoom.floatValue = env.zoom
+            layout.value = it
+            track.onTextLayout(it)
+        },
         modifier =
             modifier
                 .bringIntoViewRequester(requester)
                 .reportsLines(layout)
-                .textTap(enabled = skimManaged || audioActive, layout = layout) { offset ->
-                    when (tapAction(skimManaged, dimFrom, offset, audioActive)) {
+                .then(if (rendering.pending) Modifier.alpha(0.72f) else Modifier)
+                .then(
+                    if (longPressable) {
+                        Modifier.semantics { customActions = listOf(CustomAccessibilityAction(peekLabel) { onLongPress(index, 0, translated != null); true }) }
+                    } else {
+                        Modifier
+                    },
+                )
+                .textGestures(
+                    tapEnabled = skimManaged || audioActive,
+                    longPressEnabled = longPressable,
+                    layout = layout,
+                    onLongPress = { offset -> onLongPress(index, offset, translated != null) },
+                ) { offset ->
+                    when (tapAction(skimManaged, shownDim, offset, audioActive)) {
                         TapAction.TOGGLE_REVEAL -> {
                             onToggle(index)
                             true
                         }
                         TapAction.SEEK_VOICE -> {
-                            onSeek(index, block.sentenceAt(offset).coerceAtLeast(0))
+                            onSeek(index, if (translated == null) block.sentenceAt(offset).coerceAtLeast(0) else sourceSentenceAt(block, translated, offset))
                             true
                         }
                         TapAction.NONE -> false
                     }
-                },
+                }
+                // Last, after the padding and the weight above: the tracker reports the text's own corner.
+                .then(track.modifier),
     )
 }
 
 /**
- * A touch on text. [onTap] gets the character offset and says whether it used the touch: if it did not, the touch is left unconsumed
- * and reaches the screen (turning a page, showing the bars). A link inside the text takes its own touch before this sees it.
+ * Touches on text. A short touch gives [onTap] the character offset; it says whether it used the touch: if it did not, the touch is
+ * left unconsumed and reaches the screen (turning a page, showing the bars). A press that lasts calls [onLongPress] and takes the
+ * whole gesture, so that the bars do not toggle, nothing is revealed, the voice does not move and the page does not turn. A touch that
+ * moves is a scroll and is not touched. A link inside the text takes its own touch before this sees it.
  */
-private fun Modifier.textTap(enabled: Boolean, layout: MutableState<TextLayoutResult?>, onTap: (Int) -> Boolean): Modifier {
-    if (!enabled) return this
-    return pointerInput(layout) {
+private fun Modifier.textGestures(
+    tapEnabled: Boolean,
+    longPressEnabled: Boolean,
+    layout: MutableState<TextLayoutResult?>,
+    onLongPress: (Int) -> Unit,
+    onTap: (Int) -> Boolean,
+): Modifier {
+    if (!tapEnabled && !longPressEnabled) return this
+    return pointerInput(layout, tapEnabled, longPressEnabled) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (longPressEnabled) {
+                // Within the long-press time: the finger lifts (a tap), moves away or is taken by the list (a scroll), or stays.
+                var up: PointerInputChange? = null
+                var gone = false
+                val slop = viewConfiguration.touchSlop
+                val settled =
+                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val changes = awaitPointerEvent().changes
+                            val change = changes.firstOrNull { it.id == down.id }
+                            when {
+                                // A second finger is a pinch in the making, not a long press.
+                                changes.count { it.pressed } > 1 -> gone = true
+                                change == null || change.isConsumed || (change.position - down.position).getDistance() > slop -> gone = true
+                                !change.pressed -> up = change
+                                else -> continue
+                            }
+                            break
+                        }
+                    }
+                if (settled == null) {
+                    val offset = layout.value?.getOffsetForPosition(down.position)
+                    if (offset != null) onLongPress(offset)
+                    // The rest of the gesture is ours, up to the finger lifting: the screen sees no touch.
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                    return@awaitEachGesture
+                }
+                val lifted = up
+                if (gone || !tapEnabled || lifted == null) return@awaitEachGesture
+                val measured = layout.value ?: return@awaitEachGesture
+                if (onTap(measured.getOffsetForPosition(lifted.position))) lifted.consume()
+                return@awaitEachGesture
+            }
             val up = waitForUpOrCancellation() ?: return@awaitEachGesture
             val measured = layout.value ?: return@awaitEachGesture
             if (onTap(measured.getOffsetForPosition(up.position))) up.consume()
@@ -395,7 +630,9 @@ private fun ImageBlock(block: Block, env: BlockEnv) {
             if (path == null) {
                 ImageLoad.Missing
             } else {
-                withContext(Dispatchers.IO) { decodeSampledBitmap(path, widthPx)?.let { ImageLoad.Loaded(it) } ?: ImageLoad.Missing }
+                withContext(Dispatchers.IO) {
+                    decodeSampledBitmap(path, widthPx)?.let { ImageLoad.Loaded(it) } ?: ImageLoad.Missing
+                }
             }
     }
     DisposableEffect(loadState) {
@@ -404,13 +641,7 @@ private fun ImageBlock(block: Block, env: BlockEnv) {
     val load = loadState.value
     val description = block.text.ifBlank { stringResource(R.string.reader_image_default) }
     when (val current = load) {
-        is ImageLoad.Loaded ->
-            Image(
-                bitmap = remember(current.bitmap) { current.bitmap.asImageBitmap() },
-                contentDescription = description,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = minOf(560.dp, LocalBlockMaxHeight.current)).padding(vertical = 8.dp),
-            )
+        is ImageLoad.Loaded -> PictureWithViewerButton(current.bitmap, description, block.index, env)
         else ->
             Box(
                 Modifier
@@ -435,6 +666,77 @@ private fun ImageBlock(block: Block, env: BlockEnv) {
     }
 }
 
+/**
+ * A picture as it has always been drawn: the width of the column, never higher than 560 dp or than the page of a spread (the padding
+ * counts in that height), the picture centred in what is left. A touch on it is not used here, so it reaches the reader: it turns the
+ * page or shows the bars. The viewer opens from a small button over the corner of the picture itself, when the picture is big enough
+ * to carry it ([PICTURE_BUTTON_MIN_DP]).
+ */
+@Composable
+private fun PictureWithViewerButton(bitmap: Bitmap, description: String, index: Int, env: BlockEnv) {
+    val density = LocalDensity.current
+    var drawn by remember { mutableStateOf(IntSize.Zero) }
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    // Where the picture really is inside the box that holds it (Fit leaves a band on the sides or above and below), in dp.
+    val shown = pictureRect(drawn.width.toFloat(), drawn.height.toFloat(), bitmap.width.toFloat(), bitmap.height.toFloat())
+    Box(Modifier.fillMaxWidth().heightIn(max = minOf(PICTURE_MAX_HEIGHT_DP.dp, LocalBlockMaxHeight.current)).padding(vertical = 8.dp)) {
+        Image(
+            bitmap = image,
+            contentDescription = description,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().onSizeChanged { drawn = it }.testTag("reader_image_$index"),
+        )
+        if (shown != null) {
+            val widthDp = with(density) { shown.width.toDp() }
+            val heightDp = with(density) { shown.height.toDp() }
+            if (minOf(widthDp, heightDp) >= PICTURE_BUTTON_MIN_DP.dp) {
+                val openLabel = stringResource(R.string.reader_image_open)
+                IconButton(
+                    onClick = { env.onOpenImage(index) },
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = with(density) { shown.right.toDp() } - MarkTarget - 4.dp, y = with(density) { shown.top.toDp() } + 4.dp)
+                            .size(MarkTarget)
+                            .testTag("reader_image_open_$index"),
+                ) {
+                    Box(
+                        Modifier.size(32.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.OpenInFull,
+                            contentDescription = openLabel,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The tallest a picture of the flow may be, as it always was. */
+private const val PICTURE_MAX_HEIGHT_DP = 560
+
+/** A picture whose shorter side is under this many dp gets no button: the button (48 dp) would hide a good part of it, and the viewer has nothing to show. */
+internal const val PICTURE_BUTTON_MIN_DP = 120
+
+/**
+ * The rectangle a bitmap of [bitmapWidth] x [bitmapHeight] takes when it is fitted and centred in a box of [boxWidth] x [boxHeight]
+ * (the box's top left is the origin), or null while the box is not measured.
+ */
+internal fun pictureRect(boxWidth: Float, boxHeight: Float, bitmapWidth: Float, bitmapHeight: Float): Rect? {
+    if (boxWidth <= 0f || boxHeight <= 0f || bitmapWidth <= 0f || bitmapHeight <= 0f) return null
+    val scale = minOf(boxWidth / bitmapWidth, boxHeight / bitmapHeight)
+    val width = bitmapWidth * scale
+    val height = bitmapHeight * scale
+    val left = (boxWidth - width) / 2f
+    val top = (boxHeight - height) / 2f
+    return Rect(left, top, left + width, top + height)
+}
+
 @Composable
 private fun TableBlock(block: Block, env: BlockEnv) {
     val rows = remember(block.text) { parseTable(block.text) }
@@ -443,10 +745,13 @@ private fun TableBlock(block: Block, env: BlockEnv) {
     val textStyle = env.style.table
     val density = LocalDensity.current
     val widths =
-        remember(rows, textStyle.fontSize, density) {
+        remember(rows, textStyle.fontSize, density, env.zoom) {
             List(columns) { column ->
                 val longest = rows.maxOf { it[column].text.length }.coerceIn(3, 30)
-                with(density) { (longest * 0.56f * textStyle.fontSize.value).sp.toDp() + 20.dp }.coerceIn(64.dp, 260.dp)
+                // The cell's width follows its text, which grows with the zoom; only its upper bound grows above 100 %. A floor that grew
+                // too would make a column of two digits wider than the screen at 400 %.
+                with(density) { (longest * 0.56f * textStyle.fontSize.value).sp.toDp() + 20.dp }
+                    .coerceIn(TextZoom.tableCellMinDp(1f).dp, TextZoom.tableCellMaxDp(env.zoom).dp)
             }
         }
     val outline = MaterialTheme.colorScheme.outlineVariant

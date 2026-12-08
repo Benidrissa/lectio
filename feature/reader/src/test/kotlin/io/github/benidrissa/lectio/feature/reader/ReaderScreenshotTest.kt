@@ -139,7 +139,7 @@ class ReaderScreenshotTest {
     private fun display(theme: ThemeMode) {
         render(FakeGraph(), theme)
         compose.onNodeWithTag("reader_tool_display").performClick()
-        compose.await { compose.exists("reader_font_scale_more") }
+        compose.await { compose.exists("text_size_larger") }
         shoot("display", theme)
     }
 

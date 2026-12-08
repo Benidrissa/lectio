@@ -145,7 +145,6 @@ class SettingsLogicTest {
     fun `sliders move in tenths and the reading speed in tens`() {
         assertEquals(1.2f, roundToTenth(1.2000001f), 0f)
         assertEquals(0.8f, roundToTenth(0.79999f), 0f)
-        assertEquals(11, sliderSteps(FONT_SCALE_MIN, FONT_SCALE_MAX, 0.1f))
         assertEquals(7, sliderSteps(LINE_SPACING_MIN, LINE_SPACING_MAX, 0.1f))
         assertEquals(230, roundWordsPerMinute(232f))
         assertEquals(240, roundWordsPerMinute(236f))

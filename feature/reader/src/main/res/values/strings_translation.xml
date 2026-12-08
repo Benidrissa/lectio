@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Entry points -->
+    <string name="reader_tr_action">Traduction</string>
+    <string name="reader_tr_menu">Traduction</string>
+
+    <!-- Honest notes, said wherever translation is offered -->
+    <string name="reader_tr_note">Traduction automatique&#160;: elle peut contenir des erreurs. En cas de doute, le texte original fait foi.</string>
+    <string name="reader_tr_cost">La traduction est facturée par Anthropic sur votre clé&#160;: comptez quelques centimes de dollar par page.</string>
+
+    <!-- Translation sheet -->
+    <string name="reader_tr_title">Traduction</string>
+    <string name="reader_tr_language_label">Langue du document</string>
+    <string name="reader_tr_language_unknown_title">À préciser</string>
+    <string name="reader_tr_language_unknown_description">Choisissez la langue dans laquelle le document est écrit</string>
+    <string name="reader_tr_language_fr_title">Français</string>
+    <string name="reader_tr_language_fr_description">Le texte est traduit en anglais</string>
+    <string name="reader_tr_language_en_title">Anglais</string>
+    <string name="reader_tr_language_en_description">Le texte est traduit en français</string>
+    <string name="reader_tr_direction_fr_en">Du français vers l\'anglais</string>
+    <string name="reader_tr_direction_en_fr">De l\'anglais vers le français</string>
+    <string name="reader_tr_direction_ask">Pour traduire, dites dans quelle langue ce document est écrit.</string>
+    <string name="reader_tr_display_label">Affichage</string>
+    <string name="reader_tr_display_original_title">Texte original</string>
+    <string name="reader_tr_display_original_description">Le document tel qu\'il a été écrit</string>
+    <string name="reader_tr_display_translation_title">Traduction</string>
+    <string name="reader_tr_display_translation_description">La traduction remplace le texte</string>
+    <string name="reader_tr_display_both_title">Les deux</string>
+    <string name="reader_tr_display_both_description">Chaque paragraphe, puis sa traduction dessous</string>
+    <string name="reader_tr_engine_cloud">Moteur&#160;: Claude, avec votre clé</string>
+    <string name="reader_tr_engine_local">Moteur&#160;: modèle du téléphone</string>
+    <string name="reader_tr_engine_none">Moteur&#160;: aucun pour le moment</string>
+    <string name="reader_tr_spent_none">Rien n\'a été dépensé pour ce document.</string>
+    <string name="reader_tr_spent">Environ %1$s dépensés pour ce document</string>
+    <string name="reader_tr_spent_less">Moins de 0,01&#160;$ dépensés pour ce document</string>
+    <string name="reader_tr_scope_note">Seul ce que vous lisez, et quelques pages d\'avance, est traduit. Les tableaux le sont aussi, cellule par cellule&#160;; le code, les formules, les images et les références bibliographiques restent tels quels.</string>
+    <string name="reader_tr_longpress_hint">Un appui long sur un passage en montre la traduction.</string>
+    <string name="reader_tr_scope_note_no_ahead">Seul ce que vous lisez est traduit. Les tableaux le sont aussi, cellule par cellule&#160;; le code, les formules, les images et les références bibliographiques restent tels quels.</string>
+
+    <!-- Strip under the top bar -->
+    <string name="reader_tr_strip_translation">Traduction en %1$s · Voir l\'original</string>
+    <string name="reader_tr_strip_both">Texte et traduction · Voir l\'original</string>
+    <string name="reader_tr_strip_original">Texte original · Voir la traduction</string>
+    <string name="reader_tr_strip_working">Traduction en cours… · Voir l\'original</string>
+    <string name="reader_tr_strip_description_to_original">Voir le texte original</string>
+    <string name="reader_tr_strip_description_to_translation">Voir la traduction</string>
+    <string name="reader_tr_lang_french">français</string>
+    <string name="reader_tr_lang_english">anglais</string>
+
+    <!-- First use -->
+    <string name="reader_tr_setup_title">Traduire avec Claude</string>
+    <string name="reader_tr_setup_sent">Le passage que vous lisez et quelques pages d\'avance sont envoyés à Anthropic pour être traduits, avec le titre du document, celui de la section, quelques lignes voisines pour le contexte et les termes déjà choisis&#160;; rien d\'autre, et rien tant que le texte original est affiché, hormis le passage ou le mot sur lequel vous appuyez longuement.</string>
+    <string name="reader_tr_setup_sent_no_ahead">Le passage que vous lisez est envoyé à Anthropic pour être traduit, avec le titre du document, celui de la section, quelques lignes voisines pour le contexte et les termes déjà choisis&#160;; rien d\'autre, et rien tant que le texte original est affiché, hormis le passage ou le mot sur lequel vous appuyez longuement.</string>
+    <string name="reader_tr_setup_agreement">Rien ne part sans votre accord. Cet accord couvre aussi les questions de l\'IA.</string>
+    <string name="reader_tr_setup_key_stored">Votre clé est déjà enregistrée sur ce téléphone&#160;: il ne manque que votre accord.</string>
+    <string name="reader_tr_setup_failed">L\'enregistrement n\'a pas abouti&#160;: vérifiez la clé et réessayez.</string>
+    <string name="reader_tr_setup_key_label">Clé d\'API Anthropic</string>
+    <string name="reader_tr_setup_key_help">Vous la créez dans votre compte Anthropic. Elle reste sur ce téléphone.</string>
+    <string name="reader_tr_setup_key_show">Afficher la clé</string>
+    <string name="reader_tr_setup_key_hide">Masquer la clé</string>
+    <string name="reader_tr_setup_consent">J\'accepte que les passages à traduire soient envoyés à Anthropic</string>
+    <string name="reader_tr_setup_save">Enregistrer et traduire</string>
+    <string name="reader_tr_setup_save_peek">Enregistrer et voir l\'aperçu</string>
+    <string name="reader_tr_setup_confirm_intro">Vous avez déjà donné votre accord pour les questions de l\'IA. La traduction envoie aussi du texte à Anthropic&#160;: elle demande donc votre accord, une seule fois.</string>
+    <string name="reader_tr_setup_confirm">Oui, traduire avec Claude</string>
+    <string name="reader_tr_setup_confirm_peek">Oui, voir l\'aperçu avec Claude</string>
+    <string name="reader_tr_setup_no_model">Vous pouvez aussi installer un modèle sur le téléphone&#160;: Réglages, IA. Rien ne part alors de l\'appareil, mais la traduction est nettement moins bonne.</string>
+    <string name="reader_tr_phone_note">Le modèle du téléphone traduit&#160;; sa qualité est nettement plus basse que celle de Claude.</string>
+    <string name="reader_tr_phone_add_key">Ajouter une clé</string>
+    <string name="reader_tr_setup_local_title">Sans envoyer de texte</string>
+    <string name="reader_tr_setup_local_warning">Le modèle du téléphone ne fait rien partir de l\'appareil, mais sa traduction est nettement moins bonne et plus lente.</string>
+    <string name="reader_tr_setup_local_button">Utiliser le modèle du téléphone</string>
+
+    <!-- Problem card -->
+    <string name="reader_tr_problem_no_engine">Aucune traduction n\'est possible pour le moment&#160;: il manque votre clé et votre accord.</string>
+    <string name="reader_tr_problem_consent">Vous avez retiré votre accord&#160;: plus rien n\'est envoyé pour être traduit.</string>
+    <string name="reader_tr_problem_key">La clé n\'a pas été acceptée par Anthropic.</string>
+    <string name="reader_tr_problem_billing">Le crédit de votre compte Anthropic est épuisé, ou sa limite de dépense est atteinte.</string>
+    <string name="reader_tr_problem_offline">Pas de connexion.</string>
+    <string name="reader_tr_problem_busy">Le service est occupé.</string>
+    <string name="reader_tr_problem_memory">Le téléphone n\'a pas pu faire fonctionner son modèle&#160;: il manque de mémoire.</string>
+    <string name="reader_tr_problem_spending">La traduction de ce document a coûté environ %1$s. Continuer&#160;?</string>
+    <string name="reader_tr_problem_same">Ce texte semble déjà être en %1$s.</string>
+    <string name="reader_tr_problem_quality">Plusieurs passages n\'ont pas pu être traduits correctement. La traduction est arrêtée.</string>
+    <string name="reader_tr_action_configure">Configurer</string>
+    <string name="reader_tr_action_fix_key">Corriger la clé</string>
+    <string name="reader_tr_action_retry">Réessayer</string>
+    <string name="reader_tr_action_phone">Continuer avec le modèle du téléphone</string>
+    <string name="reader_tr_action_continue">Continuer</string>
+    <string name="reader_tr_action_original">Voir l\'original</string>
+    <string name="reader_tr_action_change_language">Changer la langue du document</string>
+    <string name="reader_tr_phone_warning">La qualité du modèle du téléphone est nettement plus basse.</string>
+
+    <!-- Blocks -->
+    <string name="reader_tr_block_failed">Ce passage n\'a pas pu être traduit.</string>
+    <string name="reader_tr_block_retry">Réessayer</string>
+    <string name="reader_tr_block_action_peek">Traduire la première phrase</string>
+
+    <!-- Peek -->
+    <string name="reader_tr_peek_title">Aperçu de la traduction</string>
+    <string name="reader_tr_peek_original">Original</string>
+    <string name="reader_tr_peek_translation">Traduction</string>
+    <string name="reader_tr_peek_waiting">Traduction en cours…</string>
+    <string name="reader_tr_peek_failed">Ce passage n\'a pas pu être traduit.</string>
+    <string name="reader_tr_peek_word">Mot touché&#160;: %1$s</string>
+    <string name="reader_tr_peek_word_loading">Recherche du sens…</string>
+    <string name="reader_tr_peek_word_failed">Le sens de ce mot n\'a pas pu être trouvé.</string>
+    <string name="reader_tr_peek_others">Autres sens&#160;: %1$s</string>
+    <string name="reader_tr_peek_from_here">Traduire à partir d\'ici</string>
+    <string name="reader_tr_peek_close">Fermer</string>
+</resources>

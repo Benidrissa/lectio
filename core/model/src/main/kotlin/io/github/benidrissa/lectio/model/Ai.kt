@@ -2,23 +2,107 @@ package io.github.benidrissa.lectio.model
 
 import kotlinx.coroutines.flow.StateFlow
 
+/** Which model may answer one request. */
+enum class LlmRoute {
+    /** What the person chose in the settings ([AiPreference]), as [LlmClient.ready] describes it. What every request gets unless it says otherwise. */
+    PREFERENCE,
+
+    /** The cloud model, whatever the general preference is, and only with the person's key and agreement. Never falls back on the phone's model. */
+    CLOUD,
+
+    /** The model on the phone, and nothing else: no network is used. */
+    LOCAL,
+}
+
+/** How much the cloud model thinks before it answers: more is slower and dearer. The model on the phone ignores it. */
+enum class LlmEffort { LOW, MEDIUM, HIGH }
+
+/** What a call used, as the service reports it. Thinking tokens are part of [outputTokens]. */
+data class LlmUsage(
+    val inputTokens: Int,
+    val outputTokens: Int,
+    val thinkingTokens: Int = 0,
+    val cacheReadTokens: Int = 0,
+    val cacheWriteTokens: Int = 0,
+)
+
+/** The cause behind a failure when the caller can do something about it. Callers that do not care read [LlmFailure] only. */
+enum class LlmDetail {
+    NONE,
+
+    /** The model declined to answer (its safety classifiers), also on the fallback model. Asking again with less text may pass. */
+    REFUSED,
+
+    /** The answer was cut at the output limit and nothing usable came before the cut. */
+    TRUNCATED,
+
+    /** The model answered with no text. */
+    EMPTY,
+
+    /** The service is overloaded or failing (5xx, 529): worth waiting for. */
+    OVERLOADED,
+
+    /** The account has a billing problem: asking again is pointless until the person fixes it. */
+    BILLING,
+
+    /** The request does not fit the model's working memory (the model on the phone). */
+    TOO_LONG,
+
+    /** The model did not answer in time: the network or the service is slow. Waiting and asking again is the usual cure. */
+    TIMEOUT,
+}
+
 data class LlmRequest(
     val system: String? = null,
     val prompt: String,
     val maxOutputTokens: Int = 700,
     val temperature: Float = 0.2f,
+    /** Who may answer. The default follows the person's general choice. */
+    val route: LlmRoute = LlmRoute.PREFERENCE,
+    /** Cloud only. Null keeps the module's default (the lowest). Keep it the same for requests that share a [system], or the cache is lost. */
+    val effort: LlmEffort? = null,
+    /** Cloud only: ask the service to keep [system] in its cache for a few minutes, which makes the next requests with the same text cheaper. */
+    val cacheSystem: Boolean = false,
 )
 
-data class LlmReply(val text: String, val engine: AiEngineKind, val model: String)
+data class LlmReply(
+    val text: String,
+    val engine: AiEngineKind,
+    val model: String,
+    /** True when the answer was cut at the output limit: [text] is what came before the cut. */
+    val truncated: Boolean = false,
+    /** Null when the model on the phone answered, or the service did not say. */
+    val usage: LlmUsage? = null,
+)
 
 enum class LlmFailure { NOT_READY, OUT_OF_MEMORY, NETWORK, UNAUTHORIZED, RATE_LIMITED, OTHER }
 
-class LlmException(val failure: LlmFailure, message: String? = null, cause: Throwable? = null) : Exception(message, cause)
+class LlmException(
+    val failure: LlmFailure,
+    message: String? = null,
+    cause: Throwable? = null,
+    val detail: LlmDetail = LlmDetail.NONE,
+    /** What the request used when the service did answer, and so billed it: a refusal, an answer cut short, an empty answer. */
+    val usage: LlmUsage? = null,
+) : Exception(message, cause)
 
 /** A language model, on the phone or in the cloud. The document text only goes to the cloud with explicit agreement. */
 interface LlmClient {
     /** Which model would answer now ([AiEngineKind.LOCAL_MODEL] or [AiEngineKind.CLOUD]), or null when none is ready. */
     suspend fun ready(): AiEngineKind?
+
+    /**
+     * Which model would answer a request sent with [route]. The default asks [ready] and keeps the answer only if it is the model the
+     * route names, which is right for any client that does not know routes (a test double, say).
+     */
+    suspend fun ready(route: LlmRoute): AiEngineKind? {
+        val engine = ready()
+        return when (route) {
+            LlmRoute.PREFERENCE -> engine
+            LlmRoute.CLOUD -> engine.takeIf { it == AiEngineKind.CLOUD }
+            LlmRoute.LOCAL -> engine.takeIf { it == AiEngineKind.LOCAL_MODEL }
+        }
+    }
 
     /** Throws [LlmException]. */
     suspend fun complete(request: LlmRequest): LlmReply

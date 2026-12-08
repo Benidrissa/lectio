@@ -2,6 +2,7 @@ package io.github.benidrissa.lectio.feature.settings
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +16,7 @@ import io.github.benidrissa.lectio.model.ReaderFont
 import io.github.benidrissa.lectio.model.ReaderSettings
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.testing.FakeGraph
+import io.github.benidrissa.lectio.ui.zoom.TextSizeControlTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,26 +102,39 @@ class PrivacyDisplayTest {
     }
 
     @Test
-    fun `the text size and the line spacing are saved when the slider is released`() {
+    fun `the text size is changed by the buttons and the line spacing by its slider`() {
         open(SettingsPage.DISPLAY)
-        slide("Taille du texte", 1.5f)
-        assertEquals(1.5f, settings.reader.fontScale, 0.001f)
+        compose.tap(TextSizeControlTags.LARGER)
+        assertEquals(1.1f, settings.reader.fontScale, 0.001f)
+        compose.tap(TextSizeControlTags.SMALLER)
+        compose.tap(TextSizeControlTags.SMALLER)
+        assertEquals(0.9f, settings.reader.fontScale, 0.001f)
         slide("Interligne", 1.8f)
         assertEquals(1.8f, settings.reader.lineSpacing, 0.001f)
+        compose.tap(TextSizeControlTags.RESET)
+        assertEquals(1f, settings.reader.fontScale, 0.001f)
         // The other reader settings are untouched.
         assertEquals(ReaderSettings().font, settings.reader.font)
         assertEquals(ReaderSettings().keepScreenOn, settings.reader.keepScreenOn)
     }
 
     @Test
-    fun `the sliders keep to the limits of the reader`() {
+    fun `the text size goes from 80 to 400 percent and no further`() {
         open(SettingsPage.DISPLAY)
-        slide("Taille du texte", 99f)
-        assertEquals(2.0f, settings.reader.fontScale, 0.001f)
-        slide("Taille du texte", -5f)
+        repeat(20) { compose.tap(TextSizeControlTags.LARGER) }
+        assertEquals(4.0f, settings.reader.fontScale, 0.001f)
+        compose.onNodeWithTag(TextSizeControlTags.LARGER).assertIsNotEnabled()
+        repeat(20) { compose.tap(TextSizeControlTags.SMALLER) }
         assertEquals(0.8f, settings.reader.fontScale, 0.001f)
+        compose.onNodeWithTag(TextSizeControlTags.SMALLER).assertIsNotEnabled()
         slide("Interligne", 0f)
         assertEquals(1.2f, settings.reader.lineSpacing, 0.001f)
+    }
+
+    @Test
+    fun `the page says that its size adds to the size of the phone`() {
+        open(SettingsPage.DISPLAY)
+        compose.onNodeWithText("La taille choisie ici s'ajoute à la taille de police de votre téléphone.").performScrollTo().assertIsDisplayed()
     }
 
     @Test
