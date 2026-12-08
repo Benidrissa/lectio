@@ -163,6 +163,8 @@ internal class DocumentRepositoryImpl(
 
     override suspend fun setDocType(id: String, type: DocType?) = dao.setTypeOverride(id, type?.name)
 
+    override suspend fun setLanguage(id: String, language: String) = dao.setLanguage(id, language)
+
     override suspend fun setFinished(id: String, finished: Boolean) = dao.setFinished(id, finished, clock())
 
     override suspend fun rename(id: String, title: String) {

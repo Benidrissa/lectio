@@ -23,7 +23,6 @@
     <!-- Status and errors -->
     <string name="player_status_preparing">Préparation de la voix…</string>
     <string name="player_status_buffering">La voix prépare la suite…</string>
-    <string name="player_error_no_voice">Aucune voix naturelle n\'est prête.</string>
     <string name="player_error_voice_failed">La voix n\'a pas pu être générée.</string>
     <string name="player_error_storage_full">Il n\'y a plus assez de place sur le téléphone pour préparer la suite.</string>
     <string name="player_error_other">La lecture à voix haute s\'est interrompue.</string>
@@ -66,7 +65,6 @@
     <string name="player_ai_voice">Cette voix est générée par une IA.</string>
     <string name="player_voice_change">Changer de voix</string>
     <string name="player_voice_choose">Choisir une voix</string>
-    <string name="player_voice_none">Aucune voix n\'est choisie pour l\'instant.</string>
 
     <!-- Sheet: prepare everything -->
     <string name="player_section_prepare">Préparer tout l\'audio</string>

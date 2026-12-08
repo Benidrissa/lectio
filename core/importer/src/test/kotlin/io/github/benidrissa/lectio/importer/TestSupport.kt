@@ -214,6 +214,8 @@ internal class FakeDocuments : DocumentRepository {
 
     override suspend fun setDocType(id: String, type: DocType?) = unused()
 
+    override suspend fun setLanguage(id: String, language: String) = unused()
+
     override suspend fun setFinished(id: String, finished: Boolean) = unused()
 
     override suspend fun rename(id: String, title: String) = unused()

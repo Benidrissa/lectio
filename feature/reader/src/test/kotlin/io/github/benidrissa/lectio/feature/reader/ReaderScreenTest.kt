@@ -360,7 +360,7 @@ class ReaderScreenTest {
         show(graph)
         compose.onNodeWithTag("reader_tool_audio").performClick()
         compose.await { compose.exists("reader_sheet") }
-        compose.onNodeWithText("Aucune voix naturelle n'est prête").assertIsDisplayed()
+        compose.onNodeWithText("Aucune voix n'est prête pour lire en français").assertIsDisplayed()
         compose.onNode(hasText("jamais sur une voix robotique", substring = true)).assertExists()
         assertNull(graph.audio.request)
         compose.onNodeWithTag("reader_choose_voice").performClick()

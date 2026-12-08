@@ -371,7 +371,7 @@ class ReaderViewModelTest {
             val h = Harness(this, graph)
             h.vm.onAudioClicked()
             h.run()
-            assertEquals(ReaderSheet.NoVoice(AudioAvailability.NEEDS_DOWNLOAD), h.state.sheet)
+            assertEquals(AudioAvailability.NEEDS_DOWNLOAD, (h.state.sheet as ReaderSheet.NoVoice).availability)
             assertNull(graph.audio.request)
             assertFalse(h.state.audioActive)
         }
@@ -384,7 +384,7 @@ class ReaderViewModelTest {
             // The phone's voice is there but nobody has listened to it and accepted it yet: that is what FakeGraph starts with.
             h.vm.onAudioClicked()
             h.run()
-            assertEquals(ReaderSheet.NoVoice(AudioAvailability.NEEDS_VALIDATION), h.state.sheet)
+            assertEquals(AudioAvailability.NEEDS_VALIDATION, (h.state.sheet as ReaderSheet.NoVoice).availability)
             assertNull(graph.audio.request)
         }
 
@@ -560,7 +560,7 @@ class ReaderViewModelTest {
             without.voices.set(emptyList())
             val h = Harness(this, without, sessionId = without.startSession(ReadingPlan(listen = true)))
             assertNull(without.audio.request)
-            assertEquals(ReaderSheet.NoVoice(AudioAvailability.NEEDS_DOWNLOAD), h.state.sheet)
+            assertEquals(AudioAvailability.NEEDS_DOWNLOAD, (h.state.sheet as ReaderSheet.NoVoice).availability)
         }
 
     @Test
@@ -598,7 +598,7 @@ class ReaderViewModelTest {
             assertEquals(ReaderNotice.AUDIO_FAILED, h.state.notice)
             graph.audio.set(AudioState(status = AudioStatus.ERROR, documentId = Samples.ARTICLE_ID, error = AudioError.NO_VOICE))
             h.run()
-            assertEquals(ReaderSheet.NoVoice(AudioAvailability.NEEDS_DOWNLOAD), h.state.sheet)
+            assertEquals(AudioAvailability.NEEDS_VALIDATION, (h.state.sheet as ReaderSheet.NoVoice).availability)
         }
 
     @Test

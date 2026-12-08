@@ -30,7 +30,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal data class EngineSummary(val packageName: String, val label: String)
 
-internal data class ScanResult(val engines: List<EngineSummary>, val candidates: List<SystemVoiceCandidate>)
+/**
+ * What a look at the phone found. [incomplete] says that the speech service or one of its engines did not answer, or failed to
+ * list its voices: voices that are on the phone may be absent from [candidates], and the look is worth making again.
+ */
+internal data class ScanResult(
+    val engines: List<EngineSummary>,
+    val candidates: List<SystemVoiceCandidate>,
+    val incomplete: Boolean = false,
+)
 
 /** Looks at the speech engines installed on the phone and the voices of each. */
 internal interface SystemVoiceScanner {
@@ -66,13 +74,16 @@ internal suspend fun openTts(context: Context, enginePackage: String?, timeoutMs
 
 internal class AndroidSystemVoiceScanner(private val context: Context) : SystemVoiceScanner {
     override suspend fun scan(): ScanResult {
-        val probe = openTts(context, null) ?: return ScanResult(emptyList(), emptyList())
+        // No answer from the speech service of the phone: nothing is known of its voices.
+        val probe = openTts(context, null) ?: return ScanResult(emptyList(), emptyList(), incomplete = true)
+        var incomplete = false
         val engines =
             try {
                 withContext(Dispatchers.IO) { probe.engines.map { EngineSummary(it.name, it.label ?: it.name) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                incomplete = true
                 emptyList()
             } finally {
                 runCatching { probe.shutdown() }
@@ -81,19 +92,25 @@ internal class AndroidSystemVoiceScanner(private val context: Context) : SystemV
         for (engine in engines) {
             // A robotic engine is refused whatever it declares: there is no point in binding it to list its voices.
             if (SystemVoicePolicy.isRoboticEngine(engine.packageName)) continue
-            val tts = openTts(context, engine.packageName) ?: continue
+            val tts = openTts(context, engine.packageName)
+            if (tts == null) {
+                // The engine did not answer (it may still be starting): its voices are missing from this look.
+                incomplete = true
+                continue
+            }
             try {
                 val voices = withContext(Dispatchers.IO) { tts.voices?.toList().orEmpty() }
                 for (v in voices) candidates.add(candidateOf(engine, v))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // An engine that fails to list its voices is simply absent from the list.
+                // An engine that fails to list its voices is absent from the list, and the look is to be made again.
+                incomplete = true
             } finally {
                 runCatching { tts.shutdown() }
             }
         }
-        return ScanResult(engines, candidates)
+        return ScanResult(engines, candidates, incomplete)
     }
 
     private fun candidateOf(engine: EngineSummary, v: Voice) =

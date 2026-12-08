@@ -187,7 +187,7 @@ class MiniBarTest {
         val graph = FakeGraph()
         graph.audio.set(AudioState(status = AudioStatus.ERROR, documentId = "doc", title = "Un texte", error = AudioError.NO_VOICE))
         render(graph)
-        compose.onNodeWithText("Aucune voix naturelle n'est prête.").assertIsDisplayed()
+        compose.onNodeWithText("Aucune voix n'est prête pour la langue de ce document.").assertIsDisplayed()
         // Nothing to play without a voice: only the way to the player, where another voice is chosen.
         assertTrue(!exists(str(R.string.player_pause)))
         assertTrue(!exists(str(R.string.player_play)))

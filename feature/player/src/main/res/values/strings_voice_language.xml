@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Each language has its own voice: the player does not know the language of the document, so it says whose voice is missing. -->
+    <string name="player_error_no_voice_for_language">Aucune voix n\'est prête pour la langue de ce document.</string>
+    <string name="player_voice_none_for_language">Aucune voix n\'est choisie pour la langue de ce document.</string>
+</resources>

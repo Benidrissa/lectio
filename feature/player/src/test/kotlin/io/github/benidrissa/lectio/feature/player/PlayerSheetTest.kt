@@ -345,7 +345,7 @@ class PlayerSheetTest {
         render(graph)
         assertTrue(!tagged(ERROR_TAG))
         mapOf(
-            AudioError.NO_VOICE to "Aucune voix naturelle n'est prête.",
+            AudioError.NO_VOICE to "Aucune voix n'est prête pour la langue de ce document.",
             AudioError.VOICE_FAILED to "La voix n'a pas pu être générée.",
             AudioError.STORAGE_FULL to str(R.string.player_error_storage_full),
             AudioError.OTHER to str(R.string.player_error_other),
@@ -441,7 +441,7 @@ class PlayerSheetTest {
         val graph = FakeGraph()
         graph.audio.set(playing(AudioStatus.PREPARING, voice = null))
         render(graph)
-        compose.onNodeWithText(str(R.string.player_voice_none)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.player_voice_none_for_language)).assertIsDisplayed()
         assertTrue(!exists("Cette voix est générée par une IA."))
         compose.onNodeWithTag(VOICE_CHANGE_TAG).performClick()
         assertEquals(1, openedVoices)

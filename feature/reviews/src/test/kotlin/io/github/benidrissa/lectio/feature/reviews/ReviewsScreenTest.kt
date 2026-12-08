@@ -355,7 +355,7 @@ class ReviewsScreenTest {
         compose.onNodeWithTag(VoiceSwitchTag).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(VoiceSwitchTag).assertIsOn()
-        compose.onNodeWithText(text(R.string.reviews_voice_no_voice)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.reviews_voice_no_voice_language, "en français")).assertIsDisplayed()
         compose.onNodeWithText("Choisir une voix").assertIsDisplayed()  // right under the switch: no scrolling needed
 
         startSession()

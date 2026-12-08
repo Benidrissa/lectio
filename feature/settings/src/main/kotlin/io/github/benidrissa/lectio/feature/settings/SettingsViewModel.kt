@@ -76,11 +76,20 @@ internal fun VoiceRepository.chosenVoices(): Flow<List<VoiceInfo>> =
             }
         }
 
+/** The voice chosen for one language, as the main page names it. */
+internal data class ChosenVoice(val language: String, val name: String)
+
+/** One voice per language (each language has its own, so none of them is "the" voice), French first, then English, then the others. */
+internal fun List<VoiceInfo>.perLanguage(): List<ChosenVoice> =
+    distinctBy { it.language }
+        .map { ChosenVoice(it.language, it.name) }
+        .sortedWith(compareBy({ if (it.language == "fr") 0 else if (it.language == "en") 1 else 2 }, { it.language }))
+
 /** What the main page says about each page. */
 internal data class MainState(
     val settings: AppSettings = AppSettings(),
-    /** The name of the voice in use, French first; null when none has been chosen. */
-    val voiceName: String? = null,
+    /** The voice in use for each language, French first, then English, then the others by code; empty when none has been chosen. */
+    val chosenVoices: List<ChosenVoice> = emptyList(),
     val engine: AiEngineKind = AiEngineKind.RULES,
     val dictionaryEntries: Int = 0,
     val loaded: Boolean = false,
@@ -92,15 +101,15 @@ internal class MainViewModel(
     ai: AiManager,
     pronunciation: PronunciationRepository,
 ) : ViewModel() {
-    private val voiceName: Flow<String?> =
+    private val chosenVoices: Flow<List<ChosenVoice>> =
         voices.chosenVoices()
-            .map { chosen -> (chosen.firstOrNull { it.language == "fr" } ?: chosen.firstOrNull())?.name }
-            .catch { emit(null) }
+            .map { chosen -> chosen.perLanguage() }
+            .catch { emit(emptyList()) }
     private val engine: Flow<AiEngineKind> = ai.status.map { activeEngine(it) }.distinctUntilChanged()
     private val entries: Flow<Int> = pronunciation.observe().map { it.size }.catch { emit(0) }
 
     val state: StateFlow<MainState> =
-        combine(settings.settings.catch { emit(AppSettings()) }, voiceName, engine, entries) { s, name, e, n ->
-            MainState(s, name, e, n, loaded = true)
+        combine(settings.settings.catch { emit(AppSettings()) }, chosenVoices, engine, entries) { s, chosen, e, n ->
+            MainState(s, chosen, e, n, loaded = true)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), MainState())
 }

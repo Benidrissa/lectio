@@ -5,6 +5,7 @@ import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceInfo
+import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.model.VoiceStatus
 import io.github.benidrissa.lectio.speech.R
@@ -70,6 +71,8 @@ internal class VoiceRepositoryImpl(
     private val onPreviewStarting: () -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val nanoTime: () -> Long = System::nanoTime,
+    /** The clock that says when a failed look at the phone's engines may be tried again. Apart from [nanoTime], which times a voice. */
+    private val scanClock: () -> Long = System::nanoTime,
 ) : VoiceRepository {
     private val scan = MutableStateFlow<ScanResult?>(null)
     private val installed = MutableStateFlow<Set<String>>(emptySet())
@@ -124,10 +127,21 @@ internal class VoiceRepositoryImpl(
             }
     }
 
+    // A look at the phone that could not see its voices (the speech service or an engine did not answer in time, or the look
+    // failed) is not kept for good: it would hide the voices until the app is restarted. The next question looks again: 20
+    // seconds after a first failure, then twice as long after each further one in a row, up to a little over five minutes, so
+    // that a phone whose engine never answers does not make every question wait for it.
+    @Volatile private var scanRetryAt: Long? = null
+
+    // Only read and written in scanNow, under scanLock.
+    private var scanFailures = 0
+
+    private fun scanIsStale(): Boolean = scanRetryAt?.let { scanClock() - it >= 0 } ?: false
+
     // Asked from several places at once (the list, a selection, the player): the phone is looked at once.
     private suspend fun ensureScanned() {
-        if (scan.value != null) return
-        scanLock.withLock { if (scan.value == null) scanNow() }
+        if (scan.value != null && !scanIsStale()) return
+        scanLock.withLock { if (scan.value == null || scanIsStale()) scanNow() }
     }
 
     override suspend fun refresh() {
@@ -141,10 +155,17 @@ internal class VoiceRepositoryImpl(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                ScanResult(emptyList(), emptyList())
+                ScanResult(emptyList(), emptyList(), incomplete = true)
             }
         installed.value = withContext(io) { store.readyPackages() }
         scan.value = result
+        if (result.incomplete) {
+            scanRetryAt = scanClock() + (SCAN_RETRY_NANOS shl minOf(scanFailures, SCAN_RETRY_DOUBLINGS))
+            scanFailures++
+        } else {
+            scanRetryAt = null
+            scanFailures = 0
+        }
     }
 
     // Judging a few hundred voices of an engine takes a little time: not on the main thread.
@@ -158,10 +179,12 @@ internal class VoiceRepositoryImpl(
     override fun selected(language: String): Flow<VoiceInfo?> =
         combine(voices, settings.settings) { list, s -> VoiceCascade.selected(list, s, language) }.distinctUntilChanged()
 
-    override suspend fun availability(language: String): AudioAvailability {
+    override suspend fun availability(language: String): AudioAvailability = readiness(language).availability
+
+    override suspend fun readiness(language: String): VoiceReadiness {
         ensureScanned()
         val (list, s) = snapshot()
-        return VoiceCascade.availability(list, s, language)
+        return VoiceCascade.readiness(list, s, language)
     }
 
     /** The voice that speaks a document in [language]: chosen, accepted and ready, else null (the player then reports NO_VOICE). */
@@ -346,5 +369,11 @@ internal class VoiceRepositoryImpl(
 
     private companion object {
         val SPEECH_PACKAGE = Regex("tts|speech|voice|smt", RegexOption.IGNORE_CASE)
+
+        /** How long a look at the phone that could not see its voices is kept before the next question looks again: 20 seconds at first. */
+        const val SCAN_RETRY_NANOS = 20_000_000_000L
+
+        /** The wait doubles after each failure in a row, this many times at most: 20 s, 40 s, 80 s, 160 s, then 320 s. */
+        const val SCAN_RETRY_DOUBLINGS = 4
     }
 }

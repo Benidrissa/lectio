@@ -159,7 +159,30 @@ enum class AudioAvailability {
 
     /** No natural voice on the phone: one must be downloaded. */
     NEEDS_DOWNLOAD,
+
+    /** The language of the text is not known and voices are chosen for several languages: the person must say which one reads it. */
+    NEEDS_LANGUAGE,
 }
+
+/** True for a code that names a language: not blank and not "und" (undetermined), which an import stores when it cannot tell. */
+fun isKnownLanguage(language: String): Boolean = language.isNotBlank() && !language.trim().equals("und", ignoreCase = true)
+
+/**
+ * Whether a text can be read aloud, and what the person needs to know when it cannot. A voice is chosen per language: the voice
+ * chosen for French does not read a text in English.
+ */
+data class VoiceReadiness(
+    val availability: AudioAvailability,
+    /**
+     * The language the voice is looked up for, as a two-letter code: the language of the text or, when that one is unknown, the
+     * only language that has a chosen voice. Empty when the language is unknown and no single voice settles it.
+     */
+    val language: String,
+    /** The languages that have a chosen voice, ready to speak. */
+    val chosenLanguages: List<String> = emptyList(),
+    /** A voice was chosen for [language] but cannot speak now: it left the phone, its data was removed, or its engine did not answer. */
+    val chosenVoiceMissing: Boolean = false,
+)
 
 /**
  * The voices and the cascade of section 2.6: a natural system voice if there is one, else an embedded model, else no audio.
@@ -176,6 +199,9 @@ interface VoiceRepository {
     fun selected(language: String): Flow<VoiceInfo?>
 
     suspend fun availability(language: String): AudioAvailability
+
+    /** The same answer as [availability], with what a message needs to name the language that has no voice. */
+    suspend fun readiness(language: String): VoiceReadiness
 
     /** Plays a short sample of the voice, so that the person can judge it by ear before accepting it. */
     suspend fun preview(voiceId: String)

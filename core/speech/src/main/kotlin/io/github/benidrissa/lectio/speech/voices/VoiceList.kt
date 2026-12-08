@@ -4,6 +4,7 @@ import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceInfo
+import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceStatus
 import io.github.benidrissa.lectio.speech.R
 import io.github.benidrissa.lectio.speech.Texts
@@ -125,23 +126,64 @@ internal object VoiceListBuilder {
 
 /** The cascade of design 2.6, over the list of voices: which one speaks, and what the person must do when none can. */
 internal object VoiceCascade {
-    /** The voice chosen for [language]: chosen, listened to and accepted, and ready now. Never a robotic voice, never a fallback. */
-    fun selected(voices: List<VoiceInfo>, settings: AppSettings, language: String): VoiceInfo? {
-        val lang = SystemVoiceNaming.language(language)
+    /** The voice chosen for the language [lang] (two letters): chosen, listened to and accepted, and ready now. */
+    private fun chosenFor(voices: List<VoiceInfo>, settings: AppSettings, lang: String): VoiceInfo? {
         val id = settings.selectedVoices[lang] ?: return null
         return voices.firstOrNull { it.id == id && it.language == lang && it.status == VoiceStatus.READY && id in settings.validatedVoices }
     }
 
-    fun availability(voices: List<VoiceInfo>, settings: AppSettings, language: String): AudioAvailability {
-        if (selected(voices, settings, language) != null) return AudioAvailability.READY
-        val lang = SystemVoiceNaming.language(language)
-        // Good voices are here but none was accepted yet: the person must listen to one.
-        return if (voices.any { it.language == lang && it.status == VoiceStatus.READY }) {
-            AudioAvailability.NEEDS_VALIDATION
-        } else {
-            AudioAvailability.NEEDS_DOWNLOAD
-        }
+    /** The languages that have a chosen voice ready to speak: French, then English, then the others by code. */
+    fun chosenLanguages(voices: List<VoiceInfo>, settings: AppSettings): List<String> =
+        settings.selectedVoices.keys
+            .filter { chosenFor(voices, settings, it) != null }
+            .sortedWith(compareBy({ if (it == "fr") 0 else if (it == "en") 1 else 2 }, { it }))
+
+    /**
+     * The language whose voice reads a text written in [language]. A known language is itself, whatever voices exist: an English
+     * text is never read by a French voice. A text whose language is unknown ("und", blank: the import could not tell) is read by
+     * the only chosen voice when there is exactly one; with none or several, the answer is empty and the person has to say.
+     * The reader, the player and the reviews all ask here, so that they decide alike.
+     */
+    fun resolveLanguage(voices: List<VoiceInfo>, settings: AppSettings, language: String): String {
+        val lang = SystemVoiceNaming.language(language.trim())
+        if (lang.isNotEmpty()) return lang
+        return chosenLanguages(voices, settings).singleOrNull().orEmpty()
     }
+
+    /** The voice that reads a text in [language]: chosen, listened to and accepted, and ready now. Never a robotic voice. */
+    fun selected(voices: List<VoiceInfo>, settings: AppSettings, language: String): VoiceInfo? {
+        val lang = resolveLanguage(voices, settings, language)
+        return if (lang.isEmpty()) null else chosenFor(voices, settings, lang)
+    }
+
+    /** Whether a text in [language] can be read, and what to tell the person when it cannot. */
+    fun readiness(voices: List<VoiceInfo>, settings: AppSettings, language: String): VoiceReadiness {
+        val chosen = chosenLanguages(voices, settings)
+        val lang = resolveLanguage(voices, settings, language)
+        if (lang.isEmpty()) {
+            val availability =
+                when {
+                    chosen.size > 1 -> AudioAvailability.NEEDS_LANGUAGE
+                    voices.any { it.status == VoiceStatus.READY } -> AudioAvailability.NEEDS_VALIDATION
+                    else -> AudioAvailability.NEEDS_DOWNLOAD
+                }
+            return VoiceReadiness(availability, "", chosen)
+        }
+        if (chosenFor(voices, settings, lang) != null) return VoiceReadiness(AudioAvailability.READY, lang, chosen)
+        // A voice was chosen for this language, and it is not among the voices that can speak now.
+        val missing = settings.selectedVoices[lang]?.let { id -> voices.none { it.id == id && it.status == VoiceStatus.READY } } ?: false
+        // Good voices are here but none was accepted yet: the person must listen to one.
+        val availability =
+            if (voices.any { it.language == lang && it.status == VoiceStatus.READY }) {
+                AudioAvailability.NEEDS_VALIDATION
+            } else {
+                AudioAvailability.NEEDS_DOWNLOAD
+            }
+        return VoiceReadiness(availability, lang, chosen, chosenVoiceMissing = missing)
+    }
+
+    fun availability(voices: List<VoiceInfo>, settings: AppSettings, language: String): AudioAvailability =
+        readiness(voices, settings, language).availability
 }
 
 /** The sentences that voices are tried with: a sample for the ear, and a fixed one for the speed measurement. */

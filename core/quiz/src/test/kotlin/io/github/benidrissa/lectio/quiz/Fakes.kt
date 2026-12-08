@@ -52,6 +52,8 @@ class FakeDocuments : DocumentRepository {
 
     override suspend fun setDocType(id: String, type: DocType?) = Unit
 
+    override suspend fun setLanguage(id: String, language: String) = Unit
+
     override suspend fun setFinished(id: String, finished: Boolean) = Unit
 
     override suspend fun rename(id: String, title: String) = Unit

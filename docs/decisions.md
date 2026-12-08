@@ -171,7 +171,31 @@ page) ; la position enregistrée dans la bibliothèque reste le bloc, comme pour
 pas détectée (la marge centrale tombe sur le pli quand l'application occupe tout l'écran déplié) ; le défilement libre garde
 une seule colonne.
 
-## 18. Ce que cette version ne fait pas
+## 18. Une voix par langue, et la langue des documents
+
+Une voix se choisit par langue : une voix française ne lit jamais un texte anglais, et Lectio ne se rabat pas sur une voix
+robotique (voir 7). Le premier retour d'usage l'a montré : avec une voix choisie pour le français, l'écoute d'un document dans
+une autre langue demandait « une voix » sans dire pour quelle langue, et le choix semblait perdu. Le message nomme maintenant la
+langue du document et celles qui ont déjà une voix.
+
+Reste le cas où l'import n'a pas su reconnaître la langue (texte trop court, document qui mêle deux langues et du code). Une
+même règle sert au lecteur, au lecteur audio et aux révisions (`VoiceCascade.resolveLanguage`) : une langue reconnue reste
+elle-même, sans repli ; une langue inconnue prend la seule langue qui a une voix choisie ; s'il y en a plusieurs, la personne
+indique la langue du document dans la feuille du lecteur, parmi les langues qui ont une voix, et ce choix est enregistré avec le
+document. Une langue reconnue n'est pas corrigée depuis cet écran.
+
+La langue ainsi indiquée sert à la voix et à la préparation du texte parlé, à la césure, à la dictée et aux questions créées
+ensuite. Elle ne change pas ce qui a été calculé à l'import : le découpage en blocs et en phrases, les rôles des sections.
+
+Limite : un document dont la langue a été mal reconnue (un livre français étiqueté anglais par son éditeur) reçoit un message
+exact, mais sa langue ne se corrige pas encore.
+
+Même symptôme, autre cause : quand le moteur vocal du téléphone ne répondait pas à temps, la liste de ses voix restait vide
+jusqu'au redémarrage de l'application, et la voix choisie semblait perdue. Ce regard sur le téléphone est maintenant refait à
+la demande suivante (20 secondes après un premier échec, puis deux fois plus longtemps à chaque échec de suite, jusqu'à un peu
+plus de cinq minutes), et le message dit que la voix choisie n'est pas disponible pour le moment au lieu de la déclarer absente.
+
+## 19. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

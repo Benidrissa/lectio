@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- No voice for the language of the document: the message names the language; a language the import could not tell is asked -->
+    <string name="reader_novoice_title_language">Aucune voix n\'est prête pour lire %1$s</string>
+    <string name="reader_novoice_title_unknown">La langue de ce document n\'a pas été reconnue</string>
+    <string name="reader_novoice_other_voices">Vous avez choisi une voix pour lire %1$s, pas %2$s. Chaque langue a sa voix&#160;: une voix ne lit jamais un texte écrit dans une autre langue.</string>
+    <string name="reader_novoice_missing">La voix que vous aviez choisie pour cette langue n\'est pas disponible pour le moment. Si elle a été retirée du téléphone, choisissez-en une autre.</string>
+    <string name="reader_novoice_validation_language">Des voix sont présentes sur le téléphone pour lire %1$s, mais vous n\'en avez pas encore écouté ni accepté une.</string>
+    <string name="reader_novoice_unknown_several">Lectio n\'a pas reconnu la langue de ce texte. Indiquez-la ci-dessous&#160;: le document sera lu avec la voix que vous avez choisie pour cette langue.</string>
+    <string name="reader_novoice_unknown_none">Lectio n\'a pas reconnu la langue de ce texte. Choisissez une voix&#160;: tant qu\'une seule langue a une voix, c\'est elle qui lira ce document.</string>
+    <string name="reader_novoice_document_language">Langue du document</string>
+    <string name="reader_novoice_language_unknown_title">Non reconnue</string>
+    <string name="reader_novoice_language_unknown_description">Choisissez la langue dans laquelle ce document est écrit</string>
+    <string name="reader_novoice_language_voice_description">Le document sera lu avec la voix choisie pour cette langue</string>
+</resources>

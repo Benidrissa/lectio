@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.QuestionMark
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.SwapVert
@@ -86,6 +87,9 @@ import io.github.benidrissa.lectio.model.ReaderSettings
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.model.TwoPages
 import io.github.benidrissa.lectio.model.Evidence
+import io.github.benidrissa.lectio.model.VoiceReadiness
+import io.github.benidrissa.lectio.ui.inLanguages
+import io.github.benidrissa.lectio.ui.languageNameAsTitle
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.VisualDropdown
 import io.github.benidrissa.lectio.ui.VisualOption
@@ -431,27 +435,86 @@ internal fun TocSheet(entries: List<TocEntry>, currentSection: Int?, onJump: (To
 
 // ---- the voice --------------------------------------------------------------------------------------------------------------
 
-/** Said without blame: no natural voice is ready, the app never uses a robotic one, and here is how to get one. */
+/**
+ * Said without blame: no natural voice is ready, the app never uses a robotic one, and here is how to get one. It names the
+ * language that has no voice, because a voice is chosen for each language. When the import could not tell the language of the
+ * document and several languages have a voice, the person says which one it is, among those that have a voice.
+ */
 @Composable
 internal fun NoVoiceSheet(
-    availability: AudioAvailability,
+    readiness: VoiceReadiness,
     onChooseVoice: () -> Unit,
+    onDocumentLanguage: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     evidence: Evidence? = null,
     onOpenSources: () -> Unit = {},
 ) {
-    SheetPanel(stringResource(R.string.reader_novoice_title), onDismiss, modifier) {
+    val language = readiness.language
+    val known = language.isNotEmpty()
+    val title =
+        if (known) {
+            stringResource(R.string.reader_novoice_title_language, inLanguages(listOf(language)))
+        } else {
+            stringResource(R.string.reader_novoice_title_unknown)
+        }
+    val otherLanguages = readiness.chosenLanguages.filter { it != language }
+    SheetPanel(title, onDismiss, modifier) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.reader_novoice_body), style = MaterialTheme.typography.bodyLarge)
-            if (availability == AudioAvailability.NEEDS_VALIDATION) {
+            val body =
+                when {
+                    !known && readiness.availability == AudioAvailability.NEEDS_LANGUAGE -> stringResource(R.string.reader_novoice_unknown_several)
+                    !known -> stringResource(R.string.reader_novoice_unknown_none)
+                    otherLanguages.isNotEmpty() ->
+                        stringResource(R.string.reader_novoice_other_voices, inLanguages(otherLanguages), inLanguages(listOf(language)))
+                    else -> stringResource(R.string.reader_novoice_body)
+                }
+            Text(body, style = MaterialTheme.typography.bodyLarge)
+            if (known && readiness.chosenVoiceMissing) {
                 Text(
-                    stringResource(R.string.reader_novoice_validation),
+                    stringResource(R.string.reader_novoice_missing),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (readiness.availability == AudioAvailability.NEEDS_VALIDATION) {
+                Text(
+                    // With a voice chosen for another language, "none accepted yet" must say for which language.
+                    if (known) {
+                        stringResource(R.string.reader_novoice_validation_language, inLanguages(listOf(language)))
+                    } else {
+                        stringResource(R.string.reader_novoice_validation)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // The language is asked only when the import could not tell it, and only among the languages that have a voice. A
+            // language the import did recognise is not corrected here.
+            if (!known && otherLanguages.isNotEmpty()) {
+                val options =
+                    buildList {
+                        add(
+                            VisualOption(
+                                "",
+                                Icons.Filled.QuestionMark,
+                                stringResource(R.string.reader_novoice_language_unknown_title),
+                                stringResource(R.string.reader_novoice_language_unknown_description),
+                            ),
+                        )
+                        otherLanguages.forEach {
+                            add(VisualOption(it, Icons.Filled.RecordVoiceOver, languageNameAsTitle(it), stringResource(R.string.reader_novoice_language_voice_description)))
+                        }
+                    }
+                VisualDropdown(
+                    label = stringResource(R.string.reader_novoice_document_language),
+                    options = options,
+                    selected = "",
+                    onSelect = { if (it.isNotEmpty()) onDocumentLanguage(it) },
+                    modifier = Modifier.fillMaxWidth().testTag("reader_novoice_language"),
                 )
             }
             InfoNote(stringResource(R.string.reader_novoice_policy))

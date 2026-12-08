@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown when the document's language is known and no natural voice is ready for it; %1$s is « en anglais », « en français »… -->
+    <string name="reviews_voice_no_voice_language">Aucune voix naturelle n\'est prête pour lire %1$s. Lectio n\'utilise jamais de voix robotique&#160;: choisissez ou téléchargez une voix %1$s pour réviser à voix haute.</string>
+    <!-- Shown when the language of the document was not recognised and several languages have a voice: the reader asks which. -->
+    <string name="reviews_voice_language_unknown">La langue de ce document n\'a pas été reconnue, et vous avez des voix pour plusieurs langues. Pour réviser à voix haute, ouvrez le document, touchez Audio et indiquez sa langue.</string>
+</resources>

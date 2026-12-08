@@ -50,7 +50,7 @@ retrouvées apparaissent en vert, les idées oubliées en orange, avec un lien v
 **Écouter** — uniquement avec des voix naturelles : une voix neuronale du téléphone si elle est assez bonne, sinon un modèle
 vocal téléchargé qui fonctionne hors ligne. Sans voix de qualité, l'audio reste désactivé : jamais de voix robotique. Phrase lue
 surlignée, vitesse de 0,8× à 2×, lecture en arrière-plan, minuterie de mise en veille, retour de 10 ou 30 secondes, dictionnaire
-de prononciation, survol audio.
+de prononciation, survol audio. Chaque langue a sa voix : un texte anglais n'est jamais lu par une voix française.
 
 **Lire sur grand écran** — avec la mise en page « Pages », une tablette tenue en largeur ou un grand écran déplié affiche deux
 pages côte à côte, comme un livre ouvert ; on tourne les pages d'un toucher sur le bord ou d'un glissement. Les pages d'origine
