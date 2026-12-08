@@ -1,0 +1,249 @@
+package io.github.benidrissa.lectio.feed
+
+import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.EvidenceClass
+import io.github.benidrissa.lectio.model.FeedItem
+import io.github.benidrissa.lectio.model.ItemKind
+import io.github.benidrissa.lectio.model.Judgement
+import io.github.benidrissa.lectio.model.Verdict
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CardJudgeTest {
+    private fun card(expected: String, longAnswer: Boolean = false): FeedItem = Fx.item(0, longAnswer = longAnswer).copy(expected = expected)
+
+    private fun judge(expected: String, said: String, language: String = "fr", longAnswer: Boolean = false, self: Verdict? = null): Judgement =
+        RulesJudge.judge(card(expected, longAnswer), Fx.attempt(said, selfGrade = self), language)
+
+    private val sleep = "Le sommeil profond consolide les souvenirs"
+
+    @Test
+    fun theRightAnswerInOtherWordsIsRight() {
+        val j = judge("Pendant le sommeil profond", "C'est durant le sommeil profond")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertEquals(EvidenceClass.RULES, j.evidence)
+        assertEquals(AiEngineKind.RULES, j.engine)
+        assertEquals(1f, j.coverage, 0.0001f)
+        assertEquals(listOf("sommeil", "profond"), j.matched)
+        assertNull(j.note)
+    }
+
+    @Test
+    fun caseAndPunctuationDoNotMatter() {
+        assertEquals(Verdict.RIGHT, judge("Pendant le sommeil profond", "C'EST DURANT LE SOMMEIL PROFOND !!").verdict)
+    }
+
+    @Test
+    fun accentsDoNotMatter() {
+        assertEquals(Verdict.RIGHT, judge("Environ 4 éléments", "ENVIRON 4 ELEMENTS").verdict)
+    }
+
+    @Test
+    fun aFrenchPluralMeetsItsStem() {
+        assertEquals(Verdict.RIGHT, judge("Le rappel facile", "Les rappels faciles").verdict)
+    }
+
+    @Test
+    fun aConjugatedVerbMeetsItsStem() {
+        assertEquals(Verdict.RIGHT, judge("Il choisit des cartes", "Elles choisissent la carte").verdict)
+    }
+
+    @Test
+    fun anInflectedEnglishFormMeetsItsStem() {
+        val j = judge("Sleep strengthens memories", "sleep strengthened the memory", language = "en")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertEquals(1f, j.coverage, 0.0001f)
+    }
+
+    @Test
+    fun halfOfTheKeysIsPartialWithTheExactCoverage() {
+        val j = judge(sleep, "le sommeil profond")
+        assertEquals(Verdict.PARTIAL, j.verdict)
+        assertEquals(0.5f, j.coverage, 0.0001f)
+        assertEquals(listOf("sommeil", "profond"), j.matched)
+    }
+
+    @Test
+    fun noKeyIsWrongWithZeroCoverage() {
+        val j = judge(sleep, "Le café est chaud")
+        assertEquals(Verdict.WRONG, j.verdict)
+        assertEquals(0f, j.coverage, 0.0001f)
+        assertTrue(j.matched.isEmpty())
+    }
+
+    @Test
+    fun aQuarterOfTheKeysIsWrong() {
+        val j = judge(sleep, "les souvenirs")
+        assertEquals(Verdict.WRONG, j.verdict)
+        assertEquals(0.25f, j.coverage, 0.0001f)
+    }
+
+    @Test
+    fun threeKeysOutOfFiveAreRight() {
+        val j = judge("Le sommeil profond consolide les souvenirs de la journée", "sommeil profond consolide")
+        assertEquals(Verdict.RIGHT, j.verdict)
+        assertEquals(0.6f, j.coverage, 0.0001f)
+    }
+
+    @Test
+    fun anExpectedAnswerOfTwoKeysNeedsBothForRight() {
+        assertEquals(Verdict.RIGHT, judge("Le sommeil consolide", "sommeil et consolide").verdict)
+        val half = judge("Le sommeil consolide", "sommeil")
+        assertEquals(Verdict.PARTIAL, half.verdict)
+        assertEquals(0.5f, half.coverage, 0.0001f)
+        assertEquals(Verdict.WRONG, judge("Le sommeil consolide", "le café").verdict)
+    }
+
+    @Test
+    fun anExpectedAnswerOfOneKeyNeedsIt() {
+        assertEquals(Verdict.RIGHT, judge("Il les rejoue", "rejoue").verdict)
+        assertEquals(Verdict.WRONG, judge("Il les rejoue", "efface").verdict)
+    }
+
+    @Test
+    fun aNumberMustBeThere() {
+        val missing = judge("Environ 4 éléments", "quatre éléments environ")
+        assertEquals(Verdict.PARTIAL, missing.verdict)
+        assertEquals(2f / 3f, missing.coverage, 0.0001f)
+        assertEquals(Verdict.RIGHT, judge("Environ 4 éléments", "environ 4 éléments").verdict)
+    }
+
+    @Test
+    fun aWrongNumberIsNotTheNumber() {
+        assertEquals(Verdict.PARTIAL, judge("Environ 4 éléments", "environ 5 éléments").verdict)
+    }
+
+    @Test
+    fun aThousandWithASpaceIsAThousand() {
+        assertEquals(Verdict.RIGHT, judge("Environ 1000 éléments", "environ 1 000 éléments").verdict)
+        assertEquals(Verdict.RIGHT, judge("Environ 1 000 éléments", "environ 1000 éléments").verdict)
+    }
+
+    @Test
+    fun anAnswerTypedWithoutItsAccentsIsRight() {
+        // A French stem depends on the accents ("durée" and "duree" do not give the same one): either form finds the key.
+        assertEquals(Verdict.RIGHT, judge("La durée de la répétition espacée", "la duree de la repetition espacee").verdict)
+        assertEquals(1f, judge("La durée de la répétition espacée", "la duree de la repetition espacee").coverage, 0.0001f)
+        assertEquals(Verdict.RIGHT, judge("Capacité limitée", "capacite limitee").verdict)
+        // And the other way round: a card written without accents, an answer with them.
+        assertEquals(Verdict.RIGHT, judge("Capacite limitee", "capacité limitée").verdict)
+        // Accents do not make another word right.
+        assertEquals(Verdict.WRONG, judge("Capacité limitée", "vitesse elevee").verdict)
+    }
+
+    @Test
+    fun aFormulaIsAKeyLikeANumber() {
+        assertEquals(Verdict.RIGHT, judge("H2O", "h2o").verdict)
+        assertEquals(Verdict.WRONG, judge("H2O", "CO2").verdict)
+    }
+
+    @Test
+    fun anExpectedAnswerOfLittleWordsIsRightWhenTheAttemptBeginsWithIt() {
+        assertEquals(Verdict.RIGHT, judge("Oui", "Oui, effectivement").verdict)
+        assertEquals(Verdict.RIGHT, judge("Oui", "oui").verdict)
+        assertEquals(Verdict.WRONG, judge("Oui", "Non").verdict)
+        assertEquals(Verdict.WRONG, judge("Oui", "Non, ou plutôt oui").verdict)
+        assertEquals(Verdict.RIGHT, judge("Pas du tout", "Pas du tout, au contraire").verdict)
+        assertEquals(Verdict.WRONG, judge("Pas du tout", "Pas tout").verdict)
+    }
+
+    @Test
+    fun anExpectedAnswerOfLittleWordsFallsBackToTheFoldedText() {
+        val same = judge("Pour le moins", "POUR LE MOINS !")
+        assertEquals(Verdict.RIGHT, same.verdict)
+        assertEquals(1f, same.coverage, 0.0001f)
+        val other = judge("Pour le moins", "Pour moi")
+        assertEquals(Verdict.WRONG, other.verdict)
+        assertEquals(0f, other.coverage, 0.0001f)
+    }
+
+    @Test
+    fun aLongAnswerTakesTheStricterOfRulesAndSelfGrade() {
+        val rightAskedPartial = judge(sleep, sleep, longAnswer = true, self = Verdict.PARTIAL)
+        assertEquals(Verdict.PARTIAL, rightAskedPartial.verdict)
+        assertEquals(EvidenceClass.SELF, rightAskedPartial.evidence)
+        assertEquals(Verdict.WRONG, judge(sleep, sleep, longAnswer = true, self = Verdict.WRONG).verdict)
+        assertEquals(Verdict.PARTIAL, judge(sleep, "sommeil profond", longAnswer = true, self = Verdict.RIGHT).verdict)
+        assertEquals(Verdict.RIGHT, judge(sleep, sleep, longAnswer = true, self = Verdict.RIGHT).verdict)
+        val rules = judge(sleep, "sommeil profond", longAnswer = true, self = Verdict.RIGHT)
+        assertEquals(EvidenceClass.SELF, rules.evidence)
+        assertNull(rules.note)
+    }
+
+    @Test
+    fun aLongAnswerWithAlmostNothingFoundAndSelfRightIsADisagreement() {
+        val j = judge(sleep, "Le café est chaud", longAnswer = true, self = Verdict.RIGHT)
+        assertEquals(Verdict.PARTIAL, j.verdict)
+        assertEquals(EvidenceClass.SELF, j.evidence)
+        assertEquals("disagreement", j.note)
+        assertEquals(0f, j.coverage, 0.0001f)
+    }
+
+    @Test
+    fun aLongAnswerWithSomeContentAndSelfRightStaysWrongWithoutNote() {
+        val j = judge(sleep, "les souvenirs", longAnswer = true, self = Verdict.RIGHT)
+        assertEquals(Verdict.WRONG, j.verdict)
+        assertEquals(EvidenceClass.SELF, j.evidence)
+        assertNull(j.note)
+    }
+
+    @Test
+    fun aShortAnswerIsSelfGradedWithTheCoverageStillReported() {
+        val up = judge(sleep, "sommeil profond", self = Verdict.RIGHT)
+        assertEquals(Verdict.RIGHT, up.verdict)
+        assertEquals(EvidenceClass.SELF, up.evidence)
+        assertEquals(0.5f, up.coverage, 0.0001f)
+        assertEquals(listOf("sommeil", "profond"), up.matched)
+        val down = judge(sleep, sleep, self = Verdict.WRONG)
+        assertEquals(Verdict.WRONG, down.verdict)
+        assertEquals(EvidenceClass.SELF, down.evidence)
+        assertEquals(1f, down.coverage, 0.0001f)
+    }
+
+    @Test
+    fun aSelfGradeThatIsDeclinedOrRejectedIsIgnored() {
+        for (self in listOf(Verdict.DECLINED, Verdict.REJECTED)) {
+            val short = judge(sleep, "sommeil profond", self = self)
+            assertEquals(Verdict.PARTIAL, short.verdict)
+            assertEquals(EvidenceClass.RULES, short.evidence)
+            val long = judge(sleep, "sommeil profond", longAnswer = true, self = self)
+            assertEquals(Verdict.PARTIAL, long.verdict)
+            assertEquals(EvidenceClass.RULES, long.evidence)
+        }
+    }
+
+    @Test
+    fun theJudgementIsAlwaysByTheRulesEngine() {
+        assertEquals(AiEngineKind.RULES, judge(sleep, "sommeil profond", self = Verdict.RIGHT).engine)
+        assertEquals(AiEngineKind.RULES, judge(sleep, sleep, longAnswer = true, self = Verdict.RIGHT).engine)
+    }
+
+    @Test
+    fun contestableOnlyForPartialOrWrongByRulesWithEnoughCoverage() {
+        val item = card(sleep)
+        val attempt = Fx.attempt("sommeil profond")
+        fun contestable(j: Judgement) = RulesJudge.contestable(item, attempt, j)
+        assertTrue(contestable(judge(sleep, "sommeil profond")))
+        assertTrue(contestable(judge(sleep, "les souvenirs")))
+        assertFalse(contestable(judge(sleep, "Le café est chaud")))
+        assertFalse(contestable(judge(sleep, sleep)))
+        assertFalse(contestable(judge(sleep, "sommeil profond", self = Verdict.PARTIAL)))
+        assertTrue(contestable(Judgement(Verdict.WRONG, EvidenceClass.RULES, AiEngineKind.RULES, coverage = Thresholds.CONTEST_MIN_COVERAGE)))
+        assertFalse(contestable(Judgement(Verdict.WRONG, EvidenceClass.RULES, AiEngineKind.RULES, coverage = 0.19f)))
+        assertFalse(contestable(Judgement(Verdict.RIGHT, EvidenceClass.RULES, AiEngineKind.RULES, coverage = 0.9f)))
+        assertFalse(contestable(Judgement(Verdict.PARTIAL, EvidenceClass.SELF, AiEngineKind.RULES, coverage = 0.9f)))
+    }
+
+    @Test
+    fun theJudgeOfAnUnknownKindDoesNotThrow() {
+        val item = Fx.item(0, kind = ItemKind.EXPLAIN)
+        val j = RulesJudge.judge(item, Fx.attempt("Pendant le sommeil profond"), "fr")
+        assertEquals(Verdict.WRONG, j.verdict)
+        assertEquals(EvidenceClass.RULES, j.evidence)
+        assertEquals(AiEngineKind.RULES, j.engine)
+        assertEquals("no judge", j.note)
+    }
+}

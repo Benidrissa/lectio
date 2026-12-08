@@ -13,6 +13,7 @@ class ThresholdsTest {
         assertEquals(0.30f, Thresholds.CARD_PARTIAL_COVERAGE)
         assertEquals(12, Thresholds.LONG_ANSWER_WORDS)
         assertEquals(0.20f, Thresholds.CONTEST_MIN_COVERAGE)
+        assertEquals(0.20f, Thresholds.EMPTY_ANSWER_UNDER_COVERAGE)
         // The gate.
         assertEquals(4, Thresholds.CARD_MIN_WORDS)
         assertEquals(5, Thresholds.COPY_RUN_WORDS)

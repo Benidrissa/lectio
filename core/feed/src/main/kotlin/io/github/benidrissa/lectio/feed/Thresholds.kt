@@ -12,6 +12,8 @@ object Thresholds {
 
     const val HOUR_MILLIS: Long = 60L * 60 * 1000
     const val DAY_MILLIS: Long = 24 * HOUR_MILLIS
+    const val HOURS_PER_DAY: Float = 24f
+    const val WEEK_DAYS: Int = 7
 
     /** A day runs from 04:00 to 04:00, local time: an answer given after midnight still belongs to the evening. */
     const val DAY_ROLLOVER_HOUR: Int = 4
@@ -35,6 +37,12 @@ object Thresholds {
 
     /** "Ma réponse était juste" is open only to an attempt with at least this coverage: there must be content to contest. */
     const val CONTEST_MIN_COVERAGE: Float = 0.20f
+
+    /**
+     * A wrong answer that holds less than this share of what was expected came back empty-handed: it is paid as any attempt,
+     * but its fact is not one of the facts worked on that day (a day is not earned by typing four words of any kind).
+     */
+    const val EMPTY_ANSWER_UNDER_COVERAGE: Float = 0.20f
 
     // ---- judging a sentence with a blank ----
 
@@ -89,6 +97,14 @@ object Thresholds {
 
     /** ...in an attempt of this many words or more. */
     const val SALAD_MIN_WORDS: Int = 8
+
+    /**
+     * A list of guesses: a card answer with more different content words than this, and more than
+     * [GUESS_LIST_KEYS_PER_EXPECTED] times those of the expected answer, is refused (twenty capitals for "Paris" would hold
+     * the right one). Set high on purpose: an answer that explains itself at length must pass.
+     */
+    const val GUESS_LIST_MIN_KEYS: Int = 12
+    const val GUESS_LIST_KEYS_PER_EXPECTED: Int = 4
 
     // ---- points ----
 
@@ -214,6 +230,10 @@ object Thresholds {
 
     const val DOUBLE_DAY_ONE_DAY_IN: Int = 7
 
+    /** The fixed mix of the day number that says which days are double: the same for everyone, for ever. */
+    const val DOUBLE_DAY_MIX: Long = 2654435761L
+    const val DOUBLE_DAY_SALT: Long = 12345L
+
     // ---- levels of a fact, and of the reader ----
 
     /** Held at 7 days: right again at least this many days after the previous retrieval. */
@@ -227,6 +247,9 @@ object Thresholds {
 
     /** A retrieval within this many hours of the reading proves nothing about time. */
     const val JUST_READ_HOURS: Int = 1
+
+    /** The last step of the ladder of intervals (1, 7, 30, 75, 180 and 365 days), for a fact that has no card of its own. */
+    const val LADDER_TOP_STEP: Int = 5
 
     /** Overdue by more than this many intervals, a fact is shown fading. */
     const val FADING_AFTER_INTERVALS: Int = 2
@@ -292,6 +315,14 @@ object Thresholds {
     /** Points up by this share while retention at 7 days goes down by [DIVERGENCE_RETENTION_DOWN] points: said plainly. */
     const val DIVERGENCE_POINTS_UP: Float = 0.20f
     const val DIVERGENCE_RETENTION_DOWN: Int = 10
+
+    // ---- "Avant Flux": the old review log, read with the rule of the gap ----
+
+    /** A card of the old reviews was held at one week when a review not forgotten came this many days after the one before. */
+    const val BASELINE_WEEK_DAYS: Int = 7
+
+    /** The same at one month. */
+    const val BASELINE_MONTH_DAYS: Int = 30
 
     // ---- lists (kept as functions so that nothing can change them) ----
 
