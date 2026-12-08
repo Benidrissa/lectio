@@ -78,8 +78,9 @@ de passe (AES-256-GCM, clé dérivée par PBKDF2), que l'on peut déposer dans D
 
 Toutes les versions publiées sont signées avec la même clé, gardée hors du dépôt (secrets du dépôt pour la CI) : une version peut
 toujours mettre à jour la précédente. Les versions de test (`.debug`) sont une application distincte, signée avec la clé de test
-du dépôt. Deux fichiers sont publiés : `arm64-v8a` (téléphones récents, le bon choix dans presque tous les cas) et `universal`
-(tous les téléphones, plus lourd).
+du dépôt. Un seul fichier est publié : `arm64-v8a` (presque tous les téléphones récents). Le fichier `universal` (tous les
+téléphones, plus de deux fois plus lourd) a accompagné les versions jusqu'à la 0.4.2. Il n'est plus construit, pour ne pas
+alourdir chaque construction et chaque publication : les téléphones anciens, en 32 bits, n'ont donc pas de fichier publié.
 
 ## 11. Une session porte sur une partie du document
 

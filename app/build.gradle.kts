@@ -58,14 +58,14 @@ android {
         }
     }
 
-    // The voice and model engines are native code: one APK per processor family keeps the download small. The universal APK
-    // installs anywhere.
+    // The voice and model engines are native code: one APK per processor family keeps the download small. No universal APK is
+    // built: it carried every family at once, at more than twice the size.
     splits {
         abi {
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            isUniversalApk = false
         }
     }
 

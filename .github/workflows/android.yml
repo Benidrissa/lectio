@@ -140,13 +140,12 @@ jobs:
           LECTIO_KEY_ALIAS: ${{ secrets.LECTIO_KEY_ALIAS }}
           LECTIO_KEY_PASSWORD: ${{ secrets.LECTIO_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease
-      - name: Name the APKs
+      - name: Name the APK
         if: steps.key.outputs.present == 'true'
         run: |
           mkdir dist
           version="${GITHUB_REF_NAME#v}"
           cp app/build/outputs/apk/release/*arm64-v8a*.apk "dist/lectio-$version-arm64-v8a.apk"
-          cp app/build/outputs/apk/release/*universal*.apk "dist/lectio-$version-universal.apk"
       - name: Upload the release
         if: steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
