@@ -491,7 +491,13 @@ object NudgePlanner {
 internal object NudgeTexts {
     private const val NBSP = '\u00A0'
 
-    private fun ideas(n: Int): String = if (n == 1) "Une idée" else "$n${NBSP}idées"
+    /** The feed looks at [Thresholds.FACTS_MAX] ideas at most: beyond that the exact count is not what the reader would find. */
+    private fun ideas(n: Int): String =
+        when {
+            n == 1 -> "Une idée"
+            n > Thresholds.FACTS_MAX -> "Plus de ${Thresholds.FACTS_MAX}${NBSP}idées"
+            else -> "$n${NBSP}idées"
+        }
     private fun days(n: Int): String = "$n${NBSP}jour" + if (n > 1) "s" else ""
     private fun points(n: Int): String = "$n${NBSP}point" + if (n > 1) "s" else ""
 

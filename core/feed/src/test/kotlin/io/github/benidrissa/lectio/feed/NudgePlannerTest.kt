@@ -590,6 +590,16 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun beyondWhatTheFeedLooksAtTheCountIsNotGivenAsExact() {
+        val o = plainOffset()
+        val calm = board(streak = 0, atRisk = false)
+        val exactly = next(t(o, 9), input(facts = due(Thresholds.FACTS_MAX), board = calm)).single { it.at == t(o, 18) }
+        assertTrue(exactly.text, exactly.text.startsWith("${Thresholds.FACTS_MAX}${nbsp}idées à raviver"))
+        val more = next(t(o, 9), input(facts = due(Thresholds.FACTS_MAX + 1), board = calm)).single { it.at == t(o, 18) }
+        assertTrue(more.text, more.text.startsWith("Plus de ${Thresholds.FACTS_MAX}${nbsp}idées à raviver"))
+    }
+
+    @Test
     fun whenTheServiceSaysNothingMoreIsPaidTodayNothingIsSaidTodayAndTomorrowIsPlanned() {
         val o = plainOffset()
         val plan = next(t(o, 9), NudgeInput(EngagementPrefs(), true, 18, board(), due(6), NudgeHistory(), utc, paidLeftToday = 0))
