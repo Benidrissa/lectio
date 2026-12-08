@@ -16,13 +16,13 @@ internal object TextKit {
     /**
      * The little French words that carry an accent, as the list of the app has them. Typed without it ("apres", "tres", "deja")
      * they are little words still. The list of the app is not reachable from this module and holds the accented spelling
-     * only, so the few that matter are named here; a test checks that each is in the list of the app.
+     * only, so the few that matter are named here; a test checks that each is in the list of the app. Only words that are
+     * nothing else without their accent: not "grâce" (a first name), "été" or "près" (nouns), "ça" (an abbreviation).
      */
     internal val accentedLittleWords: Set<String> =
         setOf(
-            "après", "auprès", "ça", "déjà", "delà", "dès", "étaient", "étais", "était", "étant", "étiez", "étions", "été", "étée",
-            "étées", "étés", "êtes", "être", "eûmes", "eût", "eûtes", "fût", "fûmes", "fûtes", "grâce", "là", "malgré", "même",
-            "mêmes", "nôtre", "nôtres", "où", "près", "très", "voilà", "vôtre", "vôtres",
+            "après", "auprès", "déjà", "très", "voilà", "malgré", "même", "mêmes",
+            "étaient", "étais", "était", "étant", "étiez", "étions", "êtes", "être",
         )
     private val unaccentedLittleWords: Set<String> by lazy { accentedLittleWords.mapTo(HashSet()) { fold(it) } }
 
@@ -38,8 +38,16 @@ internal object TextKit {
 
     private fun plainFigures(text: String): String {
         if (text.none { figureOf(it) != null }) return text
-        val out = StringBuilder(text.length)
-        for (c in text) out.append(figureOf(c) ?: c)
+        val out = StringBuilder(text.length + 2)
+        var raised = false
+        for (c in text) {
+            val figure = figureOf(c)
+            // After a figure, a raised or lowered figure is a power or an index, not one more digit: "10⁶" is "10^6", never
+            // "106". After a letter it is part of the name: "CO₂" is "CO2", "m²" is "m2".
+            if (figure != null && !raised && out.isNotEmpty() && out[out.length - 1].isDigit()) out.append(POWER_MARK)
+            out.append(figure ?: c)
+            raised = figure != null
+        }
         return out.toString()
     }
 
@@ -110,7 +118,10 @@ internal object TextKit {
                 val number = number(token)
                 out.getOrPut(number) { LinkedHashSet() }.add(number)
             } else if (token.length > 1 && !isFunctionWord(token, language)) {
-                out.getOrPut(Words.stem(token, language)) { LinkedHashSet() }.addAll(wordForms(token, language))
+                val forms = out.getOrPut(Words.stem(token, language)) { LinkedHashSet() }
+                forms.addAll(wordForms(token, language))
+                // The word itself, accents aside: the only form a little word of the answer can meet ("sur" for "sûr").
+                forms.add(EXACT_MARK + fold(token))
             }
         }
         return out
@@ -122,24 +133,33 @@ internal object TextKit {
         val folded = fold(token)
         if (folded.isEmpty()) return out
         out.add(Words.stem(folded, language))
-        val bare = folded.removeSuffix("s").removeSuffix("e")
-        if (bare != folded && bare.length >= BARE_WORD_MIN_LETTERS) out.add(Words.stem(bare, language))
+        // French only: in English the final e or s is part of the word ("plane" is not "plan", "state" is not "stat").
+        if (language.lowercase().startsWith("fr")) {
+            val bare = folded.removeSuffix("s").removeSuffix("e")
+            if (bare != folded && bare.length >= BARE_WORD_MIN_LETTERS) out.add(Words.stem(bare, language))
+        }
         return out
     }
 
     /**
      * Everything [text] says, under every form: what the keys of an expected answer are looked for in. Unlike [keyForms] it
      * leaves nothing out and adds what the same answer may be written as:
-     * - the little words too ("sur" typed for "sûr", "mais" for "maïs": the unaccented spelling of a content word may be a
-     *   little word, and an expected key is never one, so nothing else can meet them);
+     * - the little words too, unless [littleWords] is false, but under their exact spelling only ("sur" typed for "sûr",
+     *   "mais" for "maïs": the unaccented spelling of a content word may be a little word). A little word never speaks through
+     *   a stem: "par" is not "Paris", "entre" is not "entrée". The judge hears little words only in an answer about as short
+     *   as the expected one: "sur" given for "Sûr" is the word without its accent, "sur" inside a sentence is the preposition;
      * - the pieces of a figure glued to letters ("10km" also says "10" and "km"), and two neighbours glued when one is a figure
      *   and the other a word ("10 km" also says "10km", "B 12" says "b12", "UTF 8" says "utf8").
      */
-    fun saidForms(text: String, language: String): Set<String> {
+    fun saidForms(text: String, language: String, littleWords: Boolean = true): Set<String> {
         val out = HashSet<String>()
         val tokens = tokens(text)
         for ((index, token) in tokens.withIndex()) {
             val figure = token.any { it.isDigit() }
+            if (!figure && isFunctionWord(token, language)) {
+                if (littleWords) out.add(EXACT_MARK + fold(token))
+                continue
+            }
             if (figure) {
                 out.add(number(token))
                 if (token.any { it.isLetter() }) {
@@ -158,6 +178,13 @@ internal object TextKit {
         return out
     }
 
+    /**
+     * How many terms [text] holds, at the grain of the keys: a word is one term, and a figure glued to letters is as many as
+     * written apart ("10km" is two, like "10 km"). What the least number of words of an answer is compared with.
+     */
+    fun termCount(text: String): Int =
+        tokens(text).sumOf { token -> if (token.any { it.isDigit() } && token.any { it.isLetter() }) pieces(token).size else 1 }
+
     /** The runs of figures (with their separators) and the runs of letters of a word that mixes them: "10km" gives "10" and "km". */
     private fun pieces(token: String): List<String> {
         val out = ArrayList<String>()
@@ -175,6 +202,12 @@ internal object TextKit {
         if (run.isNotEmpty()) out.add(run.toString())
         return out.map { it.trim('.', ',') }.filter { it.isNotEmpty() }
     }
+
+    // What stands between a number and its power once the raised figures are plain: a sign the toolkit cuts words at.
+    private const val POWER_MARK = '^'
+
+    // The mark put before the exact spelling of a word (accents aside), which is how a little word is looked for.
+    private const val EXACT_MARK = "="
 
     // A word of fewer letters has no ending to take off ("mes", "les").
     private const val BARE_WORD_MIN_LETTERS = 4

@@ -37,7 +37,8 @@ object AttemptGate {
         if (attempt.sourceVisible) return SOURCE_VISIBLE_REASON
         if (attempt.text.isBlank()) return REJECTED_REASON
         val words = TextKit.words(attempt.text)
-        if (words.size < maxOf(item.minWords, 1)) return REJECTED_REASON
+        // Counted at the grain of the keys: "10km" is two terms, like "10 km", which the judge reads as the same answer.
+        if (TextKit.termCount(attempt.text) < maxOf(item.minWords, 1)) return REJECTED_REASON
         if (repeatedShare(words) > Thresholds.MAX_REPEATED_TOKEN_SHARE.toDouble()) return REJECTED_REASON
         if (alphabeticShare(words, TextKit.words(item.expected).any { it.any(Char::isDigit) }) < Thresholds.MIN_ALPHABETIC_TOKEN_SHARE.toDouble()) return REJECTED_REASON
         if (words.size >= Thresholds.CARD_MIN_WORDS && TextKit.hash(attempt.text) in recentTextHashes) return REJECTED_REASON
@@ -93,7 +94,7 @@ object AttemptGate {
         if (common.toDouble() / words.size <= Thresholds.QUESTION_COPY_SHARE.toDouble()) return false
         val language = item.fact.language
         // Typed without accents, a word of the question is still the question's word: it is looked for under all its forms.
-        val asked = TextKit.saidForms(item.prompt, language)
+        val asked = TextKit.saidForms(item.prompt, language, littleWords = false)
         return TextKit.keyForms(text, language).values.all { forms -> forms.any { it in asked } }
     }
 

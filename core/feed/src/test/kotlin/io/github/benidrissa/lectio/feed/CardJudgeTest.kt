@@ -374,4 +374,39 @@ class CardJudgeTest {
         assertEquals(AiEngineKind.RULES, j.engine)
         assertEquals("no judge", j.note)
     }
+    @Test
+    fun aLittleWordIsHeardAsAnUnaccentedWordOnlyInAShortAnswer() {
+        // "sur" alone, or nearly alone, is "sûr" typed without its accent.
+        assertEquals(Verdict.RIGHT, judge("Sûr", "sur").verdict)
+        assertEquals(Verdict.RIGHT, judge("Sûr", "bien sur").verdict)
+        // Inside a sentence it is the preposition: a wrong answer does not become right because it holds a little word.
+        assertEquals(Verdict.WRONG, judge("Sûr", "Il compte sur ses amis").verdict)
+        assertEquals(Verdict.WRONG, judge("Le maïs", "mais non, pas du tout cela").verdict)
+        assertEquals(Verdict.RIGHT, judge("Le maïs", "le mais").verdict)
+        // The word itself, with its accent, is found in an answer of any length.
+        assertEquals(Verdict.RIGHT, judge("Sûr", "Il faut en être sûr avant de répondre").verdict)
+    }
+    @Test
+    fun aLittleWordOfTheAnswerIsNotTheExpectedWordItLooksLike() {
+        // "par" shares a stem form with "Paris": a little word is heard by its exact spelling only.
+        assertEquals(Verdict.WRONG, judge("Paris", "par").verdict)
+        assertEquals(Verdict.WRONG, judge("Paris", "Lyon, par exemple").verdict)
+        assertEquals(Verdict.RIGHT, judge("Paris", "paris").verdict)
+    }
+
+    @Test
+    fun aPowerIsReadApartFromItsNumber() {
+        assertEquals(Verdict.RIGHT, judge("10⁶", "10^6").verdict)
+        assertEquals(Verdict.RIGHT, judge("10⁶", "10 puissance 6").verdict)
+        assertEquals(Verdict.WRONG, judge("10⁶", "106").verdict)
+        assertEquals(Verdict.RIGHT, judge("6,02 × 10²³", "6,02 x 10^23").verdict)
+    }
+
+    @Test
+    fun aFirstArticleIsLeftOutOfAnAnswerOfLittleWordsAndNothingElseIs() {
+        assertEquals(Verdict.RIGHT, judge("Le même", "même").verdict)
+        assertEquals(Verdict.RIGHT, judge("Le même", "le même").verdict)
+        assertEquals(Verdict.RIGHT, judge("Il y a", "il y a").verdict)
+        assertEquals(Verdict.WRONG, judge("Il y a", "il faut").verdict)
+    }
 }

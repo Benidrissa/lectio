@@ -105,21 +105,28 @@ object Thresholds {
     /**
      * A list of guesses, refused outright: a card answer with more different content words than this, and more than
      * [GUESS_LIST_KEYS_PER_EXPECTED] times those of the expected answer. Set very high: an honest answer is never refused,
-     * even one dictated at length; below it, a list of guesses is not refused but cannot be right (see [DILUTED_PRECISION]).
+     * even one dictated at length; below it, a list of guesses is not refused but cannot be right (see [DILUTED_SAID_PER_FOUND]).
      */
     const val GUESS_LIST_MIN_KEYS: Int = 20
     const val GUESS_LIST_KEYS_PER_EXPECTED: Int = 4
 
     /**
+     * The little words of an answer ("sur", "mais") are heard as the unaccented spelling of an expected word ("sûr", "maïs")
+     * only when the answer has at most this many words more than the expected one. In a longer answer they are what they
+     * look like: little words.
+     */
+    const val LITTLE_WORD_SLACK: Int = 1
+
+    /**
      * A diluted answer: to an expected answer of at most [DILUTED_MAX_EXPECTED_KEYS] keys, an answer that says at least
-     * [DILUTED_MIN_SAID_KEYS] different content words beside those of the question, of which less than [DILUTED_PRECISION] are
+     * [DILUTED_MIN_SAID_KEYS] different content words beside those of the question, and at least [DILUTED_SAID_PER_FOUND] times as many as the expected keys found: few of them are
      * expected ones. The judge only counts the expected keys it finds, so a dozen guesses would hold the right one: such an
      * answer is at most partly right, and so raises no level. Twelve capitals for "Paris" are diluted (1 in 12); a sentence
      * that gives the answer and explains it in a few words is not.
      */
     const val DILUTED_MAX_EXPECTED_KEYS: Int = 3
     const val DILUTED_MIN_SAID_KEYS: Int = 8
-    const val DILUTED_PRECISION: Float = 0.15f
+    const val DILUTED_SAID_PER_FOUND: Int = 4
 
     // ---- points ----
 

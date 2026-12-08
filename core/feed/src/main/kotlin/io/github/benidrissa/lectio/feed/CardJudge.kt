@@ -25,7 +25,10 @@ object CardJudge : KindJudge {
         // A key is found under any of its forms: the answer may be typed without its accents.
         val wantedForms = TextKit.keyForms(item.expected, language)
         val wanted = wantedForms.keys.toList()
-        val said = TextKit.saidForms(attempt.text, language)
+        // The little words of the answer are heard only when it is about as short as the expected one: "sur" for "Sûr" is the
+        // word typed without its accent; "sur" inside a sentence is the preposition, and must not make a wrong answer right.
+        val terse = TextKit.words(attempt.text).size <= TextKit.words(item.expected).size + Thresholds.LITTLE_WORD_SLACK
+        val said = TextKit.saidForms(attempt.text, language, littleWords = terse)
         val matched = wanted.filter { key -> wantedForms.getValue(key).any { it in said } }
         val coverage = if (wanted.isEmpty()) littleWordsCoverage(item.expected, attempt.text) else matched.size.toFloat() / wanted.size
         val numberMissing = wanted.any { TextKit.isNumber(it) && it !in matched }
@@ -46,8 +49,8 @@ object CardJudge : KindJudge {
 
     /**
      * A short expected answer (1 to [Thresholds.DILUTED_MAX_EXPECTED_KEYS] keys) found inside an attempt that says at least
-     * [Thresholds.DILUTED_MIN_SAID_KEYS] different content keys beside the question's, of which less than
-     * [Thresholds.DILUTED_PRECISION] are expected ones. An entry of the attempt counts when the question does not say it, or
+     * [Thresholds.DILUTED_MIN_SAID_KEYS] different content keys beside the question's, and at least
+     * [Thresholds.DILUTED_SAID_PER_FOUND] times as many as the expected keys found. An entry of the attempt counts when the question does not say it, or
      * when it is one of the expected keys found (even if the question says it too). Saying the question again, or a short
      * explanation, never dilutes.
      */
@@ -61,29 +64,33 @@ object CardJudge : KindJudge {
         if (wantedForms.isEmpty() || wantedForms.size > Thresholds.DILUTED_MAX_EXPECTED_KEYS) return false
         val matchedForms = HashSet<String>()
         for (key in matched) matchedForms.addAll(wantedForms.getValue(key))
-        val questionSays = TextKit.saidForms(item.prompt, language)
+        val questionSays = TextKit.saidForms(item.prompt, language, littleWords = false)
         val counted =
             TextKit.keyForms(attempt.text, language).values.count { forms ->
                 forms.any { it in matchedForms } || forms.none { it in questionSays }
             }
-        return counted >= Thresholds.DILUTED_MIN_SAID_KEYS && matched.size.toFloat() / counted < Thresholds.DILUTED_PRECISION
+        return counted >= maxOf(Thresholds.DILUTED_MIN_SAID_KEYS, Thresholds.DILUTED_SAID_PER_FOUND * matched.size)
     }
 
     /**
      * An expected answer made of little words only ("Oui", "Non", "Pas du tout") has no key: it is right when the attempt
      * begins with it, word for word ("Oui, effectivement" for "Oui"; not "Non... oui"). An expected answer without any word
-     * falls back to the folded text. Single letters are left out on both sides ("L'été" is answered by "été"), unless that
-     * leaves nothing of the expected answer.
+     * falls back to the folded text. A first article is left out on both sides when more words follow ("L'été" is answered by
+     * "été", "Le même" by "même"); nothing else is, so "il faut" does not answer "Il y a".
      */
     private fun littleWordsCoverage(expected: String, given: String): Float {
         val all = TextKit.words(expected)
         if (all.isEmpty()) return if (Words.fold(expected) == Words.fold(given)) 1f else 0f
-        val longer = all.filter { it.length > 1 }
-        val dropSingles = longer.isNotEmpty()
-        val wanted = if (dropSingles) longer else all
-        val said = TextKit.words(given).let { words -> if (dropSingles) words.filter { it.length > 1 } else words }
+        val wanted = withoutLeadingArticle(all)
+        val said = withoutLeadingArticle(TextKit.words(given))
         return if (said.size >= wanted.size && said.subList(0, wanted.size) == wanted) 1f else 0f
     }
+
+    /** The words without a first article when more words follow: "L'été" and "été", "Le même" and "même" are one answer. */
+    private fun withoutLeadingArticle(words: List<String>): List<String> =
+        if (words.size > 1 && words[0] in ARTICLES) words.subList(1, words.size) else words
+
+    private val ARTICLES = setOf("le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "the", "a", "an")
 
     private fun rulesVerdict(wantedCount: Int, matchedCount: Int, coverage: Float, numberMissing: Boolean): Verdict {
         val raw =
