@@ -42,6 +42,7 @@ internal fun LectioNavHost(
     val fill = Modifier.fillMaxSize()
     val openSources = { navController.navigate(Routes.settingsPage(SettingsPage.SOURCES)) { launchSingleTop = true } }
     val openVoices = { navController.navigate(Routes.settingsPage(SettingsPage.VOICES)) { launchSingleTop = true } }
+    val openAiSettings = { navController.navigate(Routes.settingsPage(SettingsPage.AI)) { launchSingleTop = true } }
     val openDocument = { id: String -> navController.navigate(Routes.document(id)) { launchSingleTop = true } }
     val goBack: () -> Unit = { navController.popBackStack() }
 
@@ -143,6 +144,44 @@ internal fun LectioNavHost(
                 onExit = { exit -> flow.readerExit(documentId, sessionId, exit) },
                 onOpenVoices = openVoices,
                 onOpenSources = openSources,
+                onOpenTutor = { first, last -> navController.navigate(Routes.tutor(documentId, first, last)) { launchSingleTop = true } },
+                onBack = goBack,
+                modifier = fill,
+            )
+        }
+
+        composable(
+            Routes.TUTOR,
+            arguments =
+                listOf(
+                    idArgument,
+                    navArgument(Routes.ARG_FIRST) {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                    navArgument(Routes.ARG_LAST) {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                    navArgument(Routes.ARG_QUESTION) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument(Routes.ARG_GIVEN) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+        ) { entry ->
+            screens.Tutor(
+                documentId = entry.documentId,
+                firstBlock = entry.arguments?.getInt(Routes.ARG_FIRST) ?: 0,
+                lastBlock = entry.arguments?.getInt(Routes.ARG_LAST) ?: 0,
+                question = entry.arguments?.getString(Routes.ARG_QUESTION),
+                given = entry.arguments?.getString(Routes.ARG_GIVEN),
+                onOpenAiSettings = openAiSettings,
                 onBack = goBack,
                 modifier = fill,
             )

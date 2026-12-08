@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_tutor_action">Tuteur</string>
+    <string name="reader_tutor_menu">Tuteur sur ce passage</string>
+</resources>

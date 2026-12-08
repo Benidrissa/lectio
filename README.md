@@ -82,6 +82,12 @@ accord ; sans clé, par le modèle du téléphone s'il est installé, avec une q
 en bloc : seulement ce que vous lisez et quelques pages d'avance, et la dépense, comptée pour chaque document, s'arrête pour
 vous demander à chaque palier. Une traduction automatique peut contenir des erreurs : le texte d'origine fait foi.
 
+**Tuteur** — dans le lecteur, le bouton en forme de toque ouvre un tuteur sur le passage affiché. Il vous questionne avant
+d'expliquer : il cherche ce que vous avez compris, donne un indice plutôt que la réponse, et n'explique qu'après vos essais.
+Deux façons de commencer (« Je ne comprends pas ce passage », « Vérifier que j'ai compris ») ou votre propre question. Il
+fonctionne avec Claude, donc avec votre clé et votre accord ; rien n'est envoyé tant que vous n'avez pas écrit ou choisi une
+entrée, et une conversation s'arrête à huit messages pour que son coût reste petit.
+
 **Agrandir** — pincez le texte avec deux doigts : sa taille va de 80 % à 400 % et il est remis en page à la largeur de l'écran,
 sans défilement de côté. Les mêmes réglages existent en boutons dans la feuille « Affichage ». Un toucher sur une image fait ce
 qu'il a toujours fait (montrer les barres, tourner la page) ; le bouton « Agrandir l'image » placé sur l'image l'ouvre en grand.
@@ -96,7 +102,8 @@ programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vou
 voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée vous-même (désactivée par défaut, avec votre propre clé).
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
-sur lequel vous appuyez longuement pour en demander la traduction.
+sur lequel vous appuyez longuement pour en demander la traduction. Le tuteur envoie le passage affiché, le titre du document
+et celui de la section, et vos messages, seulement quand vous lui écrivez.
 
 ## Qui écrit les questions ?
 

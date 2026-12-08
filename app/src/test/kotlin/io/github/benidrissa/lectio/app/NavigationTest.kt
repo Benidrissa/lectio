@@ -155,6 +155,43 @@ class NavigationTest {
     }
 
     @Test
+    fun `the tutor opens above the reader on the passage shown, leads to the AI settings, and comes back to the reader`() {
+        launch()
+        compose.onNodeWithTag(tabTag(Routes.REVIEWS)).performClick()
+        compose.waitForIdle()
+        click("passage")
+        assertOn("reader")
+        click("tutor")
+        assertOn("tutor")
+        compose.onNodeWithTag("details:tutor").assertTextContains("doc=doc-article first=3 last=5 question=null given=null", substring = true)
+        click("ai-settings")
+        compose.onNodeWithTag("details:settings-page").assertTextContains("AI", substring = true)
+        click("exit")
+        assertOn("tutor")
+        click("back")
+        assertOn("reader")
+    }
+
+    @Test
+    fun `the tutor opened on a missed question receives the question and the answer as they were written`() {
+        launch()
+        val question = "Que garde la mémoire de travail ? (peu d'éléments & 100 % du temps)"
+        compose.runOnUiThread { nav.navigate(Routes.tutor(Samples.ARTICLE_ID, 4, 4, question, "Tout, « pour toujours »")) }
+        compose.waitForIdle()
+        assertOn("tutor")
+        compose.onNodeWithTag("details:tutor")
+            .assertTextContains("doc=doc-article first=4 last=4 question=$question given=Tout, « pour toujours »", substring = true)
+        click("back")
+        assertOn("library")
+
+        // "I do not know": the question travels alone. An answer without a question is not an opening.
+        compose.runOnUiThread { nav.navigate(Routes.tutor(Samples.ARTICLE_ID, 4, 4, question, null)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("details:tutor").assertTextContains("question=$question given=null", substring = true)
+        assertEquals(Routes.tutor(Samples.ARTICLE_ID, 4, 4), Routes.tutor(Samples.ARTICLE_ID, 4, 4, " ", "Une réponse"))
+    }
+
+    @Test
     fun `a passage opened from the reviews goes to the reader at that block, outside any session`() {
         launch()
         compose.onNodeWithTag(tabTag(Routes.REVIEWS)).performClick()
