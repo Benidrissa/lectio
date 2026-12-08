@@ -178,7 +178,7 @@ data class VoiceReadiness(
      * only language that has a chosen voice. Empty when the language is unknown and no single voice settles it.
      */
     val language: String,
-    /** The languages that have a chosen voice, ready to speak. */
+    /** The languages that have a chosen and accepted voice (whether or not that voice can speak right now). */
     val chosenLanguages: List<String> = emptyList(),
     /** A voice was chosen for [language] but cannot speak now: it left the phone, its data was removed, or its engine did not answer. */
     val chosenVoiceMissing: Boolean = false,

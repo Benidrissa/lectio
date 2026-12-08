@@ -47,7 +47,7 @@ class VoiceLanguageRuleTest {
             assertEquals(unknown, AudioAvailability.READY, r.availability)
             assertEquals(unknown, "fr", r.language)
             assertEquals(unknown, "fr-voice", VoiceCascade.selected(voices, frenchOnly, unknown)?.id)
-            assertEquals(unknown, "fr", VoiceCascade.resolveLanguage(voices, frenchOnly, unknown))
+            assertEquals(unknown, "fr", VoiceCascade.resolveLanguage(frenchOnly, unknown))
         }
     }
 
@@ -60,7 +60,7 @@ class VoiceLanguageRuleTest {
         assertEquals(listOf("fr"), r.chosenLanguages)
         assertFalse(r.chosenVoiceMissing)
         assertNull(VoiceCascade.selected(voices, frenchOnly, "en"))
-        assertEquals("en", VoiceCascade.resolveLanguage(voices, frenchOnly, "en"))
+        assertEquals("en", VoiceCascade.resolveLanguage(frenchOnly, "en"))
     }
 
     @Test
@@ -91,7 +91,7 @@ class VoiceLanguageRuleTest {
         assertEquals(listOf("fr", "en"), r.chosenLanguages)
         assertNull(VoiceCascade.selected(voices, both, "und"))
         assertNull(VoiceCascade.selected(voices, both, ""))
-        assertEquals("", VoiceCascade.resolveLanguage(voices, both, "und"))
+        assertEquals("", VoiceCascade.resolveLanguage(both, "und"))
         assertEquals(AudioAvailability.NEEDS_LANGUAGE, VoiceCascade.readiness(voices, both, "").availability)
         // A known language is still read by its own voice.
         val english = VoiceCascade.readiness(voices, both, "en")
@@ -105,7 +105,7 @@ class VoiceLanguageRuleTest {
     fun `the other languages come after French and English, by code`() {
         val voices = listOf(frenchVoice, englishVoice, voice("de-voice", "de"), voice("es-voice", "es"))
         val s = settings("es" to "es-voice", "de" to "de-voice", "en" to "en-voice", "fr" to "fr-voice")
-        assertEquals(listOf("fr", "en", "de", "es"), VoiceCascade.chosenLanguages(voices, s))
+        assertEquals(listOf("fr", "en", "de", "es"), VoiceCascade.chosenLanguages(s))
     }
 
     @Test
@@ -126,13 +126,13 @@ class VoiceLanguageRuleTest {
     }
 
     @Test
-    fun `a chosen voice that is not installed does not count and the missing voice is reported`() {
+    fun `a chosen voice that is not installed cannot speak and the missing voice is reported`() {
         val gone = voice("fr-voice", status = VoiceStatus.NOT_INSTALLED)
         val r = VoiceCascade.readiness(listOf(gone), frenchOnly, "fr")
         assertEquals(AudioAvailability.NEEDS_DOWNLOAD, r.availability)
         assertEquals("fr", r.language)
         assertTrue(r.chosenVoiceMissing)
-        assertEquals(emptyList<String>(), r.chosenLanguages)
+        assertEquals(listOf("fr"), r.chosenLanguages)
         assertNull(VoiceCascade.selected(listOf(gone), frenchOnly, "fr"))
         // With another good voice around, the person only has to choose again.
         val other = voice("fr-other")
@@ -142,16 +142,34 @@ class VoiceLanguageRuleTest {
     }
 
     @Test
-    fun `a chosen voice that left the list does not count either`() {
+    fun `a chosen voice that left the list cannot speak but its language is still chosen`() {
         val r = VoiceCascade.readiness(emptyList(), frenchOnly, "fr")
         assertTrue(r.availability != AudioAvailability.READY)
         assertTrue(r.chosenVoiceMissing)
-        assertEquals(emptyList<String>(), r.chosenLanguages)
-        // Its language is not chosen any more, so an unknown language has no voice to fall back on.
+        assertEquals(listOf("fr"), r.chosenLanguages)
+        // An unknown language is still the only chosen one: the answer is that language's, with its voice missing.
         val und = VoiceCascade.readiness(emptyList(), frenchOnly, "und")
         assertEquals(AudioAvailability.NEEDS_DOWNLOAD, und.availability)
-        assertEquals("", und.language)
-        assertFalse(und.chosenVoiceMissing)
+        assertEquals("fr", und.language)
+        assertTrue(und.chosenVoiceMissing)
+        assertNull(VoiceCascade.selected(emptyList(), frenchOnly, "und"))
+    }
+
+    @Test
+    fun `two chosen languages, one of them not listed now, still need the person to say which`() {
+        val both = settings("fr" to "fr-voice", "en" to "en-voice")
+        // The English engine did not answer: only the French voice is listed.
+        val voices = listOf(frenchVoice)
+        for (unknown in listOf("und", "")) {
+            val r = VoiceCascade.readiness(voices, both, unknown)
+            assertEquals(AudioAvailability.NEEDS_LANGUAGE, r.availability)
+            assertEquals("", r.language)
+            assertEquals(listOf("fr", "en"), r.chosenLanguages)
+            assertNull(VoiceCascade.selected(voices, both, unknown))
+        }
+        // A known language is still itself.
+        assertEquals(AudioAvailability.READY, VoiceCascade.readiness(voices, both, "fr").availability)
+        assertTrue(VoiceCascade.readiness(voices, both, "en").chosenVoiceMissing)
     }
 
     @Test

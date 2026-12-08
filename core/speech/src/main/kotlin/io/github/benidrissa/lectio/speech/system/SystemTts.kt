@@ -33,12 +33,28 @@ internal data class EngineSummary(val packageName: String, val label: String)
 /**
  * What a look at the phone found. [incomplete] says that the speech service or one of its engines did not answer, or failed to
  * list its voices: voices that are on the phone may be absent from [candidates], and the look is worth making again.
+ * [silentEngines] are the packages of the listed engines that did not answer, or failed to list their voices, in this look.
  */
 internal data class ScanResult(
     val engines: List<EngineSummary>,
     val candidates: List<SystemVoiceCandidate>,
     val incomplete: Boolean = false,
+    val silentEngines: Set<String> = emptySet(),
 )
+
+/**
+ * This look, completed with what the [previous] one knew, so that an engine that is slow this time does not lose its voices.
+ * A complete look, or a first one, stands as it is. A look that got no list of engines at all keeps the previous result whole,
+ * marked incomplete. Otherwise the voices of the engines in [ScanResult.silentEngines] are taken from the previous look; an
+ * engine that answered, or that is no longer listed, shows only what this look found.
+ */
+internal fun ScanResult.over(previous: ScanResult?): ScanResult {
+    if (!incomplete || previous == null) return this
+    if (engines.isEmpty()) return previous.copy(incomplete = true)
+    val known = candidates.mapTo(HashSet()) { it.enginePackage to it.name }
+    val kept = previous.candidates.filter { it.enginePackage in silentEngines && (it.enginePackage to it.name) !in known }
+    return copy(candidates = candidates + kept)
+}
 
 /** Looks at the speech engines installed on the phone and the voices of each. */
 internal interface SystemVoiceScanner {
@@ -77,6 +93,7 @@ internal class AndroidSystemVoiceScanner(private val context: Context) : SystemV
         // No answer from the speech service of the phone: nothing is known of its voices.
         val probe = openTts(context, null) ?: return ScanResult(emptyList(), emptyList(), incomplete = true)
         var incomplete = false
+        val silent = HashSet<String>()
         val engines =
             try {
                 withContext(Dispatchers.IO) { probe.engines.map { EngineSummary(it.name, it.label ?: it.name) } }
@@ -96,6 +113,7 @@ internal class AndroidSystemVoiceScanner(private val context: Context) : SystemV
             if (tts == null) {
                 // The engine did not answer (it may still be starting): its voices are missing from this look.
                 incomplete = true
+                silent.add(engine.packageName)
                 continue
             }
             try {
@@ -106,11 +124,12 @@ internal class AndroidSystemVoiceScanner(private val context: Context) : SystemV
             } catch (_: Exception) {
                 // An engine that fails to list its voices is absent from the list, and the look is to be made again.
                 incomplete = true
+                silent.add(engine.packageName)
             } finally {
                 runCatching { tts.shutdown() }
             }
         }
-        return ScanResult(engines, candidates, incomplete)
+        return ScanResult(engines, candidates, incomplete, silent)
     }
 
     private fun candidateOf(engine: EngineSummary, v: Voice) =

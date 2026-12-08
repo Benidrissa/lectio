@@ -368,6 +368,33 @@ class ReviewsScreenTest {
     }
 
     @Test
+    fun `the notice for a language that is not recognised has no button to the voices, the others keep it`() {
+        // Voices for French and English and a document of unknown language: the person is told to say the language in the document.
+        val unknown = seeded()
+        runBlocking {
+            unknown.documents.setLanguage(Samples.ARTICLE_ID, "und")
+            unknown.voices.select("system:fr-fr-x-vlf-local")
+            unknown.voices.download("embedded:kokoro-en")
+            unknown.voices.select("embedded:kokoro-en")
+        }
+        show(unknown)
+        compose.onNodeWithTag(VoiceSwitchTag).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.reviews_voice_language_unknown)).assertIsDisplayed()
+        compose.onNodeWithTag(ChooseVoiceTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the notice for a missing voice keeps the button to the voices`() {
+        val graph = seeded()
+        graph.voices.set(emptyList())
+        show(graph)
+        compose.onNodeWithTag(VoiceSwitchTag).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ChooseVoiceTag).assertIsDisplayed()
+    }
+
+    @Test
     fun `an installed voice that was never accepted is not spoken with`() {
         val graph = seeded()
         show(graph)

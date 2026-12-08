@@ -4,6 +4,7 @@ import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.AudioError
 import io.github.benidrissa.lectio.model.AudioState
 import io.github.benidrissa.lectio.model.AudioStatus
+import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceGender
 import io.github.benidrissa.lectio.model.VoiceInfo
@@ -45,7 +46,12 @@ class ReaderVoiceLanguageTest {
             }
         }
 
-    private class Harness(testScope: TestScope, val graph: FakeGraph, scopes: MutableList<CoroutineScope>) {
+    private class Harness(
+        testScope: TestScope,
+        val graph: FakeGraph,
+        scopes: MutableList<CoroutineScope>,
+        documents: DocumentRepository = graph.documents,
+    ) {
         private val scheduler = testScope.testScheduler
         private val dispatcher = StandardTestDispatcher(scheduler)
         val vm: ReaderViewModel
@@ -55,7 +61,7 @@ class ReaderVoiceLanguageTest {
             vm =
                 ReaderViewModel(
                     Samples.ARTICLE_ID, null, null,
-                    graph.documents, graph.coach, graph.sessions, graph.questions, graph.audio, graph.voices, graph.pronunciation, graph.settings,
+                    documents, graph.coach, graph.sessions, graph.questions, graph.audio, graph.voices, graph.pronunciation, graph.settings,
                     scopeOverride = scope, compute = dispatcher,
                 )
             run()
@@ -134,6 +140,27 @@ class ReaderVoiceLanguageTest {
             assertEquals("en", h.state.document?.language)
             assertNull(h.state.sheet)
             assertEquals("en", graph.audio.request?.language)
+        }
+
+    @Test
+    fun whenTheLanguageCannotBeSavedNothingChangesOnTheScreen() =
+        vmTest {
+            val graph = graphWith("und")
+            withVoicesFor(graph, "fr", "en")
+            val failing =
+                object : DocumentRepository by graph.documents {
+                    override suspend fun setLanguage(id: String, language: String) = throw IllegalStateException("the write failed")
+                }
+            val h = Harness(this, graph, scopes, failing)
+            h.clickAudio()
+            assertEquals(AudioAvailability.NEEDS_LANGUAGE, (h.state.sheet as ReaderSheet.NoVoice).readiness.availability)
+
+            h.vm.setUnknownDocumentLanguage("en")
+            h.run()
+            assertEquals("und", h.state.document?.language)
+            assertEquals("und", graph.documents.all.value.first { it.id == Samples.ARTICLE_ID }.language)
+            assertEquals(AudioAvailability.NEEDS_LANGUAGE, (h.state.sheet as ReaderSheet.NoVoice).readiness.availability)
+            assertNull(graph.audio.request)
         }
 
     @Test

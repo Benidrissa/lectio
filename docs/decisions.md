@@ -188,12 +188,19 @@ La langue ainsi indiquée sert à la voix et à la préparation du texte parlé,
 ensuite. Elle ne change pas ce qui a été calculé à l'import : le découpage en blocs et en phrases, les rôles des sections.
 
 Limite : un document dont la langue a été mal reconnue (un livre français étiqueté anglais par son éditeur) reçoit un message
-exact, mais sa langue ne se corrige pas encore.
+exact, mais sa langue ne se corrige pas encore. Une langue donnée par erreur dans la liste du lecteur ne peut pas non plus se
+corriger depuis le lecteur. Et sur un téléphone sans aucun moteur vocal, le téléphone est regardé de nouveau de temps en temps
+(au plus toutes les 320 secondes, et seulement quand l'audio est demandé). Enfin, une langue compte comme « choisie » dès
+qu'une voix acceptée la porte, même si cette voix n'est pas dans la liste à cet instant.
 
 Même symptôme, autre cause : quand le moteur vocal du téléphone ne répondait pas à temps, la liste de ses voix restait vide
 jusqu'au redémarrage de l'application, et la voix choisie semblait perdue. Ce regard sur le téléphone est maintenant refait à
 la demande suivante (20 secondes après un premier échec, puis deux fois plus longtemps à chaque échec de suite, jusqu'à un peu
 plus de cinq minutes), et le message dit que la voix choisie n'est pas disponible pour le moment au lieu de la déclarer absente.
+Ce nouveau regard se fait en arrière-plan : la demande est servie tout de suite avec ce qui est connu, et la suivante voit le
+résultat. Un moteur qui n'a pas répondu cette fois garde les voix qu'il avait (le téléphone en a souvent deux, Samsung et
+Google) ; un moteur que le téléphone ne liste plus les perd. De même, la langue « seule langue qui a une voix choisie » se
+décide sur les voix choisies et acceptées dans les réglages, qu'elles soient listées à l'instant ou non.
 
 ## 19. Ce que cette version ne fait pas
 

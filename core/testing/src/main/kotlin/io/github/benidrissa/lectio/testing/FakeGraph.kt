@@ -556,9 +556,13 @@ class FakeVoices : VoiceRepository {
     private fun chosenFor(ids: Map<String, String>, language: String): VoiceInfo? =
         _voices.value.firstOrNull { it.id == ids[language] && it.language == language && it.validated && it.status == VoiceStatus.READY }
 
-    /** The languages that have a chosen voice ready to speak, French first. */
+    /**
+     * The languages that have a chosen and accepted voice, French first. A voice that is no longer in the list still counts (as in
+     * the app, where the settings hold the acceptance); one that is listed counts when it is validated.
+     */
     private fun chosenLanguages(ids: Map<String, String>): List<String> =
-        ids.keys.filter { chosenFor(ids, it) != null }.sortedWith(compareBy({ if (it == "fr") 0 else if (it == "en") 1 else 2 }, { it }))
+        ids.filter { (_, id) -> _voices.value.firstOrNull { it.id == id }?.validated ?: true }
+            .keys.sortedWith(compareBy({ if (it == "fr") 0 else if (it == "en") 1 else 2 }, { it }))
 
     // The rule of the app: a known language is itself ("fr-CA" and "FR" are French); an unknown one ("und", blank) is the only
     // language with a chosen voice.

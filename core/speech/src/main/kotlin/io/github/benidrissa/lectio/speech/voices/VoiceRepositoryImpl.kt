@@ -24,6 +24,7 @@ import io.github.benidrissa.lectio.speech.system.SystemVoiceNaming
 import io.github.benidrissa.lectio.speech.system.SystemVoicePolicy
 import io.github.benidrissa.lectio.speech.system.SystemVoiceScanner
 import io.github.benidrissa.lectio.speech.system.SystemVoiceVerdict
+import io.github.benidrissa.lectio.speech.system.over
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The voices of the cascade of design 2.6 (see `VoiceCascade`): what the phone offers if it is good enough, the downloadable
@@ -138,10 +140,34 @@ internal class VoiceRepositoryImpl(
 
     private fun scanIsStale(): Boolean = scanRetryAt?.let { scanClock() - it >= 0 } ?: false
 
-    // Asked from several places at once (the list, a selection, the player): the phone is looked at once.
+    // At most one look in the background at a time.
+    private val rescanning = AtomicBoolean(false)
+
+    // Asked from several places at once (the list, a selection, the player): the phone is looked at once. The first look is
+    // waited for. A later one, because the last was incomplete and its time has come, is made in the background: the caller is
+    // served at once with what is known and the next question sees the new look.
     private suspend fun ensureScanned() {
-        if (scan.value != null && !scanIsStale()) return
-        scanLock.withLock { if (scan.value == null || scanIsStale()) scanNow() }
+        if (scan.value == null) {
+            scanLock.withLock { if (scan.value == null) scanNow() }
+        } else if (scanIsStale()) {
+            rescanInBackground()
+        }
+    }
+
+    private fun rescanInBackground() {
+        if (!rescanning.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                // Another look may have just finished: the time is checked again under the lock.
+                scanLock.withLock { if (scanIsStale()) scanNow() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nobody waits for this look: a failure here must not reach the uncaught-exception handler. The next question tries again.
+            } finally {
+                rescanning.set(false)
+            }
+        }
     }
 
     override suspend fun refresh() {
@@ -158,7 +184,8 @@ internal class VoiceRepositoryImpl(
                 ScanResult(emptyList(), emptyList(), incomplete = true)
             }
         installed.value = withContext(io) { store.readyPackages() }
-        scan.value = result
+        // An engine that did not answer this time keeps the voices it had; the retry follows the look as it really was.
+        scan.value = result.over(scan.value)
         if (result.incomplete) {
             scanRetryAt = scanClock() + (SCAN_RETRY_NANOS shl minOf(scanFailures, SCAN_RETRY_DOUBLINGS))
             scanFailures++

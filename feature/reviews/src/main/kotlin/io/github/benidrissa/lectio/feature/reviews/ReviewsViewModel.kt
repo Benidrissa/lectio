@@ -563,11 +563,13 @@ internal class ReviewsViewModel(
 
     /**
      * The language the document is stored with, as it is ("und" or blank when unknown): the voices decide what it means. A card
-     * that belongs to no document has nothing to say its language with: it is taken as French, as before.
+     * that belongs to no document, or whose document cannot be loaded, has nothing to say its language with: it is taken as
+     * French, as before.
      */
     private suspend fun languageOf(documentId: String?): String {
         if (documentId == null) return DEFAULT_LANGUAGE
-        return attempt { documents.get(documentId)?.language }.orEmpty()
+        val document = attempt { documents.get(documentId) } ?: return DEFAULT_LANGUAGE
+        return document.language
     }
 
     /** The speech recogniser needs some language, so an unknown one is taken as French here; the voice never does this. */

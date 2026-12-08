@@ -13,10 +13,12 @@ import io.github.benidrissa.lectio.speech.system.ScanResult
 import io.github.benidrissa.lectio.speech.system.SystemVoiceCandidate
 import io.github.benidrissa.lectio.speech.system.SystemVoicePolicy
 import io.github.benidrissa.lectio.speech.system.SystemVoiceScanner
+import io.github.benidrissa.lectio.speech.system.over
 import io.github.benidrissa.lectio.speech.voices.BenchmarkStore
 import io.github.benidrissa.lectio.speech.voices.SamplePlayer
 import io.github.benidrissa.lectio.speech.voices.SystemSettingsOpener
 import io.github.benidrissa.lectio.speech.voices.VoiceRepositoryImpl
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +27,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +38,9 @@ import java.io.File
 /**
  * A look at the phone's engines that could not see the voices (the speech service or an engine did not answer in time, or the
  * look failed) must not be trusted for ever: the voices would stay hidden until the app is restarted. The next question looks
- * again, 20 seconds after a first failure and twice as long after each further one in a row.
+ * again, 20 seconds after a first failure and twice as long after each further one in a row. The new look is made in the
+ * background: the question that finds the look stale is answered at once with what is known, the next one sees the new look.
+ * An engine that does not answer in a look keeps the voices it had.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceScanRetryTest {
@@ -49,7 +55,8 @@ class VoiceScanRetryTest {
     private val noAnswer = ScanResult(emptyList(), emptyList(), incomplete = true)
 
     /** The engine is listed, but it did not answer when its voices were asked for. */
-    private val silentEngine = ScanResult(listOf(EngineSummary(google, "Services vocaux Google")), emptyList(), incomplete = true)
+    private val silentEngine =
+        ScanResult(listOf(EngineSummary(google, "Services vocaux Google")), emptyList(), incomplete = true, silentEngines = setOf(google))
 
     /** A phone that truly has no speech engine: the look is complete. */
     private val noEngineAtAll = ScanResult(emptyList(), emptyList())
@@ -59,7 +66,10 @@ class VoiceScanRetryTest {
             listOf(SystemVoiceCandidate(google, "Services vocaux Google", "fr-fr-x-vlf-local", "fr-FR", 400, false, false)),
         )
 
-    /** Answers the given results one after the other (the last one is repeated); a [Throwable] is thrown. */
+    /**
+     * Answers the given results one after the other (the last one is repeated); a [Throwable] is thrown, and a
+     * [CompletableDeferred] is waited for.
+     */
     private class ScriptedScanner(private val answers: List<Any>) : SystemVoiceScanner {
         var scans = 0
 
@@ -67,6 +77,7 @@ class VoiceScanRetryTest {
             val answer = answers[minOf(scans, answers.lastIndex)]
             scans++
             if (answer is Throwable) throw answer
+            if (answer is CompletableDeferred<*>) return answer.await() as ScanResult
             return answer as ScanResult
         }
     }
@@ -100,7 +111,7 @@ class VoiceScanRetryTest {
         override fun isOnline() = true
     }
 
-    private inner class Harness(scope: TestScope, vararg answers: Any) {
+    private inner class Harness(private val scope: TestScope, vararg answers: Any) {
         val scanner = ScriptedScanner(answers.toList())
 
         /** The clock of the repository: it only moves when the test says so. */
@@ -130,6 +141,9 @@ class VoiceScanRetryTest {
         fun advanceSeconds(seconds: Long) {
             now += seconds * secondNanos
         }
+
+        /** Lets the look that a stale question started in the background run as far as it can. */
+        fun settle() = scope.testScheduler.advanceUntilIdle()
     }
 
     @Test
@@ -147,7 +161,11 @@ class VoiceScanRetryTest {
             assertTrue(early.availability != AudioAvailability.READY)
             assertEquals(1, h.scanner.scans)
 
+            // The question that finds the look stale is answered with what is known; the new look is made after it.
             h.advanceSeconds(1)
+            h.repo.readiness("fr")
+            h.settle()
+            assertEquals(2, h.scanner.scans)
             val later = h.repo.readiness("fr")
             assertEquals(AudioAvailability.READY, later.availability)
             assertEquals("fr", later.language)
@@ -184,6 +202,9 @@ class VoiceScanRetryTest {
             assertEquals(1, h.scanner.scans)
 
             h.advanceSeconds(10)
+            h.repo.readiness("fr")
+            h.settle()
+            assertEquals(2, h.scanner.scans)
             assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
             assertEquals(2, h.scanner.scans)
         }
@@ -201,6 +222,9 @@ class VoiceScanRetryTest {
             assertEquals(1, h.scanner.scans)
 
             h.advanceSeconds(1)
+            h.repo.readiness("fr")
+            h.settle()
+            assertEquals(2, h.scanner.scans)
             assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
             assertEquals(2, h.scanner.scans)
         }
@@ -214,6 +238,7 @@ class VoiceScanRetryTest {
             repeat(3) {
                 h.advanceSeconds(3_600)
                 assertTrue(h.repo.readiness("fr").availability != AudioAvailability.READY)
+                h.settle()
             }
             assertEquals(1, h.scanner.scans)
         }
@@ -228,15 +253,20 @@ class VoiceScanRetryTest {
             for (wait in listOf(20L, 40L, 80L, 160L, 320L, 320L)) {
                 h.advanceSeconds(wait - 1)
                 h.repo.readiness("fr")
+                h.settle()
                 assertEquals("one second before $wait s", scans, h.scanner.scans)
 
                 h.advanceSeconds(1)
-                assertTrue(h.repo.readiness("fr").availability != AudioAvailability.READY)
+                h.repo.readiness("fr")
+                h.settle()
                 scans++
                 assertEquals("after $wait s", scans, h.scanner.scans)
+                assertTrue(h.repo.readiness("fr").availability != AudioAvailability.READY)
             }
 
             h.advanceSeconds(320)
+            h.repo.readiness("fr")
+            h.settle()
             assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
             assertEquals(scans + 1, h.scanner.scans)
         }
@@ -249,8 +279,11 @@ class VoiceScanRetryTest {
             h.repo.readiness("fr")
             h.advanceSeconds(20)
             h.repo.readiness("fr")
+            h.settle()
             assertEquals(2, h.scanner.scans)
             h.advanceSeconds(40)
+            h.repo.readiness("fr")
+            h.settle()
             assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
             assertEquals(3, h.scanner.scans)
 
@@ -258,11 +291,140 @@ class VoiceScanRetryTest {
             h.repo.refresh()
             assertEquals(4, h.scanner.scans)
             h.advanceSeconds(19)
-            assertTrue(h.repo.readiness("fr").availability != AudioAvailability.READY)
+            h.repo.readiness("fr")
+            h.settle()
             assertEquals(4, h.scanner.scans)
 
             h.advanceSeconds(1)
-            assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
+            h.repo.readiness("fr")
+            h.settle()
             assertEquals(5, h.scanner.scans)
+            assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
         }
+
+    @Test
+    fun `a question is answered at once while the phone is being looked at again`() =
+        runTest {
+            val release = CompletableDeferred<ScanResult>()
+            val h = Harness(this, noAnswer, release, healthy)
+
+            h.repo.readiness("fr")
+            assertEquals(1, h.scanner.scans)
+
+            // The look is stale: the second one starts, and waits for the engine.
+            h.advanceSeconds(20)
+            val during = h.repo.readiness("fr")
+            assertTrue(during.availability != AudioAvailability.READY)
+            h.settle()
+            assertEquals(2, h.scanner.scans)
+
+            // Both ways in return with what is known, and none starts a third look.
+            val again = h.repo.readiness("fr")
+            assertTrue(again.availability != AudioAvailability.READY)
+            assertNull(h.repo.voiceForPlayback("fr"))
+            assertEquals(2, h.scanner.scans)
+
+            release.complete(healthy)
+            h.settle()
+            assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
+            assertEquals(frenchId, h.repo.voiceForPlayback("fr")?.id)
+            assertEquals(2, h.scanner.scans)
+        }
+
+    @Test
+    fun `an engine that is listed but silent keeps the voices it had`() =
+        runTest {
+            val h = Harness(this, healthy, silentEngine)
+
+            assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
+            h.repo.refresh()
+            assertEquals(2, h.scanner.scans)
+
+            val after = h.repo.readiness("fr")
+            assertEquals(AudioAvailability.READY, after.availability)
+            assertFalse(after.chosenVoiceMissing)
+            assertEquals(frenchId, h.repo.voiceForPlayback("fr")?.id)
+
+            // The look is still to be made again: the retry follows the look as it was.
+            h.advanceSeconds(20)
+            h.repo.readiness("fr")
+            h.settle()
+            assertEquals(3, h.scanner.scans)
+        }
+
+    @Test
+    fun `a look that got no answer at all keeps the voices of the previous one`() =
+        runTest {
+            val h = Harness(this, healthy, noAnswer)
+
+            assertEquals(AudioAvailability.READY, h.repo.readiness("fr").availability)
+            h.repo.refresh()
+            assertEquals(2, h.scanner.scans)
+
+            val after = h.repo.readiness("fr")
+            assertEquals(AudioAvailability.READY, after.availability)
+            assertFalse(after.chosenVoiceMissing)
+            assertEquals(frenchId, h.repo.voiceForPlayback("fr")?.id)
+        }
+
+    // ------------------------------------------------------------------------------------------------ ScanResult.over
+
+    private val samsung = "com.samsung.SMT"
+    private fun voiceOf(engine: String, name: String) = SystemVoiceCandidate(engine, engine, name, "fr-FR", 400, false, false)
+    private val googleFrench = voiceOf(google, "fr-fr-x-vlf-local")
+    private val samsungFrench = voiceOf(samsung, "fr-FR-smtf00")
+    private val bothEngines = listOf(EngineSummary(google, "Google"), EngineSummary(samsung, "Samsung"))
+    private val previous = ScanResult(bothEngines, listOf(googleFrench, samsungFrench))
+
+    @Test
+    fun `over keeps the voices of an engine that was silent`() {
+        val look = ScanResult(bothEngines, listOf(googleFrench), incomplete = true, silentEngines = setOf(samsung))
+        val merged = look.over(previous)
+        assertEquals(listOf(googleFrench, samsungFrench), merged.candidates)
+        assertTrue(merged.incomplete)
+        assertEquals(bothEngines, merged.engines)
+    }
+
+    @Test
+    fun `over never lists a voice twice`() {
+        val look = ScanResult(bothEngines, listOf(googleFrench, samsungFrench), incomplete = true, silentEngines = setOf(samsung))
+        assertEquals(listOf(googleFrench, samsungFrench), look.over(previous).candidates)
+    }
+
+    @Test
+    fun `over shows only the fresh voices of an engine that answered`() {
+        val renamed = voiceOf(samsung, "fr-FR-smtf01")
+        val look = ScanResult(bothEngines, listOf(renamed), incomplete = true, silentEngines = setOf(google))
+        assertEquals(listOf(renamed, googleFrench), look.over(previous).candidates)
+    }
+
+    @Test
+    fun `over drops the voices of an engine that is no longer listed`() {
+        val vendor = "com.vendor.engine"
+        val look =
+            ScanResult(
+                listOf(EngineSummary(google, "Google"), EngineSummary(vendor, "Vendeur")),
+                listOf(googleFrench),
+                incomplete = true,
+                silentEngines = setOf(vendor),
+            )
+        assertEquals(listOf(googleFrench), look.over(previous).candidates)
+    }
+
+    @Test
+    fun `over keeps everything when nothing answered`() {
+        val merged = noAnswer.over(previous)
+        assertEquals(previous.candidates, merged.candidates)
+        assertEquals(previous.engines, merged.engines)
+        assertTrue(merged.incomplete)
+    }
+
+    @Test
+    fun `over leaves a complete look and a first look as they are`() {
+        val complete = ScanResult(listOf(EngineSummary(google, "Google")), listOf(googleFrench))
+        assertSame(complete, complete.over(previous))
+        assertSame(noAnswer, noAnswer.over(null))
+        val partial = ScanResult(bothEngines, listOf(googleFrench), incomplete = true, silentEngines = setOf(samsung))
+        assertSame(partial, partial.over(null))
+    }
 }

@@ -273,11 +273,14 @@ internal fun VoiceModeRow(on: Boolean, onChange: (Boolean) -> Unit, modifier: Mo
 internal fun VoiceNoticeBlock(notice: VoiceNotice, onOpenVoices: () -> Unit, language: String, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         InfoNote(text = notice.text(language))
-        OutlinedButton(
-            onClick = onOpenVoices,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(ChooseVoiceTag),
-        ) {
-            Text(stringResource(R.string.reviews_choose_voice))
+        // An unknown language is settled in the document (Audio), not on the voices page: nothing is missing there.
+        if (notice != VoiceNotice.LANGUAGE_UNKNOWN) {
+            OutlinedButton(
+                onClick = onOpenVoices,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(ChooseVoiceTag),
+            ) {
+                Text(stringResource(R.string.reviews_choose_voice))
+            }
         }
     }
 }

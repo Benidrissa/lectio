@@ -1,5 +1,7 @@
 package io.github.benidrissa.lectio.feature.reviews
 
+import io.github.benidrissa.lectio.model.DocumentInfo
+import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.Samples
 import kotlinx.coroutines.Dispatchers
@@ -28,10 +30,10 @@ class ReviewsVoiceLanguageTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(graph: FakeGraph): ReviewsViewModel =
+    private fun viewModel(graph: FakeGraph, documents: DocumentRepository = graph.documents): ReviewsViewModel =
         ReviewsViewModel(
             reviews = graph.reviews,
-            documents = graph.documents,
+            documents = documents,
             questions = graph.questions,
             audio = graph.audio,
             voices = graph.voices,
@@ -109,5 +111,37 @@ class ReviewsVoiceLanguageTest {
         vm.setVoiceMode(true)
         assertEquals(VoiceNotice.NO_NATURAL_VOICE, vm.state.value.voiceNotice)
         assertEquals("", vm.state.value.voiceNoticeLanguage)
+    }
+
+    @Test
+    fun `a card whose document cannot be loaded is spoken in french, as before`() {
+        val graph = graphWith("und")
+        chooseFrench(graph)
+        chooseEnglish(graph)
+        val gone =
+            object : DocumentRepository by graph.documents {
+                override suspend fun get(id: String): DocumentInfo? = null
+            }
+        val vm = viewModel(graph, gone)
+        vm.setVoiceMode(true)
+        vm.start()
+        assertNull(vm.state.value.voiceNotice)
+        assertEquals("fr", requireNotNull(graph.audio.request).language)
+    }
+
+    @Test
+    fun `a card whose document fails to load is spoken in french too`() {
+        val graph = graphWith("und")
+        chooseFrench(graph)
+        chooseEnglish(graph)
+        val failing =
+            object : DocumentRepository by graph.documents {
+                override suspend fun get(id: String): DocumentInfo? = throw IllegalStateException("the read failed")
+            }
+        val vm = viewModel(graph, failing)
+        vm.setVoiceMode(true)
+        vm.start()
+        assertNull(vm.state.value.voiceNotice)
+        assertEquals("fr", requireNotNull(graph.audio.request).language)
     }
 }

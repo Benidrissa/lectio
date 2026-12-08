@@ -480,13 +480,14 @@ internal class ReaderViewModel(
 
     /**
      * The person says which language the document is written in, when the import could not tell: it is kept with the document,
-     * and the voice is offered again at once. A language the import did recognise is never overwritten here.
+     * and the voice is offered again at once. A language the import did recognise is never overwritten here. When the write fails
+     * nothing changes on the screen: the person can choose again.
      */
     fun setUnknownDocumentLanguage(language: String) {
         val stored = _state.value.document?.language ?: return
         if (isKnownLanguage(stored) || !isKnownLanguage(language)) return
         scope.launch {
-            withContext(NonCancellable) { safe { documents.setLanguage(documentId, language) } }
+            withContext(NonCancellable) { safe { documents.setLanguage(documentId, language) } } ?: return@launch
             _state.update { it.copy(document = it.document?.copy(language = language), sheet = null) }
             offerVoice()
         }
