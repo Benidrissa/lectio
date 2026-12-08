@@ -37,7 +37,9 @@ import io.github.benidrissa.lectio.feature.feed.LocalFeed
 import io.github.benidrissa.lectio.feature.feed.LocalFeedSupply
 import io.github.benidrissa.lectio.feature.feed.NoFeed
 import io.github.benidrissa.lectio.feature.library.ImportRequest
+import io.github.benidrissa.lectio.feature.settings.LocalFeedSettings
 import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.FeedService
 import io.github.benidrissa.lectio.model.LectioGraph
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.ui.LectioTheme
@@ -51,6 +53,8 @@ import io.github.benidrissa.lectio.ui.LocalGraph
  * @param pendingTab the route of a tab to bring to the front (touch on the reminder).
  * @param initialTheme the theme of the last run, used until the settings are read.
  * @param feed Flux; null (tests, or no Flux at all) means the app opens on the library and the Flux tab says it is unavailable.
+ * @param feedSettings Flux as the settings are given it (its preferences, and the reminders planned again after each change); null
+ *   leaves the Flux section of the settings out.
  */
 @Composable
 internal fun LectioApp(
@@ -66,6 +70,7 @@ internal fun LectioApp(
     onThemeChanged: (ThemeMode) -> Unit = {},
     navController: NavHostController = rememberNavController(),
     feed: FeedModule? = null,
+    feedSettings: FeedService? = null,
 ) {
     // Chosen once per start (saved with the activity's state, so that a rotation does not choose again, nor mark a new start on Flux while
     // the reader is elsewhere): a change of the preferences while the app runs does not move the reader to another tab.
@@ -81,6 +86,7 @@ internal fun LectioApp(
         LocalGraph provides graph,
         LocalFeed provides (feed?.service ?: NoFeed),
         LocalFeedSupply provides feed?.supply,
+        LocalFeedSettings provides feedSettings,
     ) {
         val settingsFlow = remember(graph) { graph.settings.settings }
         val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings(theme = initialTheme))
@@ -131,7 +137,7 @@ internal fun LectioApp(
                 )
             }
 
-            NotificationPermissionHost(gate)
+            NotificationPermissionHost(gate, fluxReminders = { feed?.startPrefs()?.enabled == true })
             ReviewReminderPrompt(gate, graph.reviews, settings.remindersEnabled)
         }
     }

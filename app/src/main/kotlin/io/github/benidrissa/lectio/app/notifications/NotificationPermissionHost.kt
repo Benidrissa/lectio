@@ -19,9 +19,13 @@ import io.github.benidrissa.lectio.model.ReviewRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-/** Shows the explanation of [gate]'s pending question, then the system's own question. Place it once, inside the theme. */
+/**
+ * Shows the explanation of [gate]'s pending question, then the system's own question. Place it once, inside the theme.
+ * [fluxReminders] says whether Flux's reminders replace the review reminder: with them there can be two a day, so the sentence of
+ * "one a day at most" is not the one shown.
+ */
 @Composable
-internal fun NotificationPermissionHost(gate: NotificationGate) {
+internal fun NotificationPermissionHost(gate: NotificationGate, fluxReminders: () -> Boolean = { false }) {
     val ask by gate.pending.collectAsStateWithLifecycle()
     DisposableEffect(gate) {
         gate.attachInterface()
@@ -37,7 +41,8 @@ internal fun NotificationPermissionHost(gate: NotificationGate) {
                 text =
                     stringResource(
                         when (current.reason) {
-                            NotificationReason.REVIEWS -> R.string.app_permission_notifications_reviews
+                            NotificationReason.REVIEWS ->
+                                if (fluxReminders()) R.string.app_nudge_permission_text else R.string.app_permission_notifications_reviews
                             NotificationReason.VOICE -> R.string.app_permission_notifications_voice
                         },
                     ),

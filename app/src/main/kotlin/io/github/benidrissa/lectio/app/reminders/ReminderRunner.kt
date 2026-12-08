@@ -20,7 +20,7 @@ internal interface ReminderMemory {
     var lastNotifiedDay: Long
 }
 
-enum class ReminderOutcome { POSTED, REMINDERS_OFF, NOT_ALLOWED, NOTHING_DUE, ALREADY_TODAY }
+enum class ReminderOutcome { POSTED, REMINDERS_OFF, NOT_ALLOWED, NOTHING_DUE, ALREADY_TODAY, REPLACED_BY_FLUX }
 
 /**
  * What the daily job does when it wakes up: one discreet notification if reminders are on, notifications are allowed and cards are
@@ -33,8 +33,11 @@ internal class ReminderRunner(
     private val memory: ReminderMemory,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** True when Flux is on and its own reminders replace this one, whatever the reminder mode. False when unknown. */
+    private val fluxReplaces: suspend () -> Boolean = { false },
 ) {
     suspend fun run(): ReminderOutcome {
+        if (fluxReplaces()) return ReminderOutcome.REPLACED_BY_FLUX
         if (!settings.current().remindersEnabled) return ReminderOutcome.REMINDERS_OFF
         val now = clock()
         val today = Instant.ofEpochMilli(now).atZone(zone()).toLocalDate().toEpochDay()

@@ -7,7 +7,13 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.benidrissa.lectio.app.feed.FeedModule
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
+import io.github.benidrissa.lectio.app.reminders.AndroidNudgePoster
+import io.github.benidrissa.lectio.app.reminders.NudgeMemory
+import io.github.benidrissa.lectio.app.reminders.NudgePlanning
+import io.github.benidrissa.lectio.app.reminders.ReplanningFeedService
 import io.github.benidrissa.lectio.app.reminders.ReviewReminders
+import io.github.benidrissa.lectio.app.reminders.WorkNudgeJobs
+import io.github.benidrissa.lectio.model.FeedService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +33,16 @@ class LectioApplication : Application() {
 
     internal val feed: FeedModule by lazy { FeedModule.create(this) }
 
+    /** The reminders of Flux. One instance, so that planning and firing never run at the same time. */
+    internal val nudges: NudgePlanning by lazy {
+        NudgePlanning(feed.service, graph.settings, NudgeMemory(this), WorkNudgeJobs(this), AndroidNudgePoster(this))
+    }
+
+    /** Flux for the settings: each change of its preferences plans the reminders again. Null when Flux could not be built. */
+    internal val feedSettings: FeedService? by lazy {
+        feed.service?.let { service -> ReplanningFeedService(service) { appScope.launch { runCatching { nudges.plan() } } } }
+    }
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val planningStarted = AtomicBoolean(false)
 
@@ -35,8 +51,13 @@ class LectioApplication : Application() {
         // When the app leaves the screen, what the reader still holds in memory (the position, the blocks seen) is written.
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    appScope.launch { runCatching { nudges.appSeen() } }
+                }
+
                 override fun onStop(owner: LifecycleOwner) {
                     appScope.launch { runCatching { graph.flush() } }
+                    appScope.launch { runCatching { nudges.appSeen() } }
                 }
             },
         )
@@ -49,11 +70,15 @@ class LectioApplication : Application() {
      */
     internal fun startReminderPlanning() {
         if (!planningStarted.compareAndSet(false, true)) return
+        runCatching { WorkNudgeJobs.ensureDailyPlan(this) }
         appScope.launch {
             graph.settings.settings
                 .map { it.remindersEnabled to it.reminderHour }
                 .distinctUntilChanged()
-                .collect { (enabled, hour) -> runCatching { ReviewReminders.plan(this@LectioApplication, enabled, hour) } }
+                .collect { (enabled, hour) ->
+                    runCatching { ReviewReminders.plan(this@LectioApplication, enabled, hour) }
+                    runCatching { nudges.plan() }
+                }
         }
     }
 
