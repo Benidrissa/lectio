@@ -196,12 +196,31 @@ class NudgePlannerTest {
     @Test
     fun theChosenAppointmentReplacesTheHourAndEarlierDaysStaySilent() {
         val o = plainOffset()
+        val calm = board(streak = 0, atRisk = false)
         val chosen = t(o + 1, 9, 30)
-        val plan = next(t(o, 10), input(prefs = EngagementPrefs(appointmentAt = chosen), board = board(streak = 0, atRisk = false)))
+        val plan = next(t(o, 10), input(prefs = EngagementPrefs(appointmentAt = chosen), board = calm))
         assertEquals(listOf(chosen), plan.filter { it.kind == NudgeKind.APPOINTMENT }.map { it.at })
-        // once it is past, the reader's hour is back
-        val after = next(t(o + 1, 10), input(prefs = EngagementPrefs(appointmentAt = chosen)))
-        assertTrue(after.any { it.kind == NudgeKind.APPOINTMENT && it.at == t(o + 1, 18) })
+        // once it is past its tolerance without having been shown, the reader's hour is back
+        val after = next(t(o + 1, 11, 31), input(prefs = EngagementPrefs(appointmentAt = chosen), board = calm))
+        assertEquals(listOf(t(o + 1, 18)), after.filter { it.at < t(o + 2, 0) }.map { it.at })
+    }
+
+    @Test
+    fun aChosenAppointmentThatIsLateStaysTheAppointmentUntilItIsShown() {
+        val o = plainOffset()
+        val calm = board(streak = 0, atRisk = false)
+        val chosen = t(o, 14)
+        val prefs = EngagementPrefs(appointmentAt = chosen)
+        // the job is late, and the plan is made again at 14:10: the reminder is still the chosen one, due at once, not at 18:00
+        val late = next(t(o, 14, 10), input(prefs = prefs, board = calm)).filter { it.at < t(o + 1, 0) }
+        assertEquals(listOf(t(o, 14, 10)), late.map { it.at })
+        // and the reminder planned for 14:00 is still accepted when it fires at 14:20
+        val planned = next(t(o, 10), input(prefs = prefs, board = calm)).single { it.at == chosen }
+        assertNotNull(NudgePlanner.recheck(planned, t(o, 14, 20), input(prefs = prefs, board = calm)))
+        // once it has been shown, the usual hour of the same day does not bring a second one
+        val shown = NudgeHistory(shown = listOf(NudgeRecord(NudgeKind.APPOINTMENT, t(o, 14, 20))))
+        assertTrue(next(t(o, 14, 25), input(prefs = prefs, board = calm, history = shown)).none { it.at < t(o + 1, 0) })
+        assertTrue(next(t(o, 16, 30), input(prefs = prefs, board = calm, history = shown)).none { it.at < t(o + 1, 0) })
     }
 
     // ---- streak in danger ----
@@ -268,10 +287,24 @@ class NudgePlannerTest {
         assertFalse("streak of 0", streakIn(input(board = board(streak = 0))))
         assertFalse("not in danger (paused, neutral or valid)", streakIn(input(board = board(streak = 5, atRisk = false))))
         assertFalse("goal reached", streakIn(input(board = board(goalReached = true))))
-        assertFalse("no points missing", streakIn(input(board = board(todayPoints = 24))))
+        // the points are there but the day is not valid yet (too few different ideas): the reminder is still due, see below
+        assertTrue("points reached, day not valid", streakIn(input(board = board(todayPoints = 24))))
         assertFalse("nothing payable", streakIn(input(facts = emptyList())))
         assertFalse("nothing payable today", streakIn(input(board = board(valid = Thresholds.DAILY_REDUCED_UP_TO))))
         assertFalse("mode daily only", streakIn(input(prefs = EngagementPrefs(nudges = NudgeMode.DAILY))))
+    }
+
+    @Test
+    fun whenThePointsAreThereAndTheDayIsNotValidTheStreakReminderAsksForIdeasWithoutAFigure() {
+        val o = plainOffset()
+        // 26 points for a goal of 24, earned on too few different ideas: the day is not valid, the run is still at risk
+        val b = board(todayPoints = 26, goalPoints = 24, goalReached = false, streak = 6, atRisk = true, rests = 0)
+        val s = next(t(o, 10), input(board = b)).single { it.kind == NudgeKind.STREAK_IN_DANGER }
+        assertEquals("Série de 6${nbsp}jours$nbsp: encore une idée ou deux pour la garder ce soir.", s.text)
+        val withRest = next(t(o, 10), input(board = b.copy(rests = 1))).single { it.kind == NudgeKind.STREAK_IN_DANGER }
+        assertEquals("Série de 6${nbsp}jours$nbsp: encore une idée ou deux pour la prolonger ce soir.", withRest.text)
+        // once the day is valid there is nothing to say
+        assertTrue(next(t(o, 10), input(board = b.copy(goalReached = true, streakAtRisk = false))).none { it.at < t(o + 1, 0) })
     }
 
     @Test
@@ -337,18 +370,18 @@ class NudgePlannerTest {
     @Test
     fun almostThereIsSaidOnlyWhenOneDueIdeaCouldBringTheNextLevel() {
         val o = plainOffset()
-        // RETAINED_7 to ANCHORED_30 is 30 points, 15 when regained; due after 75 days, so the gap is far above 28 days
-        val facts = due(3, FactLevel.RETAINED_7)
-        val plan = next(t(o, 10), input(facts = facts, board = board(level = 3, toNext = 15, streak = 0, atRisk = false)))
+        // an idea tried and missed, due again: a right answer brings it to RECALLED, 2 points, 1 when it is a level regained
+        val facts = due(3, FactLevel.TRIED)
+        val plan = next(t(o, 10), input(facts = facts, board = board(level = 3, toNext = 1, streak = 0, atRisk = false)))
         val a = plan.single { it.at == t(o, 18) }
         assertEquals(NudgeKind.ALMOST_THERE, a.kind)
         assertEquals("Une idée de plus pour passer au niveau${nbsp}4.", a.text)
-        // 16 points missing: regained, one idea gives 15: not enough, so the plain appointment
-        val far = next(t(o, 10), input(facts = facts, board = board(level = 3, toNext = 16, streak = 0, atRisk = false)))
+        // 2 points missing: a level regained gives 1, which may not be enough, so the plain appointment
+        val far = next(t(o, 10), input(facts = facts, board = board(level = 3, toNext = 2, streak = 0, atRisk = false)))
         assertEquals(NudgeKind.APPOINTMENT, far.single { it.at == t(o, 18) }.kind)
         // the idea is not due: it cannot be asked
-        val notDue = List(3) { fact(it, t(o + 5, 9), FactLevel.RETAINED_7, step = 3, r = 0.97f) } + due(2, FactLevel.TRIED)
-        val none = next(t(o, 10), input(facts = notDue, board = board(level = 3, toNext = 15, streak = 0, atRisk = false)))
+        val notDue = List(3) { fact(it, t(o + 5, 9), FactLevel.TRIED, step = 0, r = 0.97f) } + due(2, FactLevel.RECALLED)
+        val none = next(t(o, 10), input(facts = notDue, board = board(level = 3, toNext = 1, streak = 0, atRisk = false)))
         assertEquals(NudgeKind.APPOINTMENT, none.single { it.at == t(o, 18) }.kind)
     }
 
@@ -488,12 +521,12 @@ class NudgePlannerTest {
     @Test
     fun aReminderPlannedAsAlmostThereComesBackAsTheAppointmentWhenTheLevelIsNoLongerOneIdeaAway() {
         val o = plainOffset()
-        val near = board(level = 3, toNext = 5, streak = 0, atRisk = false)
-        val planned = next(t(o, 10), input(facts = due(2), board = near)).single { it.at == t(o, 18) }
+        val near = board(level = 3, toNext = 1, streak = 0, atRisk = false)
+        val planned = next(t(o, 10), input(facts = due(2, FactLevel.TRIED), board = near)).single { it.at == t(o, 18) }
         assertEquals(NudgeKind.ALMOST_THERE, planned.kind)
         // meanwhile the level was passed: the next one is far again, and two ideas are still due
         val far = board(level = 4, toNext = 60, streak = 0, atRisk = false)
-        val shown = NudgePlanner.recheck(planned, t(o, 18, 1), input(facts = due(2), board = far))!!
+        val shown = NudgePlanner.recheck(planned, t(o, 18, 1), input(facts = due(2, FactLevel.TRIED), board = far))!!
         assertEquals(NudgeKind.APPOINTMENT, shown.kind)
         assertTrue(shown.text, shown.text.startsWith("2${nbsp}idées à raviver"))
     }
@@ -519,16 +552,17 @@ class NudgePlannerTest {
     fun inTheSoberModeNoReminderNamesTheGame() {
         val sober = EngagementPrefs(sober = true)
         // a run of days at risk, a level one idea away, double days among these three weeks: none of it is said
-        val near = board(level = 3, toNext = 5, streak = 6, atRisk = true, rests = 0)
+        val near = board(level = 3, toNext = 1, streak = 6, atRisk = true, rests = 0)
         for (o in 0..20) {
-            val plan = next(t(o, 9), input(prefs = sober, board = near))
+            val plan = next(t(o, 9), input(prefs = sober, facts = due(6, FactLevel.TRIED), board = near))
             assertTrue("day $o", plan.isNotEmpty())
             for (n in plan) {
                 assertTrue(n.kind.toString(), n.kind == NudgeKind.APPOINTMENT || n.kind == NudgeKind.FADING)
                 for (word in listOf("Série", "niveau", "comptent", "point")) assertFalse(n.text, n.text.contains(word))
             }
             // the same data without the mode does name the game: the mode is what silences it
-            assertTrue("day $o", next(t(o, 9), input(board = near)).any { it.kind == NudgeKind.STREAK_IN_DANGER || it.kind == NudgeKind.ALMOST_THERE })
+            val named = next(t(o, 9), input(facts = due(6, FactLevel.TRIED), board = near))
+            assertTrue("day $o", named.any { it.kind == NudgeKind.STREAK_IN_DANGER } && named.any { it.kind == NudgeKind.ALMOST_THERE })
         }
         // a streak reminder planned before the mode was chosen is not shown after it
         val o = plainOffset()
@@ -756,8 +790,8 @@ class NudgePlannerTest {
             out += Case(f, setOf(n.toString()))
         }
         for (level in listOf(0, 3, 11)) {
-            val b = board(level = level, toNext = 5, streak = 0, atRisk = false)
-            val a = next(t(plainOffset, 10), input(facts = due(2, FactLevel.RECALLED), board = b)).first { it.at == t(plainOffset, 18) }
+            val b = board(level = level, toNext = 1, streak = 0, atRisk = false)
+            val a = next(t(plainOffset, 10), input(facts = due(2, FactLevel.TRIED), board = b)).first { it.at == t(plainOffset, 18) }
             assertEquals(NudgeKind.ALMOST_THERE, a.kind)
             out += Case(a, setOf((level + 1).toString()))
         }
@@ -860,7 +894,7 @@ class NudgePlannerTest {
         assertTrue(a.all { it.at >= now })
     }
 
-    // ---- the second engineer's probes ----
+    // ---- levels, counters and boundaries ----
 
     private val plainBoard get() = board(streak = 0, atRisk = false)
 
@@ -870,23 +904,33 @@ class NudgePlannerTest {
             .also { assertTrue(gapDays >= 0) }
 
     @Test
-    fun almostThereIsNotPromisedWhenTheGapIsTooShortToClimb() {
+    fun almostThereIsNeverPromisedForALevelThatNeedsAGapAFormAndAJudge() {
         val o = plainOffset()
         val b = board(level = 3, toNext = 5, streak = 0, atRisk = false)
-        // RECALLED and due after one day: a right answer after one day stays RECALLED, it gives no points: no promise
-        val shortGap = listOf(dueAfter(o, 1, FactLevel.RECALLED, step = 0))
-        assertNotEquals(NudgeKind.ALMOST_THERE, next(t(o, 10), input(facts = shortGap, board = b)).single { it.at == t(o, 18) }.kind)
-        // after seven days it does reach RETAINED_7 (10 points, 5 when regained)
-        val sevenDays = listOf(dueAfter(o, 7, FactLevel.RECALLED, step = 1))
-        assertEquals(NudgeKind.ALMOST_THERE, next(t(o, 10), input(facts = sevenDays, board = b)).single { it.at == t(o, 18) }.kind)
-        // RETAINED_7 needs 28 days to become ANCHORED_30: after 7 it stays, after 30 it climbs
-        val stays = listOf(dueAfter(o, 7, FactLevel.RETAINED_7, step = 1))
-        assertNotEquals(NudgeKind.ALMOST_THERE, next(t(o, 10), input(facts = stays, board = b)).single { it.at == t(o, 18) }.kind)
-        val climbs = listOf(dueAfter(o, 30, FactLevel.RETAINED_7, step = 2))
-        assertEquals(NudgeKind.ALMOST_THERE, next(t(o, 10), input(facts = climbs, board = b)).single { it.at == t(o, 18) }.kind)
-        // DURABLE_90 needs a second form that the planner cannot know: never promised
-        val durable = listOf(dueAfter(o, 100, FactLevel.ANCHORED_30, step = 4))
-        assertNotEquals(NudgeKind.ALMOST_THERE, next(t(o, 10), input(facts = durable, board = b)).single { it.at == t(o, 18) }.kind)
+        // The levels above RECALLED are earned only by an answer that the person did not grade, in a form that does not give
+        // the answer away, after a real gap. The planner cannot know the form the feed will choose nor who will grade: whatever
+        // the gap and the mode, it promises none of them.
+        val cases =
+            listOf(
+                dueAfter(o, 1, FactLevel.RECALLED, step = 0),
+                dueAfter(o, 7, FactLevel.RECALLED, step = 1),
+                dueAfter(o, 7, FactLevel.RETAINED_7, step = 1),
+                dueAfter(o, 30, FactLevel.RETAINED_7, step = 2),
+                dueAfter(o, 100, FactLevel.ANCHORED_30, step = 4),
+            )
+        for (fact in cases) {
+            for (mode in io.github.benidrissa.lectio.model.JudgeMode.values()) {
+                val plan = next(t(o, 10), input(prefs = EngagementPrefs(judgeMode = mode), facts = listOf(fact), board = b))
+                assertNotEquals("$fact in $mode", NudgeKind.ALMOST_THERE, plan.single { it.at == t(o, 18) }.kind)
+            }
+        }
+        // The step up to RECALLED is the one every form and every judge allows: it is promised in the self-graded mode too.
+        val tried = due(1, FactLevel.TRIED)
+        val one = board(level = 3, toNext = 1, streak = 0, atRisk = false)
+        for (mode in io.github.benidrissa.lectio.model.JudgeMode.values()) {
+            val plan = next(t(o, 10), input(prefs = EngagementPrefs(judgeMode = mode), facts = tried, board = one))
+            assertEquals(mode.toString(), NudgeKind.ALMOST_THERE, plan.single { it.at == t(o, 18) }.kind)
+        }
     }
 
     @Test

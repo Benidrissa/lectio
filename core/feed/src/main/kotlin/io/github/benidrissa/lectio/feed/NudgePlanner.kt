@@ -54,6 +54,10 @@ data class NudgeHistory(
  * Everything the planner reads. [remindersEnabled] and [reminderHour] are the app's existing settings, read and never overridden:
  * false means no reminder at all, the hour (0 to 23) is that of the appointment. [board] and [facts] are as of the moment given to
  * the planner.
+ *
+ * [facts] must be the ideas the feed can offer, and no other: not those the reader marked as useless, not those skipped twice
+ * that day, not those of a document that is gone. The planner counts what it is given: an idea in this list that the feed does
+ * not show makes "6 idées à raviver" untrue, or a reminder for nothing.
  */
 data class NudgeInput(
     val prefs: EngagementPrefs,
@@ -94,24 +98,23 @@ class QuietHours private constructor(private val startMs: Long, private val leng
     companion object {
         private const val HOUR: Long = 60L * 60 * 1000
         private const val DAY: Long = 24 * HOUR
-        private const val MAX_EXTENSION_HOURS: Int = 12
 
         private fun timeOfDayMs(at: Long, zone: ZoneId): Long =
             java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalTime().toNanoOfDay() / 1_000_000
 
         /**
-         * The window the reader chose, never narrower than the default. A start later than the default (or earlier than
-         * [MAX_EXTENSION_HOURS] hours before it) and an end earlier than the default (or more than [MAX_EXTENSION_HOURS]
-         * hours after it) are read as the default, so a hour that would narrow the night never does. Hours outside 0 to 23 are
-         * brought back into it.
+         * The window the reader chose, never narrower than the default. A start later than the default, or more than
+         * [NudgeThresholds.QUIET_MAX_EXTENSION_HOURS] hours before it, and an end earlier than the default, or more than that
+         * many hours after it, are read as the default: an hour that would narrow the night never does. Hours outside 0 to 23
+         * are brought back into it.
          */
         fun clamped(startHour: Int, endHour: Int): QuietHours {
             val s = startHour.coerceIn(0, 23)
             val e = endHour.coerceIn(0, 23)
             val before = Math.floorMod(NudgeThresholds.DEFAULT_QUIET_START_HOUR - s, 24)
             val after = Math.floorMod(e - NudgeThresholds.DEFAULT_QUIET_END_HOUR, 24)
-            val extendBefore = if (before <= MAX_EXTENSION_HOURS) before else 0
-            val extendAfter = if (after <= MAX_EXTENSION_HOURS) after else 0
+            val extendBefore = if (before <= NudgeThresholds.QUIET_MAX_EXTENSION_HOURS) before else 0
+            val extendAfter = if (after <= NudgeThresholds.QUIET_MAX_EXTENSION_HOURS) after else 0
             val defaultLength = Math.floorMod(NudgeThresholds.DEFAULT_QUIET_END_HOUR - NudgeThresholds.DEFAULT_QUIET_START_HOUR, 24)
             val start = (NudgeThresholds.DEFAULT_QUIET_START_HOUR - extendBefore) * HOUR
             val length = minOf(DAY, (defaultLength + extendBefore + extendAfter) * HOUR)
@@ -251,8 +254,9 @@ object NudgePlanner {
     /** The moment of the daily slot on [date]: the appointment the reader chose, if there is one, else the reader's hour. */
     private fun appointmentMoment(date: LocalDate, now: Long, input: NudgeInput): Long? {
         val chosen = input.prefs.appointmentAt
-        if (chosen > now) {
-            // The reader asked for that moment: no other appointment before it.
+        if (chosen > now - NudgeThresholds.LATE_TOLERANCE_MINUTES * MINUTE) {
+            // The reader asked for that moment: no other appointment before it, and it stays the appointment while it is late
+            // (a plan made again before a delayed reminder has shown must not send it to the usual hour).
             val chosenDate = java.time.Instant.ofEpochMilli(chosen).atZone(input.zone).toLocalDate()
             return if (chosenDate == date) chosen else null
         }
@@ -357,10 +361,11 @@ object NudgePlanner {
         maxOf(dueAt - ReviewScheduler.intervalDays(state.step) * Thresholds.DAY_MILLIS, state.lastRetrievalAt ?: Long.MIN_VALUE)
 
     /**
-     * "One more idea" is said only when a due idea, answered right, would really bring the next level: the climb needs the real
-     * gap since the last exposure (6.5 days for RETAINED_7, 28 for ANCHORED_30, as [FactLevels] decides; DURABLE_90 needs a
-     * second form, which is not known here, so it is never promised), and the points are counted as a regained level (halved),
-     * which is never more than the truth.
+     * "One more idea" is said only when a right answer on a due idea brings the next level whatever the form of the question and
+     * whoever grades it. That is the step up to RECALLED, and no other. The levels above need a real gap, a form that does not
+     * give the answer away and a judge other than the person: an answer the person grades (the self-graded mode, or an answer
+     * too long to be compared) and a sentence with a blank both stop at RECALLED, and the planner cannot know which form the feed
+     * will choose. The points are counted as a level regained (halved), which is never more than the truth.
      */
     private fun almostThereText(at: Long, due: Int, input: NudgeInput): String? {
         val board = input.board
@@ -368,24 +373,10 @@ object NudgePlanner {
         val enough =
             input.facts.any { state ->
                 val d = state.dueAt
-                val target = if (d != null && d <= at) reachableLevel(state, d, at) else null
-                target != null && FactLevels.anchorPoints(state.level, target, regained = true) >= board.toNextLevel
+                d != null && d <= at && state.level < FactLevel.RECALLED &&
+                    FactLevels.anchorPoints(state.level, FactLevel.RECALLED, regained = true) >= board.toNextLevel
             }
         return if (enough) NudgeTexts.almostThere(board.level + 1) else null
-    }
-
-    /** The level a right, uncued, unaided answer at [at] would give, or null when it would not rise above what is held. */
-    private fun reachableLevel(state: FactState, dueAt: Long, at: Long): FactLevel? {
-        val gapDays = (at - lastExposure(state, dueAt)).toDouble() / Thresholds.DAY_MILLIS
-        val target =
-            when {
-                state.level >= FactLevel.ANCHORED_30 -> null
-                state.level >= FactLevel.RETAINED_7 -> if (gapDays >= Thresholds.ANCHORED_GAP_DAYS) FactLevel.ANCHORED_30 else null
-                gapDays >= Thresholds.RETAINED_GAP_DAYS -> FactLevel.RETAINED_7
-                state.level < FactLevel.RECALLED -> FactLevel.RECALLED
-                else -> null
-            }
-        return target
     }
 
     private fun streakText(at: Long, day: Long, today: Long, input: NudgeInput): String? {
@@ -393,7 +384,9 @@ object NudgePlanner {
         if (day != today || board.streakDays < NudgeThresholds.STREAK_MIN_DAYS || !board.streakAtRisk || board.goalReached) return null
         if (!inStreakWindow(at, input.zone)) return null
         val missing = board.goalPoints - board.todayPoints
-        if (missing <= 0) return null
+        // The points are there and the day is still not valid: a valid day also takes a few different ideas, and one or two of
+        // them are missing. No figure is given, the board does not carry that count.
+        if (missing <= 0) return NudgeTexts.streakIdeas(board.streakDays, keeps = board.rests == 0)
         return NudgeTexts.streak(board.streakDays, missing, keeps = board.rests == 0)
     }
 
@@ -485,6 +478,9 @@ internal object NudgeTexts {
 
     fun streak(streak: Int, missing: Int, keeps: Boolean): String =
         "Série de ${days(streak)}$NBSP: encore ${points(missing)} pour la ${if (keeps) "garder" else "prolonger"} ce soir."
+
+    fun streakIdeas(streak: Int, keeps: Boolean): String =
+        "Série de ${days(streak)}$NBSP: encore une idée ou deux pour la ${if (keeps) "garder" else "prolonger"} ce soir."
 
     fun fading(n: Int): String =
         if (n == 1) "Une idée de votre lecture risque de s'effacer. Un rappel aide à la garder."

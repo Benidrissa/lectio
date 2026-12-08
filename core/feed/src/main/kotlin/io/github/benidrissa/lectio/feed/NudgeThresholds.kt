@@ -11,6 +11,9 @@ object NudgeThresholds {
     const val DEFAULT_QUIET_START_HOUR: Int = 22
     const val DEFAULT_QUIET_END_HOUR: Int = 8
 
+    /** How far the reader may widen the quiet window on each side; a start or an end beyond that is read as the default. */
+    const val QUIET_MAX_EXTENSION_HOURS: Int = 12
+
     // ---- how many ----
 
     const val MAX_PER_DAY: Int = 2
