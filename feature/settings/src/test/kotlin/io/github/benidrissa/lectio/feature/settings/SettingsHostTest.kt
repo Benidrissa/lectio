@@ -53,7 +53,7 @@ class SettingsHostTest {
         assertOn(SettingsPage.MAIN)
         compose.onNodeWithText("Réglages").assertIsDisplayed()
         val pages = SettingsPage.entries.filter { it != SettingsPage.MAIN }
-        assertEquals(9, pages.size)
+        assertEquals(10, pages.size)
         pages.forEach { compose.onNodeWithTag(mainRowTag(it)).assertExists() }
         // The state lines of the fake app: no voice chosen, rules without AI, the default theme and reminders.
         compose.onNodeWithText("Aucune voix choisie$NB: l'audio reste désactivé").assertExists()

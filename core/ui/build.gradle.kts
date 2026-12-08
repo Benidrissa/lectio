@@ -36,6 +36,8 @@ dependencies {
     api(libs.androidx.lifecycle.viewmodel.compose)
     api(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    // Pinch, pan, double tap and fling of the picture viewer (Apache-2.0, built against this Compose version).
+    implementation(libs.zoomable)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

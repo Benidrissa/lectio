@@ -2,6 +2,7 @@ package io.github.benidrissa.lectio.ai
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmRequest
@@ -203,6 +204,7 @@ class LocalRunnerTest {
         val failure = failureOf { runner.complete(model, 2048, long) }
         assertEquals(LlmFailure.OTHER, failure.failure)
         assertEquals(texts.get(R.string.ai_error_local_too_long), failure.message)
+        assertEquals(LlmDetail.TOO_LONG, failure.detail)
         assertEquals(0, engines.opens.get())
 
         // The same text fits a larger memory.
@@ -213,7 +215,10 @@ class LocalRunnerTest {
     fun `an empty reply is an error and replies are trimmed`() {
         val runner = runner()
         engines.reply = { _, _ -> "   \n" }
-        assertEquals(texts.get(R.string.ai_error_local_empty), failureOf { runner.complete(model, null, request) }.message)
+        failureOf { runner.complete(model, null, request) }.also {
+            assertEquals(texts.get(R.string.ai_error_local_empty), it.message)
+            assertEquals(LlmDetail.EMPTY, it.detail)
+        }
         engines.reply = { _, _ -> "  Bonjour.\n" }
         assertEquals("Bonjour.", runBlocking { runner.complete(model, null, request) })
     }
@@ -235,6 +240,7 @@ class LocalRunnerTest {
         val failure = failureOf { runner.complete(model, null, request) }
         assertEquals(LlmFailure.OTHER, failure.failure)
         assertEquals(texts.get(R.string.ai_error_local_timeout), failure.message)
+        assertEquals(LlmDetail.TIMEOUT, failure.detail)
         assertEquals(1, engines.closes.get())
 
         engines.generateGate = null

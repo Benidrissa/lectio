@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Subject
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -186,6 +187,7 @@ internal fun ReaderTopBar(
     onToggleTimer: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
+    onTranslation: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     LectioTopBar(
@@ -193,6 +195,9 @@ internal fun ReaderTopBar(
         onBack = onBack,
         modifier = modifier,
         actions = {
+            IconButton(onClick = onTranslation, modifier = Modifier.touchTarget().testTag("reader_translation")) {
+                Icon(Icons.Filled.Translate, contentDescription = stringResource(R.string.reader_tr_action))
+            }
             IconButton(onClick = onSearch, modifier = Modifier.touchTarget().testTag("reader_search")) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.reader_search_action))
             }
@@ -208,6 +213,10 @@ internal fun ReaderTopBar(
                     MenuEntry(R.string.reader_menu_search, "reader_menu_search") {
                         menuOpen = false
                         onSearch()
+                    }
+                    MenuEntry(R.string.reader_tr_menu, "reader_menu_translation") {
+                        menuOpen = false
+                        onTranslation()
                     }
                     if (hasOriginal) {
                         MenuEntry(R.string.reader_menu_original, "reader_menu_original") {

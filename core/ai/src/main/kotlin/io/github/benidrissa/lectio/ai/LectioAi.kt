@@ -11,6 +11,7 @@ import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.model.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -126,14 +127,23 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
 
     // ---- choosing who answers -------------------------------------------------------------------------------------------
 
-    override suspend fun ready(): AiEngineKind? {
+    override suspend fun ready(): AiEngineKind? = ready(LlmRoute.PREFERENCE)
+
+    override suspend fun ready(route: LlmRoute): AiEngineKind? {
         loaded.join()
-        return choose(state.value)
+        return choose(state.value, route)
     }
 
-    private fun choose(status: AiStatus): AiEngineKind? {
+    private fun choose(status: AiStatus, route: LlmRoute): AiEngineKind? {
         val local = status.localSupported && status.installedModel != null && !parts.runner.engineMissing
         val cloud = status.cloudKeySet && status.cloudConsent
+        // A request that names its model gets that one or none. The general preference (RULES_ONLY included: it is about who writes
+        // questions) does not apply to it; the person's agreement and key (cloud) or the installed model (phone) are still required.
+        when (route) {
+            LlmRoute.CLOUD -> return if (cloud) AiEngineKind.CLOUD else null
+            LlmRoute.LOCAL -> return if (local) AiEngineKind.LOCAL_MODEL else null
+            LlmRoute.PREFERENCE -> Unit
+        }
         return when (status.preference) {
             AiPreference.RULES_ONLY -> null
             AiPreference.LOCAL_ONLY -> if (local) AiEngineKind.LOCAL_MODEL else null
@@ -152,22 +162,24 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
         busyCalls.incrementAndGet().also { publishBusy() }
         try {
             val reply =
-                when (choose(state.value)) {
+                when (choose(state.value, request.route)) {
                     AiEngineKind.LOCAL_MODEL -> completeLocal(request)
                     AiEngineKind.CLOUD -> completeCloud(request)
                     else -> throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
                 }
-            state.update { it.copy(lastError = null) }
+            if (request.route == LlmRoute.PREFERENCE) state.update { it.copy(lastError = null) }
             return reply
         } catch (e: CancellationException) {
             throw e
         } catch (e: LlmException) {
-            state.update { it.copy(lastError = e.message ?: texts.get(R.string.ai_error_not_ready)) }
+            // lastError is the state of question writing, which the AI page shows: a request that names its route (translation) reports
+            // its problems itself and must neither set nor clear it.
+            if (request.route == LlmRoute.PREFERENCE) state.update { it.copy(lastError = e.message ?: texts.get(R.string.ai_error_not_ready)) }
             throw e
         } catch (e: Exception) {
             // Every known failure is already an LlmException; this is for the one nobody foresaw.
             val unexpected = LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_unexpected), e)
-            state.update { it.copy(lastError = unexpected.message) }
+            if (request.route == LlmRoute.PREFERENCE) state.update { it.copy(lastError = unexpected.message) }
             throw unexpected
         } finally {
             busyCalls.decrementAndGet()
@@ -195,7 +207,7 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
             // Registered before the check, so that an agreement taken back at any moment either fails the check or stops this call.
             cloudCalls.add(call)
             try {
-                requireCloudAllowed()
+                requireCloudAllowed(request.route)
                 call.start()
                 call.await()
             } catch (e: CancellationException) {
@@ -210,9 +222,9 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
         }
 
     /** The last look before any network use: the person's agreement, the key and the preference must all still be there. */
-    private fun requireCloudAllowed() {
+    private fun requireCloudAllowed(route: LlmRoute) {
         val now = state.value
-        val allowedByPreference = now.preference == AiPreference.AUTO || now.preference == AiPreference.CLOUD
+        val allowedByPreference = route == LlmRoute.CLOUD || now.preference == AiPreference.AUTO || now.preference == AiPreference.CLOUD
         if (!now.cloudConsent || !allowedByPreference) {
             throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_cloud_no_consent))
         }

@@ -1,5 +1,6 @@
 package io.github.benidrissa.lectio.ai
 
+import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmRequest
@@ -57,9 +58,9 @@ internal class LocalRunner(
                         if (text == null) {
                             // A reply that never ends leaves the engine in an unknown state: it is loaded again next time.
                             closeEngine()
-                            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_local_timeout))
+                            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_local_timeout), detail = LlmDetail.TIMEOUT)
                         }
-                        text.trim().ifEmpty { throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_local_empty)) }
+                        text.trim().ifEmpty { throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_local_empty), detail = LlmDetail.EMPTY) }
                     } finally {
                         running = null
                     }
@@ -143,7 +144,7 @@ internal class LocalRunner(
         if (contextTokens == null) return
         val promptTokens = ceil((request.prompt.length + (request.system?.length ?: 0)) / CHARS_PER_TOKEN).toInt()
         if (promptTokens + request.maxOutputTokens.coerceIn(MIN_OUTPUT, MAX_OUTPUT) > contextTokens) {
-            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_local_too_long))
+            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_local_too_long), detail = LlmDetail.TOO_LONG)
         }
     }
 

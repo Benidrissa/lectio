@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.benidrissa.lectio.model.AppSettings
@@ -33,9 +34,12 @@ import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.model.TwoPages
 import io.github.benidrissa.lectio.ui.VisualDropdown
 import io.github.benidrissa.lectio.ui.VisualOption
+import io.github.benidrissa.lectio.ui.zoom.TextSizeControl
+import io.github.benidrissa.lectio.ui.zoom.TextZoom
 
 internal const val ThemeDropdownTag = "display-theme"
 internal const val FontScaleTag = "display-font-scale"
+internal const val TextSizePhoneNoteTag = "display-text-size-phone"
 internal const val LineSpacingTag = "display-line-spacing"
 internal const val FontDropdownTag = "display-font"
 internal const val JustifyTag = "display-justify"
@@ -83,22 +87,22 @@ internal fun DisplayContent(settings: AppSettings?, onChange: ((AppSettings) -> 
 
         SectionHeading(stringResource(R.string.settings_display_reader))
 
-        // The sliders move a local value while the finger is down: the sample follows at once, the choice is saved on release.
-        var scale by remember(reader.fontScale) { mutableFloatStateOf(reader.fontScale) }
+        // The line-spacing slider moves a local value while the finger is down: the sample follows at once, the choice is saved on release.
         var spacing by remember(reader.lineSpacing) { mutableFloatStateOf(reader.lineSpacing) }
 
-        ReaderSample(reader = reader, scale = scale, spacing = spacing)
-
         SettingsCard {
-            LabeledSlider(
-                label = stringResource(R.string.settings_display_text_size),
-                valueText = stringResource(R.string.settings_percent, Math.round(scale * 100)),
-                value = scale,
-                onValueChange = { scale = it },
-                onValueChangeFinished = { edit { copy(fontScale = roundToTenth(scale).coerceIn(FONT_SCALE_MIN, FONT_SCALE_MAX)) } },
-                valueRange = FONT_SCALE_MIN..FONT_SCALE_MAX,
-                steps = sliderSteps(FONT_SCALE_MIN, FONT_SCALE_MAX, 0.1f),
+            TextSizeControl(
+                scale = reader.fontScale,
+                onScale = { value -> edit { copy(fontScale = TextZoom.clamp(value)) } },
+                onReset = { edit { copy(fontScale = TextZoom.DEFAULT) } },
+                hint = null,
                 modifier = Modifier.testTag(FontScaleTag),
+            )
+            Text(
+                stringResource(R.string.settings_display_text_size_phone),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(TextSizePhoneNoteTag),
             )
             LabeledSlider(
                 label = stringResource(R.string.settings_display_line_spacing),
@@ -111,6 +115,8 @@ internal fun DisplayContent(settings: AppSettings?, onChange: ((AppSettings) -> 
                 modifier = Modifier.testTag(LineSpacingTag),
             )
         }
+
+        ReaderSample(reader = reader, scale = reader.fontScale, spacing = spacing)
 
         VisualDropdown(
             label = stringResource(R.string.settings_display_font),
@@ -200,6 +206,8 @@ private fun ReaderSample(reader: ReaderSettings, scale: Float, spacing: Float) {
                     textAlign = if (reader.justify) TextAlign.Justify else TextAlign.Start,
                 ),
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().testTag(SampleTag),
         )
     }

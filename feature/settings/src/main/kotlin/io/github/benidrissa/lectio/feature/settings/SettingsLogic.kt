@@ -132,8 +132,6 @@ internal fun LlmFailure.fallbackMessageRes(): Int =
 
 // ---- display --------------------------------------------------------------------------------------------------------------------------
 
-internal const val FONT_SCALE_MIN = 0.8f
-internal const val FONT_SCALE_MAX = 2.0f
 internal const val LINE_SPACING_MIN = 1.2f
 internal const val LINE_SPACING_MAX = 2.0f
 internal const val WORDS_PER_MINUTE_MIN = 150

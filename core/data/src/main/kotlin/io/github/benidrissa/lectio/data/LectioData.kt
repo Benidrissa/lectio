@@ -48,6 +48,7 @@ class LectioData private constructor(
     private val tracker: ReadingStateTracker,
     private val instanceKey: String?,
     private val settingsFile: File,
+    private val files: DocumentFiles,
     internal val documentsImpl: DocumentRepositoryImpl,
     internal val settingsImpl: SettingsRepositoryImpl,
 ) {
@@ -56,6 +57,13 @@ class LectioData private constructor(
      * change). Call it when the app goes to the background; losing them in a crash would only cost the last moments of reading.
      */
     suspend fun flush() = tracker.flush()
+
+    /**
+     * The directory of a document's translations: `documents/<id>/translations`, inside the document's own directory, so that deleting
+     * the document deletes them, and a backup carries them with it. It need not exist yet. An id that is not safe gives a directory
+     * that is never a real document's.
+     */
+    fun translationsDirectory(documentId: String): File = files.translationsDirectory(documentId)
 
     private val closed = AtomicBoolean(false)
 
@@ -176,6 +184,7 @@ class LectioData private constructor(
                 tracker = tracker,
                 instanceKey = instanceKey,
                 settingsFile = settingsFile,
+                files = files,
                 documentsImpl = documents,
                 settingsImpl = settings,
             )

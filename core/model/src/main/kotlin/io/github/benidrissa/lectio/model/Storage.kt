@@ -64,7 +64,10 @@ enum class TwoPages {
 
 @Serializable
 data class ReaderSettings(
-    /** Text size multiplier, 0.8 to 2.0. */
+    /**
+     * Text size multiplier, [MIN_FONT_SCALE] to [MAX_FONT_SCALE] (80 % to 400 %): the reader's zoom. The text is laid out again at
+     * the new size, so it never has to be scrolled sideways. 1.0 is the reader's normal size, before the phone's own font size.
+     */
     val fontScale: Float = 1f,
     /** Line height as a multiple of the text size, 1.2 to 2.0. */
     val lineSpacing: Float = 1.5f,
@@ -74,7 +77,14 @@ data class ReaderSettings(
     val paged: Boolean = false,
     val keepScreenOn: Boolean = true,
     val twoPages: TwoPages = TwoPages.AUTO,
-)
+) {
+    companion object {
+        const val MIN_FONT_SCALE: Float = 0.8f
+
+        /** 400 %: what the accessibility guidelines ask a reflowing text to reach (WCAG 2.2, 1.4.10). */
+        const val MAX_FONT_SCALE: Float = 4f
+    }
+}
 
 @Serializable
 data class AppSettings(
@@ -95,7 +105,27 @@ data class AppSettings(
     val selectedVoices: Map<String, String> = emptyMap(),
     /** Ids of the voices the person listened to and accepted. */
     val validatedVoices: Set<String> = emptySet(),
-)
+    val translation: TranslationSettings = TranslationSettings(),
+    /** Names of the one-time hints and notes already shown (for example [HINT_READER_ZOOM]), so that each appears once. */
+    val hintsSeen: Set<String> = emptySet(),
+) {
+    companion object {
+        /** "You can pinch the text to change its size." */
+        const val HINT_READER_ZOOM: String = "reader.zoom"
+
+        /**
+         * The person has said yes, once, to the passages they read being sent to the cloud to be translated. It is asked on each
+         * phone: a restored backup does not carry it.
+         */
+        const val HINT_TRANSLATION_NOTE: String = "translation.note"
+
+        /**
+         * The person has turned the translation on at least once on this phone. Until then the reader's gestures are exactly what
+         * they were before translation existed: no long press on the text.
+         */
+        const val HINT_TRANSLATION_USED: String = "translation.used"
+    }
+}
 
 /** Preferences. Implemented in `:core:data`. */
 interface SettingsRepository {
@@ -179,4 +209,7 @@ interface LectioGraph {
     val pronunciation: PronunciationRepository
     val progress: ProgressRepository
     val backup: BackupService
+
+    /** Translation between French and English. Until the app wires `:core:translate`, nobody can translate. */
+    val translator: Translator get() = UnavailableTranslator
 }

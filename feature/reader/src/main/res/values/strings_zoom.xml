@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Taille du texte : la commande elle-même vient de :core:ui (ui_zoom_*). -->
+    <string name="reader_display_text_hint">Vous pouvez aussi pincer le texte avec deux doigts pour l\'agrandir ou le réduire.</string>
+    <string name="reader_zoom_hint">Vous pouvez pincer le texte avec deux doigts pour changer sa taille.</string>
+
+    <!-- Images -->
+    <string name="reader_image_open">Agrandir l\'image</string>
+    <string name="reader_viewer_title">Image</string>
+</resources>

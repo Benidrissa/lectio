@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.ReaderSettings
 import io.github.benidrissa.lectio.model.SettingsRepository
+import io.github.benidrissa.lectio.model.TranslationSettings
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,9 @@ internal class SettingsRepositoryImpl(val store: DataStore<Preferences>) : Setti
 
     /**
      * Takes the settings of a backup, but only when this phone's own are still the defaults (a phone that is being set up), and
-     * never the voices, which belong to the phone's own engines and downloaded models.
+     * never the voices, which belong to the phone's own engines and downloaded models. The one-time confirmation that the passages
+     * read may be sent to the cloud for translation is given on each phone: a backup never brings it (the key and the agreement are
+     * not in a backup either).
      */
     suspend fun applyBackup(imported: AppSettings) {
         try {
@@ -60,6 +64,7 @@ internal class SettingsRepositoryImpl(val store: DataStore<Preferences>) : Setti
                             onboardingDone = local.onboardingDone || imported.onboardingDone,
                             selectedVoices = local.selectedVoices,
                             validatedVoices = local.validatedVoices,
+                            hintsSeen = imported.hintsSeen - AppSettings.HINT_TRANSLATION_NOTE,
                         )
                     preferences[KEY] = encodeSettings(merged.sanitized())
                 }
@@ -133,11 +138,23 @@ internal fun AppSettings.sanitized(): AppSettings =
     copy(
         reader =
             reader.copy(
-                fontScale = reader.fontScale.finiteOr(1f).coerceIn(0.8f, 2f),
+                fontScale = reader.fontScale.finiteOr(1f).coerceIn(ReaderSettings.MIN_FONT_SCALE, ReaderSettings.MAX_FONT_SCALE),
                 lineSpacing = reader.lineSpacing.finiteOr(1.5f).coerceIn(1.2f, 2f),
             ),
         wordsPerMinute = wordsPerMinute.coerceIn(60, 2000),
         reminderHour = reminderHour.coerceIn(0, 23),
         audioSpeed = audioSpeed.finiteOr(1f).coerceIn(0.8f, 2f),
         lastMinutes = lastMinutes.coerceIn(1, 24 * 60),
+        hintsSeen = hintsSeen.filter { it.length in 1..MAX_HINT_NAME }.take(MAX_HINTS).toSet(),
+        translation = translation.copy(spendingStepUsd = translation.spendingStepUsd.nearestSpendingStep()),
     )
+
+private const val MAX_HINTS = 32
+private const val MAX_HINT_NAME = 64
+
+/** One of [TranslationSettings.SPENDING_STEPS]: the value itself when it is one, else the closest (the lower one on a tie). */
+private fun Int.nearestSpendingStep(): Int =
+    TranslationSettings.SPENDING_STEPS.let { steps ->
+        // The distance is worked out in Long: with Int, a value near the limits overflows and the farthest step looks closest.
+        if (this in steps) this else steps.minBy { Math.abs(it.toLong() - toLong()) }
+    }
