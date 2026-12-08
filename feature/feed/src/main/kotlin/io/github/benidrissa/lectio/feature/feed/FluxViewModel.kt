@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
@@ -93,6 +95,9 @@ internal class FluxViewModel(
      * cinq ») at the fourth place or later, and is dropped when the person stops.
      */
     private var carried: FeedItem? = null
+
+    /** Serialises the readings of the quests of the day. */
+    private val questsLock = Mutex()
 
     init {
         viewModelScope.launch { speech.state.collect { ui -> mutable.update { it.copy(dictation = ui) } } }
@@ -606,7 +611,9 @@ internal class FluxViewModel(
         }
         if (advice.changesNothing) return
         val now = mutable.value
-        if (now.screen != FluxScreenKind.CARDS || now.runId != runId || now.index != index || now.cards.size != before.cards.size) return
+        // The advice is applied to the cards to come as they are now: one of them may have left while the log was read (a second
+        // chance dropped by a contest), and a card named by the advice that is no longer there is simply not moved.
+        if (now.screen != FluxScreenKind.CARDS || now.runId != runId || now.index != index) return
         var tail = now.cards.drop(index + 1)
         if (tail.any { !it.untouched }) return
         val nextAt = advice.nextKey?.let { key -> tail.indexOfFirst { it.item.key == key } } ?: -1
@@ -631,16 +638,23 @@ internal class FluxViewModel(
      */
     private suspend fun readQuests(index: Int? = null, key: String? = null) {
         val source = quests ?: return
-        val board = call { source.board(clock()) } ?: return
-        val before = mutable.value.quests
-        val done =
-            if (before == null || before.day != board.day) {
-                emptyList()
-            } else {
-                board.quests.filter { quest -> quest.complete && before.quests.none { it.kind == quest.kind && it.complete } }.map { it.kind }
-            }
-        mutable.update { it.copy(quests = board) }
-        if (index != null && key != null && done.isNotEmpty()) updateCard(index, key) { it.copy(questsDone = (it.questsDone + done).distinct()) }
+        // A day that has no quest has nothing an answer could move: only a new run or the end state looks again whether the
+        // day now has enough to set some (that look reads the whole library).
+        if (index != null && mutable.value.quests?.quests?.isEmpty() == true) return
+        // One reading at a time, in the order they were asked: a reading started at the start of a run must not land after the
+        // one of the first answer, or that answer would be compared with nothing and the board would step back.
+        questsLock.withLock {
+            val board = call { source.board(clock()) } ?: return
+            val before = mutable.value.quests
+            val done =
+                if (before == null || before.day != board.day) {
+                    emptyList()
+                } else {
+                    board.quests.filter { quest -> quest.complete && before.quests.none { it.kind == quest.kind && it.complete } }.map { it.kind }
+                }
+            mutable.update { it.copy(quests = board) }
+            if (index != null && key != null && done.isNotEmpty()) updateCard(index, key) { it.copy(questsDone = (it.questsDone + done).distinct()) }
+        }
     }
 
     private fun applyOutcome(index: Int, card: FluxCard, attempt: FeedAttempt, outcome: FeedOutcome, runId: Long, boardBefore: Scoreboard?) {

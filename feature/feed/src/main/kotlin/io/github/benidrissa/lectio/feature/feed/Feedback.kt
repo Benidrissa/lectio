@@ -103,7 +103,7 @@ internal fun Feedback(card: FluxCard, state: FluxState, vm: FluxViewModel) {
             Text(stringResource(R.string.flux_daily_limit), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Links(card, vm)
-        if (card.tutorOffer) TutorOffer(card, vm)
+        if (card.proposesTutor) TutorOffer(card, vm)
         Button(onClick = vm::next, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(NextTag)) {
             Text(stringResource(R.string.flux_next))
         }

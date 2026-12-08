@@ -10,6 +10,7 @@ import io.github.benidrissa.lectio.testing.FakeFeedService
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.FeedSamples
 import io.github.benidrissa.lectio.testing.typedAttempt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -41,16 +42,21 @@ class FluxQuestsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** Answers each reading with the next board; the last one stays. */
+    /** Answers each reading with the next board; the last one stays. [gate] holds the next reading until it is completed. */
     private class Scripted(vararg boards: QuestBoard) : QuestSource {
         private val left = ArrayDeque(boards.toList())
         var asked = 0
         var fail = false
+        var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun board(now: Long): QuestBoard {
             asked++
             if (fail) throw IOException("no quests")
-            return if (left.size > 1) left.removeFirst() else left.first()
+            val board = if (left.size > 1) left.removeFirst() else left.first()
+            val held = gate
+            gate = null
+            held?.await()
+            return board
         }
     }
 
@@ -182,6 +188,41 @@ class FluxQuestsViewModelTest {
 
         assertEquals(listOf(1L), service.contested)
         assertEquals(listOf(QuestKind.LUCID), vm.state.value.current!!.questsDone)
+    }
+
+    @Test
+    fun aSlowFirstReadingDoesNotLandAfterTheOneOfTheFirstAnswer() {
+        val gate = CompletableDeferred<Unit>()
+        val source = Scripted(board(lucid = 2), board(lucid = 3)).also { it.gate = gate }
+        val vm = viewModel(FakeFeedService(), source)
+        // The reading of the start of the run is still on its way when the person answers.
+        assertNull(vm.state.value.quests)
+        vm.answerWith()
+        assertNull(vm.state.value.quests)
+        gate.complete(Unit)
+
+        // Both readings landed in the order they were asked: the answer is compared with the board of the start.
+        assertEquals(2, source.asked)
+        assertEquals(board(lucid = 3), vm.state.value.quests)
+        assertEquals(listOf(QuestKind.LUCID), vm.state.value.current!!.questsDone)
+    }
+
+    @Test
+    fun onADayWithoutQuestsAnAnswerReadsNothing() {
+        val none = QuestBoard(20_000L, emptyList())
+        val source = Scripted(none)
+        val service = FakeFeedService(run = FeedSamples.run().copy(items = listOf(FeedSamples.item(0), FeedSamples.item(1))))
+        val vm = viewModel(service, source)
+        assertEquals(1, source.asked)
+
+        vm.answerWith()
+        assertEquals(1, source.asked)
+        // A new run looks again: the day may now have enough to set quests.
+        vm.next()
+        vm.answerWith()
+        vm.next()
+        vm.anotherRun()
+        assertEquals(2, source.asked)
     }
 
     @Test

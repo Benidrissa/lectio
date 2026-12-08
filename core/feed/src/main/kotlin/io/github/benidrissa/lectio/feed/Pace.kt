@@ -132,6 +132,8 @@ object Pace {
         val times = answers.map { it.durationMs }.filter { it > 0 }
         val successRate = if (enough) answers.count { isRight(it) }.toFloat() / answers.size else null
         val days = past.map { it.first().day }.distinct().sorted()
+        // The last day of practice is the day of the last answer: a session that runs past the turn of the day ends on the next.
+        val lastDay = past.maxOfOrNull { session -> session.maxOf { it.day } }
         val returns = days.zipWithNext { a, b -> (b - a).toInt() }.takeLast(PaceThresholds.PROFILE_SESSIONS)
         val today = DayClock.dayOf(now, zone)
         val draft =
@@ -141,7 +143,7 @@ object Pace {
                 usualAnswerMs = if (times.size >= PaceThresholds.PROFILE_MIN_ANSWERS) median(times) else null,
                 successRate = successRate,
                 usualReturnDays = if (returns.size >= PaceThresholds.PROFILE_MIN_RETURNS) median(returns.map { it.toLong() })?.toFloat() else null,
-                daysAway = days.lastOrNull { it < today }?.let { (today - it).toInt() }?.takeIf { days.none { day -> day >= today } },
+                daysAway = lastDay?.takeIf { it < today }?.let { (today - it).toInt() },
             )
         val lastSession = past.lastOrNull().orEmpty()
         return draft.copy(lastSessionEndedBadly = missesAtTheEnd(lastSession) >= draft.missesInARow)

@@ -106,6 +106,14 @@ class PaceTest {
     }
 
     @Test
+    fun theLastDayOfPracticeIsTheDayOfTheLastAnswer() {
+        // A session that starts ten minutes before the turn of the day (04:00) and ends ten minutes after it.
+        val late = listOf(right(0, Fx.at(8, 15, 50)), right(1, Fx.at(8, 16, 10)))
+        assertEquals(listOf(Fx.dayOf(Fx.at(8)), Fx.dayOf(Fx.at(9))), late.map { it.day })
+        assertEquals(1, Pace.profile(listOf(late), now, Fx.UTC).daysAway)
+    }
+
+    @Test
     fun theLastSessionEndedBadlyWhenItEndedOnMissesInARow() {
         assertTrue(Pace.profile(listOf(session(Fx.at(9), true, false, false)), now, Fx.UTC).lastSessionEndedBadly)
         assertFalse(Pace.profile(listOf(session(Fx.at(9), false, false, true)), now, Fx.UTC).lastSessionEndedBadly)

@@ -88,6 +88,9 @@ internal data class FluxCard(
     /** The person opened the tutor from this card: the recap does not propose it again. */
     val tutorOpened: Boolean = false,
 ) {
+    /** A talk with the tutor is proposed about this card: its idea resists, and the person did not contest the verdict since. */
+    val proposesTutor: Boolean get() = tutorOffer && !contested
+
     /** Not shown yet and nothing done on it: only such a card may be moved or left for a later run by the adaptation. */
     val untouched: Boolean
         get() = phase == CardPhase.ASKING && text.isEmpty() && !hintShown && !submitting && outcome == null
@@ -200,8 +203,11 @@ internal data class FluxState(
      */
     val dictationAvailable: Boolean get() = prefs.dictationEnabled
 
-    /** The card the recap proposes a talk with the tutor about: the last idea that resisted and was not talked about yet. */
-    val tutorCard: FluxCard? get() = cards.lastOrNull { it.tutorOffer && !it.tutorOpened }
+    /**
+     * The card the recap proposes a talk with the tutor about: the last idea that resisted and was not talked about yet. Not an
+     * answer the person contested since: they say it was no miss.
+     */
+    val tutorCard: FluxCard? get() = cards.lastOrNull { it.proposesTutor && !it.tutorOpened }
 
     /** « n sur m » of the run: [position] counts from 1. */
     val position: Int get() = index + 1

@@ -88,8 +88,8 @@ class FluxPaceViewModelTest {
 
     private val FluxViewModel.keys: List<String> get() = state.value.cards.map { it.item.key }
 
-    /** The next answer of [service] is judged wrong. */
-    private fun nextIsMissed(service: FakeFeedService, item: FeedItem = FeedSamples.item(0)) {
+    /** The next answer of [service] is judged wrong; [contestable] lets the person say it was right; [again] is its second chance. */
+    private fun nextIsMissed(service: FakeFeedService, item: FeedItem = FeedSamples.item(0), contestable: Boolean = false, again: FeedItem? = null) {
         val right = FeedSamples.outcome(item, typedAttempt("Se tester vraiment"), runId = 1, now = now, board = FeedSamples.board())
         service.outcomes.add(
             right.copy(
@@ -97,6 +97,8 @@ class FluxPaceViewModelTest {
                 event = right.event.copy(verdict = Verdict.WRONG, points = 0, anchorPoints = 0),
                 lines = emptyList(),
                 levelTo = right.levelFrom,
+                contestable = contestable,
+                requeue = again,
             ),
         )
     }
@@ -360,6 +362,44 @@ class FluxPaceViewModelTest {
         assertFalse(invite.question.contains(card.item.expected, ignoreCase = true))
         // « Je ne sais pas »: nothing was answered.
         assertNull(inviteOf(card.copy(givenText = "  ")).given)
+    }
+
+    @Test
+    fun anAnswerContestedAfterwardsIsNoLongerAnIdeaThatResists() {
+        val fact = FeedSamples.item(0).fact.id
+        val service = FakeFeedService().also { nextIsMissed(it, contestable = true) }
+        val vm = viewModel(service, Scripted(RunAdvice.NONE, RunAdvice(DropRisk.RISING, misses, talk = fact)))
+        vm.answerWith()
+        assertTrue(vm.state.value.current!!.proposesTutor)
+        assertEquals(key(0), vm.state.value.tutorCard?.item?.key)
+
+        // « Ma réponse était juste »: the person says it was no miss.
+        vm.contest()
+
+        assertTrue(vm.state.value.current!!.contested)
+        assertFalse(vm.state.value.current!!.proposesTutor)
+        assertNull(vm.state.value.tutorCard)
+    }
+
+    @Test
+    fun anAdviceStillAppliesWhenACardToComeLeftWhileTheLogWasRead() {
+        val first = FeedSamples.item(0)
+        val again = first.copy(key = first.key + ":relearn", freshness = Freshness.RELEARN)
+        val service = FakeFeedService().also { nextIsMissed(it, contestable = true, again = again) }
+        val source = Scripted(RunAdvice.NONE, RunAdvice(DropRisk.HIGH, misses, nextKey = key(3), keep = 1))
+        val vm = viewModel(service, source)
+        val gate = CompletableDeferred<Unit>()
+        source.gate = gate
+        vm.answerWith()
+        // The second chance waits at the end of the run; the advice is still being read when the person contests the verdict,
+        // which takes that second chance away.
+        assertEquals(6, vm.state.value.cards.size)
+        vm.contest()
+        assertEquals(5, vm.state.value.cards.size)
+        gate.complete(Unit)
+
+        assertEquals(listOf(key(0), key(3)), vm.keys)
+        assertEquals(PaceNote.CUT_AFTER_MISSES, vm.state.value.paceNote)
     }
 
     @Test
