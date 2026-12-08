@@ -122,6 +122,24 @@ data class SurpriseContext(
     val doubleDay: Boolean, val pastReturnAvailable: Boolean, val daysSincePastReturn: Int, val atRunEnd: Boolean,
 )
 
+/**
+ * What the feed would ask, as the reminders need it. As of the `now` given to [FeedService.offer].
+ * [facts]: one state per idea the feed can ask in some form on that day, due or not yet: no idea marked as useless, none that no
+ * form can ask that day, none seen less than an hour before `now` (an answer would pay nothing). Same states as
+ * [FeedService.facts] for those ideas.
+ * [restingToday]: among them, the ideas the feed leaves out until that day ends (skipped twice that day, or already asked).
+ * [anchorIfRight]: for the ideas of [facts] that are not resting and not asked ahead of time, the anchor points a right answer
+ * without a hint would pay if the feed asked the idea now, in the form it would choose and with the judge that would grade it
+ * (the self-graded mode, a long answer and a sentence with a blank stop at RECALLED). Absent: nothing to gain.
+ * [paidLeft]: how many more answers are paid on that day, the daily cap taken off; 0 when the cap is reached.
+ */
+data class FeedOffer(
+    val facts: List<FactState>,
+    val restingToday: Set<FactId> = emptySet(),
+    val anchorIfRight: Map<FactId, Int> = emptyMap(),
+    val paidLeft: Int = Int.MAX_VALUE,
+)
+
 interface FeedService {
     val board: Flow<Scoreboard>
     /** Also records the day's supplyItems the first time it is called on a local day. Never on the main thread. */
@@ -134,4 +152,10 @@ interface FeedService {
     suspend fun updatePrefs(transform: (EngagementPrefs) -> EngagementPrefs)
     suspend fun facts(): List<FactState>
     suspend fun events(): List<FeedEvent>
+
+    /**
+     * What the feed would ask at [now] (see [FeedOffer]). Read only: it records nothing (no supply of the day, no run number,
+     * no first day of use). A background job calls it. A service that does not know better answers with all its facts.
+     */
+    suspend fun offer(now: Long = System.currentTimeMillis()): FeedOffer = FeedOffer(facts())
 }

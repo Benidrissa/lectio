@@ -15,6 +15,7 @@ import io.github.benidrissa.lectio.model.Confidence
 import io.github.benidrissa.lectio.model.DailyGoal
 import io.github.benidrissa.lectio.model.EngagementPrefs
 import io.github.benidrissa.lectio.model.EvidenceClass
+import io.github.benidrissa.lectio.model.FactId
 import io.github.benidrissa.lectio.model.FactLevel
 import io.github.benidrissa.lectio.model.FactSourceKind
 import io.github.benidrissa.lectio.model.FactSnapshot
@@ -23,6 +24,7 @@ import io.github.benidrissa.lectio.model.FeedEvent
 import io.github.benidrissa.lectio.model.FeedEventStore
 import io.github.benidrissa.lectio.model.FeedSources
 import io.github.benidrissa.lectio.model.FeedItem
+import io.github.benidrissa.lectio.model.FeedOffer
 import io.github.benidrissa.lectio.model.Freshness
 import io.github.benidrissa.lectio.model.ItemKind
 import io.github.benidrissa.lectio.model.JudgeMode
@@ -1032,5 +1034,129 @@ class FeedServiceImplTest {
             words = 6, hintUsed = false, contested = false, points = 1, anchorPoints = 0, gapDays = 8f, runId = 1, durationMs = 3_000,
             seed = DayClock.dayOf(now, ZoneOffset.UTC) * 1000 + 1, coverage = coverage, textHash = 42,
         )
+    }
+    // ---- what the feed would ask, read without writing (for the reminders) ----
+
+    private fun ids(offer: FeedOffer): Set<String> = offer.facts.map { it.factId.value }.toSet()
+
+    /** A right answer given at [at] on a new idea: it leaves the idea "retrouvée", due a week later when it has no old card. */
+    private fun rightAnswerAt(factId: FactId, at: Long, kind: ItemKind = ItemKind.CARD): FeedEvent =
+        FeedEvent(
+            at = at, day = DayClock.dayOf(at, ZoneOffset.UTC), documentId = FeedSamples.DOCUMENT_ID, factId = factId,
+            itemKey = "${factId.value}:${kind.name}:0", kind = kind, variant = 0, freshness = Freshness.NEW, verdict = Verdict.RIGHT,
+            evidence = if (kind == ItemKind.CLOZE) EvidenceClass.EXACT else EvidenceClass.RULES, engine = AiEngineKind.RULES,
+            confidence = Confidence.SURE, mode = AnswerMode.TYPED, words = 3, hintUsed = false, contested = false, points = 3,
+            anchorPoints = 2, gapDays = null, runId = 1, durationMs = 1_000,
+        )
+
+    @Test
+    fun theOfferHoldsEveryIdeaTheFeedCanAskAndWritesNothing() = runTest {
+        repeat(10) { service.offer(now) }
+        val offer = service.offer(now)
+
+        assertEquals((0..5).map { "fact-$it" }.toSet(), ids(offer))
+        assertTrue(offer.restingToday.isEmpty())
+        assertEquals(Thresholds.DAILY_REDUCED_UP_TO, offer.paidLeft)
+        // Nothing was written: no supply of the day, no run number, no first day of use, no event.
+        assertTrue(store.supply().isEmpty())
+        assertNull(store.kvGet("run_seq"))
+        assertEquals(0L, service.prefs().firstUseDay)
+        assertTrue(store.all().isEmpty())
+        // A run, by contrast, records the supply of its day.
+        service.nextRun(now, size = 5)
+        assertFalse(store.supply().isEmpty())
+    }
+
+    @Test
+    fun anIdeaFlaggedUselessIsNotInTheOffer() = runTest {
+        service.flagUseless(FeedSamples.item(0))
+
+        assertTrue("fact-0" !in ids(service.offer(now)))
+        assertTrue("fact-0" !in ids(service.offer(now + 30 * FeedSamples.DAY)))
+        assertTrue("fact-1" in ids(service.offer(now)))
+    }
+
+    @Test
+    fun anIdeaSkippedTwiceRestsUntilTheDayEndsAndIsBackTheNextDay() = runTest {
+        service.skip(FeedSamples.item(0))
+        service.skip(FeedSamples.item(0))
+
+        val today = service.offer(now)
+        assertTrue("fact-0" in ids(today))
+        assertEquals(setOf(FeedSamples.fact(0).id), today.restingToday)
+        assertTrue(FeedSamples.fact(0).id !in today.anchorIfRight)
+        val later = service.offer(now + 2 * FeedSamples.DAY)
+        assertTrue("fact-0" in ids(later))
+        assertTrue(later.restingToday.isEmpty())
+    }
+
+    @Test
+    fun anIdeaAlreadyAskedThatDayRestsToo() = runTest {
+        answer(FeedSamples.item(0), right())
+
+        val offer = service.offer(now + 60_000L)
+        assertTrue("fact-0" in ids(offer))
+        assertTrue(FeedSamples.fact(0).id in offer.restingToday)
+    }
+
+    @Test
+    fun anIdeaNoFormCanAskIsNotInTheOffer() = runTest {
+        // No question, and a sentence too short to give a blank.
+        val idea = FeedSamples.fact(6).copy(sentence = "Dormir aide.", question = null, answer = null, cardId = null, questionId = null, source = FactSourceKind.RECALL_IDEA)
+        sources.snapshots = listOf(FactSnapshot(FeedSamples.fact(1)), FactSnapshot(idea))
+
+        assertEquals(setOf("fact-1"), ids(service.offer(now)))
+    }
+
+    @Test
+    fun anIdeaSeenTenMinutesAgoIsNotOfferedAndComesBackLater() = runTest {
+        // Its card was reviewed in the old screen ten minutes ago: an answer now would pay nothing.
+        val seen = FactSnapshot(FeedSamples.fact(0), LegacyCard(step = 1, reviews = 2, lastReviewedAt = now - 10 * 60_000L, dueAt = now + 7 * FeedSamples.DAY))
+        sources.snapshots = listOf(seen, FactSnapshot(FeedSamples.fact(1)))
+
+        assertEquals(setOf("fact-1"), ids(service.offer(now)))
+        assertEquals(setOf("fact-0", "fact-1"), ids(service.offer(now + 2 * 3_600_000L)))
+    }
+
+    @Test
+    fun whenTheDailyCapIsReachedNothingIsPaidAnyMoreThatDay() = runTest {
+        repeat(Thresholds.DAILY_REDUCED_UP_TO) { i -> store.append(rightAnswerAt(FactId("other-$i"), now - 60_000L * (i + 1))) }
+
+        assertEquals(0, service.offer(now).paidLeft)
+        assertEquals(Thresholds.DAILY_REDUCED_UP_TO, service.offer(now + 2 * FeedSamples.DAY).paidLeft)
+    }
+
+    @Test
+    fun theAnchorPointsOfARightAnswerAreTheRealOnes() = runTest {
+        val offer = service.offer(now)
+
+        // fact-0: an old card last reviewed 8 days ago. A right answer on its card brings it to seven days: 2 + 10.
+        assertEquals(12, offer.anchorIfRight[FeedSamples.fact(0).id])
+        // fact-1 (5 days ago) and a new idea: "retrouvée" only.
+        assertEquals(2, offer.anchorIfRight[FeedSamples.fact(1).id])
+        assertEquals(2, offer.anchorIfRight[FeedSamples.fact(2).id])
+    }
+
+    @Test
+    fun beyondRetrievedNothingIsPromisedForASelfGradedALongOrABlankAnswer() = runTest {
+        // Three ideas answered right once, 8 days ago: all "retrouvée", all due again since yesterday.
+        val short = FeedSamples.fact(2)
+        val long = FeedSamples.fact(3).copy(answer = "Parce que l'oubli partiel qui s'installe entre deux séances rend chaque nouveau rappel plus utile et plus durable")
+        val idea = FeedSamples.fact(4).copy(question = null, answer = null, cardId = null, questionId = null, source = FactSourceKind.RECALL_IDEA)
+        sources.snapshots = listOf(FactSnapshot(short), FactSnapshot(long), FactSnapshot(idea))
+        store.append(rightAnswerAt(short.id, now - 8 * FeedSamples.DAY))
+        store.append(rightAnswerAt(long.id, now - 8 * FeedSamples.DAY))
+        store.append(rightAnswerAt(idea.id, now - 8 * FeedSamples.DAY, kind = ItemKind.CLOZE))
+
+        val byRules = service.offer(now)
+        assertEquals(setOf(short.id.value, long.id.value, idea.id.value), ids(byRules))
+        // A short card judged by the rules, 8 days later: seven days are reached, 10 points.
+        assertEquals(10, byRules.anchorIfRight[short.id])
+        // A long answer is graded by the person, a blank gives a cue: both stop at "retrouvée". Nothing to gain: absent.
+        assertTrue(long.id !in byRules.anchorIfRight)
+        assertTrue(idea.id !in byRules.anchorIfRight)
+
+        service.updatePrefs { it.copy(judgeMode = JudgeMode.SELF) }
+        assertTrue(short.id !in service.offer(now).anchorIfRight)
     }
 }
