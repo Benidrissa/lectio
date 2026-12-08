@@ -40,9 +40,8 @@ internal class ReaderMetrics(
     fun columnDp(zoom: Float): Float = readingColumnDp(screenWidthDp, bodyDp(zoom))
 
     /** Width in dp left to the text of a block, from the column's rules: padding or gutter, list indent and bullet, quote bar. */
-    fun textWidthDp(kind: BlockKind, level: Int, hasMarks: Boolean, zoom: Float): Float {
+    fun textWidthDp(kind: BlockKind, level: Int, hasMarks: Boolean, zoom: Float, column: Float = columnDp(zoom)): Float {
         val body = bodyDp(zoom)
-        val column = columnDp(zoom)
         val left = if (hasMarks) TextZoom.gutterDp(zoom) else TEXT_SIDE_PADDING_DP
         var width = column - left - TEXT_SIDE_PADDING_DP
         when (kind) {

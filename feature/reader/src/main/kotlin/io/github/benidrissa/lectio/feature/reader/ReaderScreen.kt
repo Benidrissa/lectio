@@ -385,6 +385,8 @@ private fun ReaderLoaded(
             TranslationEnv(shown, translationView, targetLocale, viewModel::retranslate, viewModel::onLongPress, longPressEnabled = translationUsed)
         }
 
+    // The formulas that the book prints as shapes are taken from its own pages, for as long as it is open.
+    val clipSource = rememberClipSource(document.originalPath)
     val env =
         BlockEnv(
             style = style,
@@ -416,6 +418,7 @@ private fun ReaderLoaded(
             zoom = zoom.committed,
             registry = controller.registry,
             onOpenImage = viewModel::openViewer,
+            clips = clipSource,
         )
 
     // « J'ai terminé » from the menu: the whole document when the session covers all of it, else only the part.

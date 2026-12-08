@@ -123,7 +123,25 @@ fun TranslatedBlock.sentenceBounds(i: Int): Pair<Int, Int> {
 }
 
 /** The block as every other part of the app reads it: same index, kind, level, section, page and picture, with the translated text. */
-fun TranslatedBlock.asBlock(source: Block): Block = source.copy(text = text, sentenceStarts = sentenceStarts, spans = emptyList())
+fun TranslatedBlock.asBlock(source: Block): Block = source.copy(text = text, sentenceStarts = sentenceStarts, spans = clipSpansIn(text, source))
+
+/**
+ * The pieces of the original page of [source] placed in its translation: a translator keeps the sign of each ([CLIP_MARK]) where
+ * the formula belongs in the new sentence. When the signs kept are not as many as the pieces, none is placed and the signs stay
+ * signs: a formula shown at the wrong place would be worse than one not shown.
+ */
+private fun clipSpansIn(translated: String, source: Block): List<TextSpan> {
+    val clips = source.clips
+    if (clips.isEmpty()) return emptyList()
+    val spans = ArrayList<TextSpan>(clips.size)
+    var from = translated.indexOf(CLIP_MARK)
+    while (from >= 0) {
+        val clip = clips.getOrNull(spans.size) ?: return emptyList()
+        spans.add(TextSpan(from, from + CLIP_MARK.length, SpanKind.CLIP, clip = clip.clip))
+        from = translated.indexOf(CLIP_MARK, from + CLIP_MARK.length)
+    }
+    return if (spans.size == clips.size) spans else emptyList()
+}
 
 /**
  * The document with each translated block put in place of its source block, and the titles of sections taken from their translated

@@ -69,9 +69,49 @@ data class PdfTextLine(
     val italic: Boolean = false,
     /** Most of the line is set in a fixed-width font (Courier, a "Mono" face): the mark of program code in a book. */
     val monospace: Boolean = false,
+    /** The distance of the baseline under [y], when the extractor knows it better than "the bottom of the line". */
+    val baseline: Float = height,
+    /** The wide blanks inside the line, from left to right: where something that is not text may stand (a formula drawn as shapes). */
+    val gaps: List<PdfGap> = emptyList(),
 )
 
-data class PdfPage(val number: Int, val width: Float, val height: Float, val lines: List<PdfTextLine>)
+/** A blank inside a line of a PDF: [at] is the index in the line's text where the text goes on after it, [left] and [right] its edges. */
+data class PdfGap(val at: Int, val left: Float, val right: Float)
+
+/**
+ * What a PDF page draws outside its text: filled or stroked paths and pictures, each as a box in points from the top left of the page.
+ * Kept as plain arrays, because a book of two thousand pages holds hundreds of thousands of them during an import.
+ */
+class PdfShapes(
+    /** Four numbers per shape: left, top, width, height. */
+    val boxes: FloatArray,
+    /** One per shape: how light its colour is, from 0 (black) to 100 (white). */
+    val tones: ByteArray,
+    /** One per shape: [PATH], [BOX] or [PICTURE]. */
+    val kinds: ByteArray,
+) {
+    val size: Int get() = tones.size
+
+    fun x(i: Int): Float = boxes[4 * i]
+
+    fun y(i: Int): Float = boxes[4 * i + 1]
+
+    fun width(i: Int): Float = boxes[4 * i + 2]
+
+    fun height(i: Int): Float = boxes[4 * i + 3]
+
+    companion object {
+        /** Any outline: the shape of a letter, a curve, a slanted line. */
+        const val PATH: Byte = 0
+
+        /** Only horizontal and vertical edges: a rule, a frame, a tinted box, a bar. */
+        const val BOX: Byte = 1
+        const val PICTURE: Byte = 2
+        val NONE = PdfShapes(FloatArray(0), ByteArray(0), ByteArray(0))
+    }
+}
+
+data class PdfPage(val number: Int, val width: Float, val height: Float, val lines: List<PdfTextLine>, val shapes: PdfShapes = PdfShapes.NONE)
 
 /**
  * The text of a line set in a fixed-width font, rebuilt from where its characters stand on the page. Every character goes to the

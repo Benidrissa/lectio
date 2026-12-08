@@ -1,5 +1,6 @@
 package io.github.benidrissa.lectio.text
 
+import io.github.benidrissa.lectio.model.CLIP_MARK
 import io.github.benidrissa.lectio.model.PronunciationEntry
 
 /**
@@ -448,7 +449,8 @@ object SpeechText {
         }
 
     private fun calmPunctuation(text: String): String {
-        var out = text
+        // The sign of a formula shown as a piece of the page, like that of an omission in a quotation: nothing to say.
+        var out = if (text.contains(CLIP_MARK)) text.replace(CLIP_MARK, " ") else text
         out = decorativeRun.replace(out, " ")
         out = bullet.replace(out, "")
         out = leadingDash.replace(out, "")

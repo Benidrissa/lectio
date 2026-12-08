@@ -1,5 +1,8 @@
 package io.github.benidrissa.lectio.importer
 
+import io.github.benidrissa.lectio.model.PdfShapes
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.PDPage
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -116,6 +119,81 @@ class PdfTextExtractorTest {
             document.blocks.filter { it.kind == BlockKind.CODE }.map { it.text },
         )
         assertEquals(2, document.blocks.count { it.kind == BlockKind.PARAGRAPH })
+    }
+
+    /**
+     * A book made from web pages draws its formulas as shapes: the text of the page has a blank where one stands, and the shapes are
+     * the only trace of it. Both are noted in the one pass that reads the text.
+     */
+    @Test
+    fun whatThePageDrawsBesideItsTextIsNotedWithTheBlanksOfItsLines() {
+        val file =
+            TestPdfs.create(context, temp.newFile("drawn.pdf")) { document ->
+                val page = PDPage(PDRectangle.LETTER)
+                document.addPage(page)
+                PDPageContentStream(document, page).use { stream ->
+                    for ((x, words) in listOf(72f to "La valeur", 170f to "reste positive ici.")) {
+                        stream.beginText()
+                        stream.setFont(TestPdfs.body, 11f)
+                        stream.newLineAtOffset(x, 700f)
+                        stream.showText(words)
+                        stream.endText()
+                    }
+                    // A tinted box behind the text, then, in a state of its own, the outline of a letter in the blank of the line.
+                    stream.setNonStrokingColor(0.92f)
+                    stream.addRect(60f, 690f, 400f, 30f)
+                    stream.fill()
+                    stream.saveGraphicsState()
+                    stream.setNonStrokingColor(0f, 0f, 0f)
+                    stream.moveTo(140f, 700f)
+                    stream.curveTo(142f, 708f, 146f, 708f, 148f, 700f)
+                    stream.fill()
+                    stream.restoreGraphicsState()
+                    // After the state is given back the colour is the light one again: this rule is drawn with the pen, in dark red.
+                    stream.setStrokingColor(0.5f, 0f, 0f)
+                    stream.moveTo(72f, 600f)
+                    stream.lineTo(372f, 600f)
+                    stream.stroke()
+                    // A path that only clips draws nothing.
+                    stream.addRect(0f, 0f, 10f, 10f)
+                    stream.clip()
+                }
+            }
+        val page = extract(file).pages.single()
+
+        val line = page.lines.single()
+        assertEquals("La valeur reste positive ici.", line.text)
+        val gap = line.gaps.single()
+        assertEquals("La valeur".length, gap.at)
+        assertTrue(gap.left > 72f + 30f && gap.left < 140f)
+        assertEquals(170f, gap.right, 1f)
+        // The baseline of the line, measured from its top: where the words stand.
+        assertEquals(792f - 700f, line.y + line.baseline, 0.6f)
+
+        // The tinted box is not ink and is not kept; the letter and the rule are.
+        val shapes = page.shapes
+        assertEquals(2, shapes.size)
+        // The letter: an outline in black ink, in the blank of the line and on its baseline.
+        assertEquals(PdfShapes.PATH, shapes.kinds[0])
+        assertEquals(0, shapes.tones[0].toInt())
+        assertEquals(140f, shapes.x(0), 0.01f)
+        assertEquals(8f, shapes.width(0), 0.01f)
+        assertEquals(792f - 700f, shapes.y(0) + shapes.height(0), 0.01f)
+        assertTrue(shapes.x(0) > gap.left && shapes.x(0) + shapes.width(0) < gap.right)
+        // The rule: dark, straight, and without thickness. It is drawn after the state that held the black was given back.
+        assertEquals(PdfShapes.BOX, shapes.kinds[1])
+        assertTrue(shapes.tones[1] in 1..30)
+        assertEquals(72f, shapes.x(1), 0.01f)
+        assertEquals(300f, shapes.width(1), 0.01f)
+        assertEquals(0f, shapes.height(1), 0.01f)
+    }
+
+    @Test
+    fun aPageOfTextAloneHasNoShapesAndItsLinesNoBlanks() {
+        val file = TestPdfs.article(context, temp.newFile("plain.pdf"))
+        val page = extract(file).pages.first()
+        assertEquals(0, page.shapes.size)
+        assertTrue(page.lines.all { it.gaps.isEmpty() })
     }
 
     @Test

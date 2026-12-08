@@ -287,7 +287,7 @@ internal fun SpreadReader(
         // Whatever changes where lines break: the width of a page, the text style, the margin that holds the marks of the questions.
         val hasMarks = env.marks.isNotEmpty()
         val layoutKey = remember(geometry.pageWidth, env.style, hasMarks) { Any() }
-        CompositionLocalProvider(LocalBlockMaxHeight provides pageHeight) {
+        CompositionLocalProvider(LocalBlockMaxHeight provides pageHeight, LocalPageColumn provides with(density) { geometry.pageWidth.toDp() }) {
             SpreadView(
                 state = spread,
                 blockCount = blocks.size,

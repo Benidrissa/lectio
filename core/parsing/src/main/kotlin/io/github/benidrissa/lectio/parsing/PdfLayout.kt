@@ -1,5 +1,6 @@
 package io.github.benidrissa.lectio.parsing
 
+import io.github.benidrissa.lectio.model.PageClip
 import io.github.benidrissa.lectio.model.PdfPage
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -36,6 +37,12 @@ internal class Ln(
 
     /** The extracted text began with a blank or an unmapped character: often a bullet whose glyph has no Unicode value. */
     var leadBlank = false
+
+    /** The pieces of the page shown in this line, one for each [TextUtil.CLIP] of [text], in the same order. */
+    var clips: List<PageClip> = emptyList()
+
+    /** A formula that the page draws on a line of its own: the line is nothing but its place. */
+    var display = false
     val isTable: Boolean get() = tableText != null
     val words: Int by lazy(LazyThreadSafetyMode.NONE) { TextUtil.wordCount(text) }
 }
@@ -70,24 +77,89 @@ internal object PdfLayout {
         val out = ArrayList<Pg>(pagesIn.size)
         pagesIn.forEachIndexed { idx, page ->
             val lines = ArrayList<Ln>(page.lines.size)
-            for (raw in page.lines) {
-                val text = if (raw.monospace) TextUtil.cleanPdfCode(raw.text) else TextUtil.cleanPdfText(raw.text)
-                if (text.isEmpty()) continue
+            // Formulas that the page draws as shapes: those inside a line take their place in its text, the others get a line.
+            val math = PdfMath.find(page)
+            var nextInline = 0
+            var nextDisplay = 0
+            fun addDisplays(upTo: Int) {
+                while (nextDisplay < math.display.size && math.display[nextDisplay].after <= upTo) {
+                    val clip = math.display[nextDisplay++].clip
+                    val formula = Ln(idx, page.number, TextUtil.CLIP.toString(), clip.x, clip.y, clip.width, clip.height, clip.textSize, false, false)
+                    formula.clips = listOf(clip)
+                    formula.display = true
+                    lines.add(formula)
+                }
+            }
+            addDisplays(-1)
+            for ((rawIndex, raw) in page.lines.withIndex()) {
+                var source = raw.text.replace(TextUtil.CLIP, ' ')
+                var clips: ArrayList<PageClip>? = null
+                var left = Float.MAX_VALUE
+                var right = -Float.MAX_VALUE
+                if (nextInline < math.inline.size && math.inline[nextInline].line == rawIndex) {
+                    val first = nextInline
+                    while (nextInline < math.inline.size && math.inline[nextInline].line == rawIndex) nextInline++
+                    val sb = StringBuilder(source)
+                    val found = ArrayList<PageClip>(nextInline - first)
+                    // From the last to the first, so that the places given in the untouched text stay right.
+                    for (k in nextInline - 1 downTo first) {
+                        val piece = math.inline[k]
+                        val at = piece.at.coerceIn(0, sb.length)
+                        sb.insert(at, " " + TextUtil.CLIP + " ")
+                        left = minOf(left, piece.clip.x)
+                        right = maxOf(right, piece.clip.x + piece.clip.width)
+                    }
+                    for (k in first until nextInline) found.add(math.inline[k].clip)
+                    source = sb.toString()
+                    clips = found
+                }
+                var text = if (raw.monospace) TextUtil.cleanPdfCode(source) else TextUtil.cleanPdfText(source)
+                if (clips != null) text = TextUtil.spaceClips(text)
+                if (clips != null && text.count { it == TextUtil.CLIP } != clips.size) {
+                    // The cleaning took one away: without a sure place for each, none is shown.
+                    text = TextUtil.stripClips(text)
+                    clips = null
+                }
+                if (text.isEmpty()) {
+                    addDisplays(rawIndex)
+                    continue
+                }
                 val size = if (raw.fontSize.isFinite() && raw.fontSize > 0f) raw.fontSize else (if (raw.height > 0f) raw.height * 0.8f else 10f)
                 val h = if (raw.height.isFinite() && raw.height > 0f) raw.height else size * 1.2f
-                val x = if (raw.x.isFinite()) raw.x else 0f
+                var x = if (raw.x.isFinite()) raw.x else 0f
                 val y = if (raw.y.isFinite()) raw.y else 0f
-                val w = if (raw.width.isFinite() && raw.width > 0f) raw.width else text.length * size * 0.5f
+                var w = if (raw.width.isFinite() && raw.width > 0f) raw.width else text.length * size * 0.5f
+                if (clips != null) {
+                    val end = maxOf(x + w, right)
+                    x = minOf(x, left)
+                    w = end - x
+                }
                 val line = Ln(idx, page.number, text, x, y, w, h, size, raw.bold, raw.italic, raw.monospace)
                 line.leadBlank = raw.text.isNotEmpty() && (raw.text[0].isWhitespace() || raw.text[0] == TextUtil.REPLACEMENT || raw.text[0].code == 0)
+                if (clips != null) line.clips = clips
                 lines.add(line)
+                addDisplays(rawIndex)
             }
+            addDisplays(Int.MAX_VALUE)
             val height = if (page.height.isFinite() && page.height > 0f) page.height else (lines.maxOfOrNull { it.bottom } ?: 0f) + 36f
             val width = if (page.width.isFinite() && page.width > 0f) page.width else (lines.maxOfOrNull { it.right } ?: 0f) + 36f
             out.add(Pg(idx, page.number, width, height, lines))
         }
         dropMonoOfTypedDocuments(out)
+        dropRepeatedDrawings(out)
         return out
+    }
+
+    /**
+     * A drawing that comes back at the same place page after page (the mark of a publisher, an ornament of the margin) is part of
+     * the page design, not a formula of the text: no formula is printed three times at the same spot.
+     */
+    private fun dropRepeatedDrawings(pages: List<Pg>) {
+        val seen = HashMap<Long, Int>()
+        fun key(ln: Ln): Long = ((ln.x / 3f).roundToInt().toLong() shl 40) or ((ln.y / 3f).roundToInt().toLong() shl 20) or (ln.w / 3f).roundToInt().toLong()
+        for (pg in pages) for (ln in pg.lines) if (ln.display) seen.merge(key(ln), 1, Int::plus)
+        if (seen.values.none { it >= 3 }) return
+        for (pg in pages) for (ln in pg.lines) if (ln.display && (seen[key(ln)] ?: 0) >= 3) ln.dropped = true
     }
 
     /**
@@ -485,7 +557,7 @@ internal object PdfLayout {
     private fun dropOverlapping(lines: List<Ln>) {
         for (i in lines.indices) {
             val l = lines[i]
-            if (l.isTable || l.dropped || l.words > 3 || l.w <= 0f) continue
+            if (l.isTable || l.dropped || l.display || l.words > 3 || l.w <= 0f) continue
             for (j in maxOf(0, i - 4)..minOf(lines.size - 1, i + 4)) {
                 if (j == i) continue
                 val o = lines[j]
@@ -500,7 +572,7 @@ internal object PdfLayout {
     }
 
     private fun isFigureFragment(l: Ln): Boolean =
-        !l.isTable && !l.mono && l.words <= 3 && l.text.length <= 24 && !l.bold && !TextUtil.endsWithTerminal(l.text) && !PdfRules.bulletStart(l.text) &&
+        !l.isTable && !l.mono && l.clips.isEmpty() && l.words <= 3 && l.text.length <= 24 && !l.bold && !TextUtil.endsWithTerminal(l.text) && !PdfRules.bulletStart(l.text) &&
             !PdfRules.enumeratorStart(l.text) && PdfRules.captionStart(l.text) == null
 
     // --- tables ---
@@ -564,7 +636,7 @@ internal object PdfLayout {
      * Rows of a listing are not rows of a table, however neatly their comments line up: a row all in the listing font does not
      * count. A table whose first column holds names of functions in that font is still a table.
      */
-    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 } && row.cells.any { !it.mono }
+    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 && !it.display } && row.cells.any { !it.mono }
 
     private fun aligned(rows: List<Row>, from: Int, to: Int): Boolean {
         val first = ArrayList<Float>()
@@ -588,7 +660,8 @@ internal object PdfLayout {
         for (k in from until to) {
             val cells = rows[k].cells.sortedBy { it.x }
             if (k > from) text.append('\n')
-            text.append(cells.joinToString("\t") { it.text })
+            // The cells of a table are plain text: a formula drawn in one has no place to be shown yet.
+            text.append(cells.joinToString("\t") { TextUtil.stripClips(it.text) })
             for (c in cells) {
                 minX = min(minX, c.x)
                 maxRight = max(maxRight, c.right)
@@ -623,6 +696,8 @@ internal object PdfLayout {
             if ((gap <= 2.2f * current.size || pageRef && gap > 0f) && gap >= -0.5f * current.size && similar) {
                 val joined = if (gap >= 0.2f * current.size) current.text + " " + next.text else current.text + next.text
                 val merged = Ln(current.pageIdx, current.pageNo, joined, current.x, min(current.y, next.y), next.right - current.x, max(current.bottom, next.bottom) - min(current.y, next.y), current.size, current.bold && next.bold, current.italic && next.italic)
+                merged.clips = current.clips + next.clips
+                merged.display = current.display || next.display
                 current = merged
             } else {
                 out.add(current)
