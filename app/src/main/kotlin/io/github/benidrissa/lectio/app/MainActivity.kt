@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             LectioApp(
                 graph = app.graph,
+                feed = app.feed,
                 gate = app.notificationGate,
                 pendingImport = pendingImport,
                 onImportConsumed = { pendingImport = null },

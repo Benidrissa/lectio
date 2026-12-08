@@ -47,6 +47,13 @@ réponse s'affiche à côté de la vôtre.
 retrouvées apparaissent en vert, les idées oubliées en orange, avec un lien vers le passage. Des fiches de révision sont créées
 à partir des questions vérifiées et reviennent à J+1, J+7 et J+30, selon vos réussites.
 
+**Flux** — l'application s'ouvre sur un fil de défis tirés de vos propres fiches et questions : vous répondez de mémoire, à
+l'écrit ou à la voix, vous touchez « Sûr » ou « Pas sûr », et le verdict arrive tout de suite à côté de la phrase du texte.
+Un anneau du jour, une série de jours et des niveaux donnent envie de revenir, mais les points ne paient que l'effort de
+rappel : lire, faire défiler ou passer du temps ne rapporte rien, et un rappel fait après un long délai rapporte plus. Si vous
+n'avez encore aucune fiche, un bouton crée des défis sur ce que vous avez déjà lu, un document à la fois. Tout le jeu vit dans
+un fichier à part de la bibliothèque, et l'application s'ouvre sur la bibliothèque si Flux ne démarre pas.
+
 **Écouter** — uniquement avec des voix naturelles : une voix neuronale du téléphone si elle est assez bonne, sinon un modèle
 vocal téléchargé qui fonctionne hors ligne. Sans voix de qualité, l'audio reste désactivé : jamais de voix robotique. Phrase lue
 surlignée, vitesse de 0,8× à 2×, lecture en arrière-plan, minuterie de mise en veille, retour de 10 ou 30 secondes, dictionnaire

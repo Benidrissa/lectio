@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -41,6 +42,27 @@ internal class StubScreens(
     var sessionToStart: Long = 1L,
 ) : Screens {
     var consumedImports = 0
+
+    /** False for a Flux that never finishes its first load: it then never reports a good start. */
+    var fluxLoads = true
+
+    @Composable
+    override fun FeedTab(
+        available: Boolean,
+        onOpenLibrary: () -> Unit,
+        onOpenDocument: (documentId: String) -> Unit,
+        onOpenSettings: () -> Unit,
+        onFirstFrame: () -> Unit,
+        modifier: Modifier,
+    ) {
+        LaunchedEffect(Unit) { if (fluxLoads) onFirstFrame() }
+        Stub(
+            "feed",
+            "available=$available",
+            listOf("open-library" to onOpenLibrary, "open-document" to { onOpenDocument("doc-article") }, "open-settings" to onOpenSettings),
+            modifier,
+        )
+    }
 
     @Composable
     override fun LibraryTab(

@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -72,6 +73,10 @@ class JourneyTest {
         }
     }
 
+    /** True on the library screen itself: its import button, or the menu of one of its documents. No other screen has either. */
+    private fun onTheLibrary(): Boolean =
+        present(hasTestTag(LIBRARY_IMPORT_TAG)) || present(hasContentDescription(LIBRARY_ROW_MENU, substring = true))
+
     private fun clickText(text: String, substring: Boolean = false, timeoutMs: Long = 60_000) {
         waitFor("'$text'", timeoutMs) { present(clickable(text, substring)) }
         step("click '$text'")
@@ -100,7 +105,11 @@ class JourneyTest {
         documentId = done?.document?.id
         file.delete()
 
-        // The library shows the document; touch it (1), then « Commencer » (2): the reading starts.
+        // The app opens on Flux: the library tab shows the document; touch it (1), then « Commencer » (2): the reading starts.
+        waitFor("the library tab") { present(hasTestTag(tabTag(Routes.LIBRARY))) }
+        compose.onNodeWithTag(tabTag(Routes.LIBRARY)).performClick()
+        // The import button is the library's own: a card of Flux with the same title cannot be touched by mistake.
+        waitFor("the library screen") { onTheLibrary() }
         clickText(TestDocuments.EPUB_TITLE, substring = true)
         clickText("Commencer")
         // Pre-questions come first when the suggestion includes them: go on to the text without answering.
@@ -122,12 +131,22 @@ class JourneyTest {
 
         // The wrap-up, then the library.
         clickText("Terminer")
-        waitFor("the library") { present(hasTestTag(tabTag(Routes.LIBRARY))) }
+        // Back on the library itself (not on Flux, which has the same tab bar): only the library shows its import button.
+        waitFor("the library screen") { onTheLibrary() }
         compose.onNodeWithTag(tabTag(Routes.LIBRARY)).assertIsDisplayed()
         waitFor("the document in the library") { present(hasText(TestDocuments.EPUB_TITLE, substring = true)) }
     }
 
     private companion object {
         const val TAG = "LectioJourney"
+
+        /**
+         * The tag of the library's import button (ImportButtonTag in feature/library), which no other screen shows. Its label is
+         * not a reliable mark: on a device the button can show its icon alone.
+         */
+        const val LIBRARY_IMPORT_TAG = "import-button"
+
+        /** The start of the description of a document's menu in the library: « Actions pour « titre » ». */
+        const val LIBRARY_ROW_MENU = "Actions pour"
     }
 }
