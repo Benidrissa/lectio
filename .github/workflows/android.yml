@@ -28,7 +28,7 @@ jobs:
       - name: Unit and screen tests
         run: >
           ./gradlew
-          :core:model:test :core:text:test :core:parsing:test :core:coach:test :core:quiz:test
+          :core:model:test :core:text:test :core:parsing:test :core:coach:test :core:quiz:test :core:feed:test
           testDebugUnitTest --continue
       - name: Lint
         # The app's lint covers every module: see checkDependencies in app/build.gradle.kts.

@@ -135,6 +135,9 @@ dependencies {
     implementation(project(":feature:reviews"))
     implementation(project(":feature:progress"))
     implementation(project(":feature:settings"))
+    implementation(project(":core:feed"))
+    implementation(project(":core:engagement"))
+    implementation(project(":feature:feed"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

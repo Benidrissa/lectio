@@ -1,0 +1,20 @@
+package io.github.benidrissa.lectio.feed
+
+import io.github.benidrissa.lectio.model.FactSnapshot
+import io.github.benidrissa.lectio.model.FeedItem
+import io.github.benidrissa.lectio.model.Freshness
+import io.github.benidrissa.lectio.model.ItemKind
+
+/** Makes the item of one kind out of a fact, or null when the fact cannot be asked in that form. */
+fun interface ItemFactory {
+    fun make(snapshot: FactSnapshot, freshness: Freshness, now: Long, seed: Long): FeedItem?
+}
+
+/** The forms a fact can be asked in. */
+object ItemFactories {
+    // One line per kind. Work package 1 registers CARD, work package 3 adds CLOZE: one line each, nothing else changes here.
+    private val factories: Map<ItemKind, ItemFactory> = mapOf()
+
+    fun make(snapshot: FactSnapshot, kind: ItemKind, freshness: Freshness, now: Long, seed: Long): FeedItem? =
+        factories[kind]?.make(snapshot, freshness, now, seed)
+}
