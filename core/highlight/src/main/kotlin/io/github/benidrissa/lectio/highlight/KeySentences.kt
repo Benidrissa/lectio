@@ -16,28 +16,31 @@ import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.model.LlmUsage
 import io.github.benidrissa.lectio.model.Skeleton
 import io.github.benidrissa.lectio.model.SkimLevel
-import io.github.benidrissa.lectio.model.countWords
 import io.github.benidrissa.lectio.model.isProse
 import io.github.benidrissa.lectio.model.keyTextMark
 import io.github.benidrissa.lectio.model.sentence
 
-/** What keeps one request small. A phone or a tablet shows far less at once: these are a safety, not a setting. */
+/**
+ * What keeps one request small: the paragraphs to choose in, and the text of the pages it carries. A page of a book is far below
+ * both: these are a safety, not a setting. The text is counted as the document holds it, before the message shortens what is
+ * long: the limit is an upper bound, and a request can carry a little less than it would allow.
+ */
 data class KeyLimits(val maxBlocks: Int = 40, val maxChars: Int = 12_000)
 
 /**
- * What one request would send: the paragraphs of the screen in which there is a sentence to choose, in the order of the text. It is
- * worked out before anything leaves the phone, so that the person can be told how much goes.
+ * What one request would send: whole pages of the document (see [KeyPages]), and in them the paragraphs in which there is a
+ * sentence to choose, in the order of the text. It is worked out before anything leaves the phone, so that the person can be told
+ * how much goes.
  */
 class KeyPlan internal constructor(
     /** The blocks asked about. */
     val blocks: List<Int>,
-    /** The words of their text. */
+    /** The words of the document the request carries: the pages whole, not only the paragraphs asked about. */
     val words: Int,
-    /** True when the screen held more than one request takes: [blocks] is its beginning. */
+    /** True when the pages asked for held more than one request takes: [blocks] is the beginning. */
     val cut: Boolean,
-    /** The stretch of the document the plan was made on: the headings in it are given to the model as context. */
-    internal val from: Int,
-    internal val to: Int,
+    /** The message, as it would leave: the pages, with what says where they stand. */
+    internal val message: String,
 ) {
     val isEmpty: Boolean get() = blocks.isEmpty()
 }
@@ -75,56 +78,109 @@ class KeyRestored(
 /**
  * The sentences to put forward in skim mode, chosen by a model instead of always taking the first of each paragraph.
  *
- * The model is shown the paragraphs with their sentences numbered and answers with numbers only: it writes no text, so nothing it
- * says can be shown in place of the document, and a wrong answer costs one badly chosen sentence. Only the cloud model answers, with
- * the person's key and agreement. This class sends nothing by itself: its caller decides when ([plan] for a request the person
- * asks for, [planAhead] for the one the reader makes as the reading advances).
+ * The model is shown a whole page, to judge each paragraph in its context, with the sentences of the paragraphs to choose in
+ * numbered. It answers with numbers only: it writes no text, so nothing it says can be shown in place of the document, and a wrong
+ * answer costs one badly chosen sentence. Only the cloud model answers, with the person's key and agreement. This class sends
+ * nothing by itself: its caller decides when ([plan] for a request the person asks for, [planAhead] for the one the reader makes as
+ * the reading advances).
  */
 class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits()) {
+    /** The pages of the document last worked on: a textbook has tens of thousands of blocks, and a plan is made at every page. */
+    @Volatile
+    private var paged: Pair<DocumentContent, List<KeyPage>>? = null
+
     /** True when a model can answer now. */
     suspend fun ready(): Boolean = llm.ready(ROUTE) == AiEngineKind.CLOUD
 
-    /**
-     * What a request on the blocks [first] to [last] (the screen) would send. A paragraph is asked about when the skim mode shows only
-     * its first sentence ([skeleton]) and it has at least two sentences; [skip] holds the blocks that need no answer (already asked, or
-     * shown in full for another reason).
-     */
-    fun plan(content: DocumentContent, skeleton: Skeleton, first: Int, last: Int, skip: Set<Int> = emptySet()): KeyPlan {
-        val blocks = content.blocks
-        if (blocks.isEmpty()) return KeyPlan(emptyList(), 0, false, 0, 0)
-        val from = minOf(first, last).coerceIn(0, blocks.lastIndex)
-        val to = maxOf(first, last).coerceIn(0, blocks.lastIndex)
-        val chosen = ArrayList<Int>()
-        var chars = 0
-        var words = 0
-        var cut = false
-        for (i in from..to) {
-            val block = blocks[i]
-            if (block.index in skip || !eligible(block, skeleton)) continue
-            if (chosen.size >= limits.maxBlocks || (chosen.isNotEmpty() && chars + block.text.length > limits.maxChars)) {
-                cut = true
-                break
-            }
-            chosen.add(i)
-            chars += block.text.length
-            words += countWords(block.text)
-        }
-        return KeyPlan(chosen.map { blocks[it].index }, words, cut, from, to)
+    private fun pages(content: DocumentContent): List<KeyPage> {
+        paged?.let { (of, pages) -> if (of === content) return pages }
+        return KeyPages.of(content, limits.maxChars).also { paged = content to it }
     }
 
     /**
-     * What a request made without the person asking would send, while they read the blocks [first] to [last]. Nothing as long as the
-     * screen and the screen after it have been asked about; otherwise what is missing from the screen to two screens ahead. So a
-     * reader going forward finds the next page ready, a request carries about a screen of text (each one pays for its instructions
-     * again, whatever it carries), and what is sent stays close to what is read: never a chapter, never the document. [limits] holds
-     * as for any request.
+     * What a request for the pages shown on screen (the blocks [first] to [last]) would send: those pages whole, to choose in the
+     * paragraphs of which the skim mode shows only the first sentence ([skeleton]) and that have at least two. [skip] holds the
+     * blocks that need no answer (already asked, or shown in full for another reason): they go as context. Empty when no page on
+     * screen has a paragraph left to choose in.
+     */
+    fun plan(content: DocumentContent, skeleton: Skeleton, first: Int, last: Int, skip: Set<Int> = emptySet()): KeyPlan {
+        val pages = pages(content)
+        if (pages.isEmpty()) return NOTHING
+        return run(content, skeleton, pages, KeyPages.holding(pages, minOf(first, last)), KeyPages.holding(pages, maxOf(first, last)), skip)
+    }
+
+    /**
+     * What a request made without the person asking would send, while they read the blocks [first] to [last]. The pages on screen
+     * first, alone, so that their answer is not kept waiting. Once they are asked about, the page after them: a reader going forward
+     * finds it ready. On a screen that shows more than a page (two side by side), as much ahead as the screen holds. A page with no
+     * paragraph to choose in (a figure, a table, a list) is not that next page: the one after it is. Nothing more until the reader
+     * reaches a new page: what is sent stays close to what is read, never a chapter, never the document. [limits] holds as for any
+     * request.
      */
     fun planAhead(content: DocumentContent, skeleton: Skeleton, first: Int, last: Int, skip: Set<Int> = emptySet()): KeyPlan {
+        val pages = pages(content)
+        if (pages.isEmpty()) return NOTHING
         val from = minOf(first, last)
         val to = maxOf(first, last)
-        val screen = (to - from + 1).coerceIn(MIN_SCREEN_BLOCKS, MAX_SCREEN_BLOCKS)
-        val near = plan(content, skeleton, from, to + screen, skip)
-        return if (near.isEmpty) near else plan(content, skeleton, from, to + 2 * screen, skip)
+        val top = KeyPages.holding(pages, from)
+        val bottom = KeyPages.holding(pages, to)
+        val here = run(content, skeleton, pages, top, bottom, skip)
+        if (!here.isEmpty) return here
+        var reach = maxOf(bottom + 1, KeyPages.holding(pages, to + (to - from + 1)))
+        var stepped = 0
+        var next = bottom + 1
+        while (next <= reach && next <= pages.lastIndex && stepped < MAX_PAGES_STEPPED_OVER) {
+            val page = pages[next]
+            if ((page.first..page.last).none { eligible(content.blocks[it], skeleton) }) {
+                reach++
+                stepped++
+            }
+            next++
+        }
+        return run(content, skeleton, pages, bottom + 1, reach, skip)
+    }
+
+    /**
+     * The request for the pages numbered [firstPage] to [lastPage]: it opens on the first of them that has a paragraph to choose in
+     * and takes the following ones as far as [limits] allow. A page with nothing to choose in is carried only between two that have.
+     */
+    private fun run(content: DocumentContent, skeleton: Skeleton, pages: List<KeyPage>, firstPage: Int, lastPage: Int, skip: Set<Int>): KeyPlan {
+        val blocks = content.blocks
+        val chosen = ArrayList<Int>()
+        var from = -1
+        var to = -1
+        var chars = 0
+        // The text of the pages with nothing to choose in met since the last page taken.
+        var between = 0
+        var cut = false
+        for (p in firstPage.coerceAtLeast(0)..lastPage.coerceAtMost(pages.lastIndex)) {
+            val page = pages[p]
+            val open = (page.first..page.last).filter { blocks[it].index !in skip && eligible(blocks[it], skeleton) }
+            val size = (page.first..page.last).sumOf { blocks[it].text.length }
+            if (open.isEmpty()) {
+                if (from >= 0) between += size
+                continue
+            }
+            if (from >= 0 && (chosen.size + open.size > limits.maxBlocks || chars + between + size > limits.maxChars)) {
+                cut = true
+                break
+            }
+            if (from < 0) from = page.first
+            to = page.last
+            chars += between + size
+            between = 0
+            // The first page always goes, even when it holds more paragraphs than a request takes: the rest is for a second one.
+            if (open.size > limits.maxBlocks) {
+                chosen.addAll(open.take(limits.maxBlocks))
+                cut = true
+                break
+            }
+            chosen.addAll(open)
+        }
+        if (chosen.isEmpty()) return NOTHING
+        val asked = chosen.map { blocks[it].index }
+        val message = KeyWire.compose(content, asked, from, to)
+        return KeyPlan(asked, message.words, cut, message.text)
     }
 
     /** What to keep of a request's answer: every paragraph sent, with what the model chose in it (nothing, when it gave no usable answer). */
@@ -170,7 +226,7 @@ class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits
             llm.complete(
                 LlmRequest(
                     system = KeyPrompts.SYSTEM,
-                    prompt = KeyWire.render(content, plan),
+                    prompt = plan.message,
                     maxOutputTokens = MAX_OUTPUT_TOKENS,
                     route = ROUTE,
                     effort = LlmEffort.LOW,
@@ -205,8 +261,8 @@ class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits
     companion object {
         /**
          * The requests made without the person asking stop each time a document's choices have cost this many US dollars more, and
-         * wait for the person to say to carry on. With the main model that is some forty screens of a textbook; with the small one it
-         * is never reached in practice.
+         * wait for the person to say to carry on. With the main model that should be a few dozen pages of a textbook (an estimate:
+         * nothing was measured); with the small one it is never reached in practice.
          */
         const val PAUSE_STEP_USD: Double = 1.0
         private const val EPSILON = 1e-9
@@ -216,9 +272,10 @@ class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits
 
         fun mustPause(spentUsd: Double, acceptedUsd: Double): Boolean = spentUsd + EPSILON >= pauseAt(acceptedUsd)
 
-        // A screen is counted in blocks. A phone held upright shows a handful; a page of two columns, thirty or so.
-        private const val MIN_SCREEN_BLOCKS = 4
-        private const val MAX_SCREEN_BLOCKS = 30
+        private val NOTHING = KeyPlan(emptyList(), 0, false, "")
+
+        /** How many pages with no paragraph to choose in the look ahead goes past, to prepare the page after them. */
+        private const val MAX_PAGES_STEPPED_OVER = 2
 
         /** Sentences put forward in one paragraph, at most. */
         internal const val MAX_PICKED = 2
@@ -226,9 +283,9 @@ class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits
         internal val ROUTE = LlmRoute.CLOUD
 
         /**
-         * The answer is a few characters a paragraph, but the cloud model's thinking shares this budget, and a request made ahead of
-         * the reading carries up to three screens. An answer cut short is billed and gives nothing: the ceiling is set well above what
-         * a request should use. Only what is used is paid for.
+         * The answer is a few characters a paragraph, but the cloud model's thinking shares this budget, and a request can carry
+         * several pages. An answer cut short is billed and gives nothing: the ceiling is set well above what a request should use.
+         * Only what is used is paid for.
          */
         internal const val MAX_OUTPUT_TOKENS = 4096
 

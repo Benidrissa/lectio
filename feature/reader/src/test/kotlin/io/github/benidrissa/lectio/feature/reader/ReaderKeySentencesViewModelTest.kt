@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.feature.reader
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AiStatus
 import io.github.benidrissa.lectio.model.CloudModel
+import io.github.benidrissa.lectio.model.KeyPick
 import io.github.benidrissa.lectio.model.KeySentenceSettings
 import io.github.benidrissa.lectio.model.LlmClient
 import io.github.benidrissa.lectio.model.LlmDetail
@@ -54,8 +55,8 @@ class ReaderKeySentencesViewModelTest {
         }
 
     /**
-     * A reader in skim mode on a manual whose blocks 0, 10, 20 and 30 are headings and the others paragraphs of three sentences, with
-     * blocks 0 to 4 on screen: four paragraphs to choose in.
+     * A reader in skim mode on a manual of six pages of ten blocks: each opens on a heading (blocks 0, 10, 20…), followed by nine
+     * paragraphs of three sentences. Blocks 0 to 4 are on screen: the first page, nine paragraphs to choose in.
      */
     private inner class Harness(testScope: TestScope, cloud: Boolean = true, withAi: Boolean = true, val graph: FakeGraph = FakeGraph(), skim: Boolean = true) {
         private val scheduler = testScope.testScheduler
@@ -63,7 +64,7 @@ class ReaderKeySentencesViewModelTest {
         val vm: ReaderViewModel
 
         init {
-            graph.addDocument(DOC, syntheticContent(40, sectionEvery = 10))
+            graph.addDocument(DOC, manual())
             if (cloud) graph.ai.set(AiStatus(localSupported = true, cloudKeySet = true, cloudConsent = true))
             // A graph that already served a reader keeps what its test set on it.
             if (graph.ai.model == "fake") graph.ai.model = "claude-opus-5-5"
@@ -86,8 +87,8 @@ class ReaderKeySentencesViewModelTest {
             run()
         }
 
-        /** The paragraphs the request numbered [index] (from 0) carried, read from the "du bloc N" that every sentence of the manual ends with. */
-        fun sent(index: Int): List<Int> = Regex("""du bloc (\d+)""").findAll(graph.ai.requests[index].prompt).map { it.groupValues[1].toInt() }.distinct().toList()
+        /** The paragraphs the request numbered [index] (from 0) asked about: those whose sentences it numbered. */
+        fun asked(index: Int): List<Int> = ASKED.findAll(graph.ai.requests[index].prompt).map { it.groupValues[1].toInt() }.toList()
 
         /** What is kept with the document. */
         fun stored() = kotlinx.coroutines.runBlocking { graph.keySentences.read(DOC) }
@@ -119,9 +120,9 @@ class ReaderKeySentencesViewModelTest {
             h.run()
             assertEquals(ReaderSheet.KeySentences, h.state.sheet)
             assertEquals(true, h.keys.ready)
-            // The heading is not a paragraph to choose in.
-            assertEquals(4, h.keys.offerBlocks)
-            assertTrue(h.keys.offerWords > 0)
+            // The page the screen is in, whole: its nine paragraphs, of which the heading is not one. Fifteen words each, two of heading.
+            assertEquals(9, h.keys.offerBlocks)
+            assertEquals(9 * 15 + 2, h.keys.offerWords)
             assertFalse(h.keys.offerCut)
             assertEquals(KeyPhase.IDLE, h.keys.phase)
             assertTrue(h.graph.ai.requests.isEmpty())
@@ -129,7 +130,7 @@ class ReaderKeySentencesViewModelTest {
         }
 
     @Test
-    fun oneTouchAsksOnceForTheParagraphsOnScreenAndGivesTheFigures() =
+    fun oneTouchAsksOnceForThePageOnScreenAndGivesTheFigures() =
         vmTest {
             val h = Harness(this)
             h.vm.openKeySentences()
@@ -139,15 +140,18 @@ class ReaderKeySentencesViewModelTest {
             val request = h.graph.ai.requests.single()
             assertEquals(LlmRoute.CLOUD, request.route)
             assertEquals(CloudModel.MAIN, request.cloudModel)
-            assertTrue(request.prompt, "[4]" in request.prompt && "[5]" !in request.prompt)
-            assertTrue(request.prompt, "du bloc 4" in request.prompt && "du bloc 5" !in request.prompt)
+            // The whole page, below the screen too, and nothing of the next one.
+            assertTrue(request.prompt, request.prompt.startsWith("<page>\n## Chapitre 1\n\n[1]\n(1) Première phrase du bloc 1."))
+            assertEquals((1..9).toList(), h.asked(0))
+            assertTrue(request.prompt, "du bloc 9." in request.prompt && "du bloc 10." !in request.prompt && "Chapitre 2" !in request.prompt)
 
             assertEquals(mapOf(1 to listOf(1), 2 to listOf(0), 3 to listOf(2), 4 to listOf(0, 1)), h.keys.picks)
             assertEquals(h.keys.picks, h.keys.drawn)
-            assertEquals(setOf(1, 2, 3, 4), h.keys.asked)
+            // The five paragraphs the model said nothing about were asked about all the same.
+            assertEquals((1..9).toSet(), h.keys.asked)
             assertEquals(KeyPhase.DONE, h.keys.phase)
             val figures = h.keys.last!!
-            assertEquals(4, figures.asked)
+            assertEquals(9, figures.asked)
             assertEquals(4, figures.answered)
             // Block 2 keeps its first sentence: three paragraphs change on screen.
             assertEquals(3, figures.moved)
@@ -168,26 +172,45 @@ class ReaderKeySentencesViewModelTest {
         }
 
     @Test
-    fun theNextPageAsksOnlyForWhatWasNotSentYet() =
+    fun theNextPageIsAskedAboutAloneAndAPagePartlyAskedAboutGoesWholeForWhatIsLeft() =
         vmTest {
-            val h = Harness(this)
-            h.ask("1: 2\n2: 2\n3: 2\n4: 2")
-            h.vm.onViewport(3, 7)
+            // An earlier version asked screen by screen: the first four paragraphs of the page were asked about, the others not.
+            val graph = FakeGraph()
+            val content = manual()
+            graph.keySentences.update(DOC) { kept -> kept.copy(picks = (1..4).associateWith { KeyPick(listOf(1), keyTextMark(content.blocks[it].text), "claude-opus-5-5") }) }
+            val h = Harness(this, graph = graph)
+            assertEquals((1..4).associateWith { listOf(1) }, h.keys.picks)
+            h.vm.openKeySentences()
+            h.run()
+            assertEquals(5, h.keys.offerBlocks)
+            assertEquals(9 * 15 + 2, h.keys.offerWords)
+            h.ask("1: 3\n3: 3")
+
+            val first = h.graph.ai.requests.single()
+            assertEquals((5..9).toList(), h.asked(0))
+            // What was asked about before is on the page the model reads, as text in which there is nothing to choose.
+            assertTrue(first.prompt, "\n\nPremière phrase du bloc 3. Deuxième phrase du bloc 3. Troisième phrase du bloc 3.\n\n" in first.prompt)
+            // Block 6 got no answer and keeps its first sentence, without being asked again.
+            assertEquals((1..4).associateWith { listOf(1) } + mapOf(5 to listOf(2), 7 to listOf(2)), h.keys.picks)
+            assertEquals(5, h.keys.last!!.asked)
+            assertEquals(2, h.keys.last!!.answered)
+            assertEquals((1..9).toSet(), h.keys.asked)
+            assertEquals(0, h.keys.offerBlocks)
+
+            // The foot of that page and the top of the next on screen: the next one only, the first is not sent again.
+            h.vm.onViewport(8, 12)
             h.run()
             h.vm.openKeySentences()
             h.run()
-            assertEquals(3, h.keys.offerBlocks)
-            h.ask("1: 3\n3: 3")
-
-            val second = h.graph.ai.requests.last()
+            assertEquals(9, h.keys.offerBlocks)
+            h.ask("1: 2")
             assertEquals(2, h.graph.ai.requests.size)
-            assertTrue(second.prompt, "du bloc 5" in second.prompt && "du bloc 7" in second.prompt)
-            assertFalse(second.prompt, "du bloc 3" in second.prompt || "du bloc 4" in second.prompt)
-            // What was chosen on the first page stays; block 6 got no answer and keeps its first sentence, without being asked again.
-            assertEquals(mapOf(1 to listOf(1), 2 to listOf(1), 3 to listOf(1), 4 to listOf(1), 5 to listOf(2), 7 to listOf(2)), h.keys.picks)
-            assertEquals(3, h.keys.last!!.asked)
-            assertEquals(2, h.keys.last!!.answered)
-            assertEquals(setOf(1, 2, 3, 4, 5, 6, 7), h.keys.asked)
+            val second = h.graph.ai.requests.last()
+            assertEquals((11..19).toList(), h.asked(1))
+            assertTrue(second.prompt, second.prompt.startsWith("<page>\n## Chapitre 2\n\n[1]\n"))
+            assertFalse(second.prompt, "du bloc 9." in second.prompt || "du bloc 20." in second.prompt)
+            assertEquals(listOf(1), h.keys.picks[11])
+            assertEquals((1..19).toSet() - 10, h.keys.asked)
             assertEquals(2 * cost, h.keys.spentUsd, 1e-12)
             assertEquals(2, h.keys.requests)
             assertEquals(0, h.keys.offerBlocks)
@@ -247,25 +270,25 @@ class ReaderKeySentencesViewModelTest {
             assertEquals(1, h.keys.requests)
             assertTrue(h.keys.picks.isEmpty())
             assertNull(h.keys.last)
-            // Sent and paid for: the four paragraphs keep their first sentence and are not sent a second time, now or at a later visit.
-            assertEquals(setOf(1, 2, 3, 4), h.keys.asked)
+            // Sent and paid for: the nine paragraphs keep their first sentence and are not asked about a second time, now or at a later visit.
+            assertEquals((1..9).toSet(), h.keys.asked)
             assertEquals(0, h.keys.offerBlocks)
-            assertEquals(setOf(1, 2, 3, 4), h.stored().picks.keys)
+            assertEquals((1..9).toSet(), h.stored().picks.keys)
             assertTrue(h.stored().picks.values.all { it.sentences.isEmpty() })
             h.graph.ai.failure = null
             h.ask("1: 2")
             assertEquals("the same page is not paid for twice", 1, h.graph.ai.requests.size)
-            assertEquals(setOf(1, 2, 3, 4), Harness(this, graph = h.graph).keys.asked)
+            assertEquals((1..9).toSet(), Harness(this, graph = h.graph).keys.asked)
 
             // The next page is asked about as usual, and the failure is no longer shown.
-            h.vm.onViewport(5, 9)
+            h.vm.onViewport(10, 14)
             h.run()
             h.ask("1: 2")
             assertEquals(2, h.graph.ai.requests.size)
             assertEquals(KeyPhase.DONE, h.keys.phase)
             assertNull(h.keys.error)
             assertFalse(h.keys.failedBilled)
-            assertEquals(mapOf(5 to listOf(1)), h.keys.picks)
+            assertEquals(mapOf(11 to listOf(1)), h.keys.picks)
             assertEquals(2, h.keys.requests)
 
             // A network failure bills nothing, counts no request, and the page can be asked about again.
@@ -303,7 +326,7 @@ class ReaderKeySentencesViewModelTest {
     private val seconds = (1..40).joinToString("\n") { "$it: 2" }
 
     @Test
-    fun turningTheAutomaticModeOnAsksForTheScreenAndTwoScreensAheadAndTheChoiceIsRemembered() =
+    fun turningTheAutomaticModeOnAsksForThePageOnScreenThenForTheNextOneAndTheChoiceIsRemembered() =
         vmTest {
             val h = Harness(this)
             h.graph.ai.reply = seconds
@@ -313,68 +336,85 @@ class ReaderKeySentencesViewModelTest {
 
             h.vm.setKeyAuto(true)
             h.run()
-            // Blocks 0 to 4 on screen, five blocks a screen: up to block 14, without the headings (0 and 10).
+            // The page being read first, alone: its answer is the one the person is waiting for.
             assertEquals(1, h.graph.ai.requests.size)
-            assertEquals((1..9) + (11..14), h.sent(0))
+            assertEquals((1..9).toList(), h.asked(0))
             assertTrue(h.keys.auto)
             assertEquals(KeySentenceSettings(auto = true), h.graph.settings.state.value.keySentences)
-            assertEquals(13, h.keys.picks.size)
-            assertEquals(listOf(1), h.keys.picks[14])
+            assertEquals(9, h.keys.picks.size)
             assertEquals(KeyPhase.DONE, h.keys.phase)
             assertFalse(h.keys.stopped)
 
+            // Then the next page, so that it is ready when the reader gets there.
+            h.run(1_300)
+            assertEquals(2, h.graph.ai.requests.size)
+            assertEquals((11..19).toList(), h.asked(1))
+            assertTrue(h.graph.ai.requests[1].prompt.startsWith("<page>\n## Chapitre 2\n"))
+            assertEquals(18, h.keys.picks.size)
+            assertEquals(listOf(1), h.keys.picks[19])
+
             // Nothing more is asked while the page stays where it is.
             h.run(60_000)
-            assertEquals(1, h.graph.ai.requests.size)
+            assertEquals(2, h.graph.ai.requests.size)
 
             // Turned off: the page can move, nothing leaves.
             h.vm.setKeyAuto(false)
-            h.vm.onViewport(20, 24)
+            h.vm.onViewport(30, 34)
             h.run(10_000)
-            assertEquals(1, h.graph.ai.requests.size)
+            assertEquals(2, h.graph.ai.requests.size)
             assertEquals(KeySentenceSettings(auto = false), h.graph.settings.state.value.keySentences)
         }
 
     @Test
-    fun aReaderGoingForwardIsAskedForAgainOnlyWhenTheNextScreenIsNoLongerReadyAndOnceThePageHasSettled() =
+    fun aReaderGoingForwardFindsTheNextPageReadyAndIsAskedForAgainOnlyWhenTheyReachItAndOnceThePageHasSettled() =
         vmTest {
             val h = Harness(this)
             h.graph.ai.reply = seconds
             h.vm.setKeyAuto(true)
             h.run()
-            assertEquals(1, h.graph.ai.requests.size)
+            h.run(1_300)
+            assertEquals(2, h.graph.ai.requests.size)
 
-            // A few paragraphs further: the screen after this one (up to block 12) was asked about already.
+            // Further down the first page: the second is ready, nothing leaves.
             h.vm.onViewport(3, 7)
             h.run(10_000)
-            assertEquals(1, h.graph.ai.requests.size)
+            assertEquals(2, h.graph.ai.requests.size)
 
-            // Further still: block 15 is now within a screen of the reader. The request waits for the page to stop moving.
+            // The top of the second page comes on screen: the third is asked for. The request waits for the page to stop moving.
             h.vm.onViewport(6, 10)
             h.run(1_000)
-            assertEquals(1, h.graph.ai.requests.size)
-            h.run(300)
             assertEquals(2, h.graph.ai.requests.size)
-            assertEquals((15..19).toList(), h.sent(1))
+            h.run(300)
+            assertEquals(3, h.graph.ai.requests.size)
+            assertEquals((21..29).toList(), h.asked(2))
+            h.run(10_000)
+            assertEquals(3, h.graph.ai.requests.size)
 
             // Pages only passed through are not sent: the wait starts again each time the page moves.
-            h.vm.onViewport(20, 24)
-            h.run(800)
             h.vm.onViewport(30, 34)
             h.run(800)
-            assertEquals(2, h.graph.ai.requests.size)
-            h.run(600)
+            h.vm.onViewport(50, 54)
+            h.run(800)
             assertEquals(3, h.graph.ai.requests.size)
-            assertEquals((31..39).toList(), h.sent(2))
+            h.run(600)
+            assertEquals(4, h.graph.ai.requests.size)
+            assertEquals((51..59).toList(), h.asked(3))
+            // It is the last page: there is none to prepare after it.
+            h.run(10_000)
+            assertEquals(4, h.graph.ai.requests.size)
 
             // The person who put the first sentences back to compare is not contradicted by an answer that arrives by itself.
+            // Two pages on screen that were only passed through: one request for both.
             h.vm.showKeySentences(false)
-            h.vm.onViewport(18, 22)
+            h.vm.onViewport(38, 42)
             h.run(1_300)
-            assertEquals(4, h.graph.ai.requests.size)
+            assertEquals(5, h.graph.ai.requests.size)
+            assertEquals((31..39) + (41..49), h.asked(4))
             assertFalse(h.keys.shown)
             assertTrue(h.keys.drawn.isEmpty())
-            assertEquals(listOf(1), h.keys.picks[21])
+            assertEquals(listOf(1), h.keys.picks[41])
+            h.run(10_000)
+            assertEquals(5, h.graph.ai.requests.size)
         }
 
     @Test
@@ -413,24 +453,26 @@ class ReaderKeySentencesViewModelTest {
             first.vm.setKeyAuto(true)
             first.vm.setKeyModel(CloudModel.SMALL)
             first.run()
-            assertEquals(1, first.graph.ai.requests.size)
+            first.run(1_300)
+            // The page on screen and the one after it.
+            assertEquals(2, first.graph.ai.requests.size)
             val kept = first.stored()
-            assertEquals(((1..9) + (11..14)).toSet(), kept.picks.keys)
+            assertEquals(((1..9) + (11..19)).toSet(), kept.picks.keys)
             assertEquals(listOf(1), kept.picks.getValue(1).sentences)
-            assertEquals(cost, kept.spentUsd, 1e-12)
-            assertEquals(1, kept.requests)
+            assertEquals(2 * cost, kept.spentUsd, 1e-12)
+            assertEquals(2, kept.requests)
 
             // The same document opened again, later: the choices, what they cost and the person's settings are there before any request.
             val again = Harness(this, graph = first.graph)
             assertEquals(first.keys.picks, again.keys.picks)
             assertEquals(first.keys.asked, again.keys.asked)
-            assertEquals(cost, again.keys.spentUsd, 1e-12)
-            assertEquals(1, again.keys.requests)
+            assertEquals(2 * cost, again.keys.spentUsd, 1e-12)
+            assertEquals(2, again.keys.requests)
             assertTrue(again.keys.auto)
             assertEquals(CloudModel.SMALL, again.keys.model)
             assertEquals(again.keys.picks, again.keys.drawn)
             again.run(60_000)
-            assertEquals("the page already paid for is not asked about again", 1, again.graph.ai.requests.size)
+            assertEquals("the pages already paid for are not asked about again", 2, again.graph.ai.requests.size)
             again.vm.openKeySentences()
             again.run()
             assertEquals(0, again.keys.offerBlocks)
@@ -455,7 +497,7 @@ class ReaderKeySentencesViewModelTest {
             assertEquals(0.6, h.keys.spentUsd, 1e-9)
             assertFalse(h.keys.paused)
 
-            h.vm.onViewport(10, 14)
+            // The next page, asked for ahead, passes the dollar.
             h.run(1_300)
             assertEquals(2, h.graph.ai.requests.size)
             assertEquals(1.2, h.keys.spentUsd, 1e-9)
@@ -466,22 +508,22 @@ class ReaderKeySentencesViewModelTest {
             h.vm.onViewport(25, 29)
             h.run(60_000)
             assertEquals(2, h.graph.ai.requests.size)
-            // The button still asks, for the screen: the person is the one asking. The pause stays.
+            // The button still asks, for the page on screen: the person is the one asking. The pause stays.
             h.vm.askKeySentences()
             h.run()
             assertEquals(3, h.graph.ai.requests.size)
-            assertEquals((25..29).toList(), h.sent(2))
+            assertEquals((21..29).toList(), h.asked(2))
             assertEquals(1.8, h.keys.spentUsd, 1e-9)
             assertTrue(h.keys.paused)
             // It is still paused when the document is opened again.
             assertTrue(Harness(this, graph = h.graph).keys.paused)
             assertEquals(3, h.graph.ai.requests.size)
 
-            // « Continuer » accepts what was spent, and the reader asks at once for what is ahead of the page being read.
+            // « Continuer » accepts what was spent, and the reader asks at once for the page after the one being read.
             h.vm.resumeKeySentences()
             h.run()
             assertEquals(4, h.graph.ai.requests.size)
-            assertEquals((31..39).toList(), h.sent(3))
+            assertEquals((31..39).toList(), h.asked(3))
             assertEquals(1.8, h.stored().acceptedUsd, 1e-9)
             // 2,40 $ now: the next dollar has been passed, and it pauses again.
             assertEquals(2.4, h.keys.spentUsd, 1e-9)
@@ -500,10 +542,10 @@ class ReaderKeySentencesViewModelTest {
             assertEquals(KeyPhase.FAILED, h.keys.phase)
             assertTrue(h.keys.held)
             assertTrue(h.keys.stopped)
-            // Billed, counted, and kept with the document: the thirteen paragraphs sent are not to be sent again.
+            // Billed, counted, and kept with the document: the nine paragraphs of the page are not to be asked about again.
             assertEquals((1_000 * 4.0 + 100 * 20.0) / 1_000_000, h.stored().spentUsd, 1e-12)
             assertEquals(1, h.stored().requests)
-            assertEquals(13, h.stored().picks.size)
+            assertEquals(9, h.stored().picks.size)
             assertTrue(h.stored().picks.values.all { it.sentences.isEmpty() })
             assertTrue(h.keys.picks.isEmpty())
 
@@ -543,7 +585,7 @@ class ReaderKeySentencesViewModelTest {
             assertTrue(h.stored().picks.isEmpty())
             assertEquals(cost, h.stored().spentUsd, 1e-12)
             // The page can be asked about again, by the other model for instance; it is paid for again.
-            assertEquals(4, h.keys.offerBlocks)
+            assertEquals(9, h.keys.offerBlocks)
             assertEquals(1, h.graph.ai.requests.size)
             h.vm.setKeyModel(CloudModel.SMALL)
             h.ask("1: 3")
@@ -573,7 +615,7 @@ class ReaderKeySentencesViewModelTest {
         private val dispatcher = StandardTestDispatcher(scheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher).also { scopes.add(it) }
         val lasting = CoroutineScope(SupervisorJob() + dispatcher).also { scopes.add(it) }
-        private val content = syntheticContent(40, sectionEvery = 10)
+        private val content = manual()
         var state = ReaderState(content = content, skeleton = graph.coach.skeleton(content), skim = true)
         var now = 0L
         var viewport = 0..4
@@ -641,7 +683,7 @@ class ReaderKeySentencesViewModelTest {
             a.run()
 
             val kept = kotlinx.coroutines.runBlocking { a.graph.keySentences.read(DOC) }
-            assertEquals(setOf(1, 2, 3, 4), kept.picks.keys)
+            assertEquals((1..9).toSet(), kept.picks.keys)
             assertEquals(listOf(1), kept.picks.getValue(1).sentences)
             assertEquals(listOf(2), kept.picks.getValue(2).sentences)
             assertTrue(kept.picks.getValue(3).sentences.isEmpty())
@@ -663,5 +705,11 @@ class ReaderKeySentencesViewModelTest {
 
     private companion object {
         const val DOC = "manuel"
+
+        /** Six pages of ten blocks, a heading at the top of each. */
+        fun manual() = syntheticContent(60, sectionEvery = 10, pageEvery = 10)
+
+        /** A paragraph the message asks about: its number, then its first sentence, numbered. */
+        val ASKED = Regex("""\[\d+]\n\(1\) Première phrase du bloc (\d+)\.""")
     }
 }

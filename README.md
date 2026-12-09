@@ -35,8 +35,9 @@ portent sur des textes informatifs.
 **Survol** *(preuve modérée, pour les idées principales)* — la première phrase de chaque paragraphe est mise en avant, le reste
 est atténué ; un toucher affiche un paragraphe en entier. Une barre montre les parties déjà parcourues, un minuteur répartit
 votre temps sur tout le document. À l'essai, avec l'IA cloud : « Repères IA » fait choisir par le modèle la phrase qui porte
-l'idée de chaque paragraphe, à la place de la première. Sur demande pour la page affichée, ou de lui-même au fil de la lecture
-si vous l'allumez (l'écran et un peu d'avance, jamais le document entier). Les choix sont gardés avec le document et ne se
+l'idée de chaque paragraphe, à la place de la première ; il lit pour cela la page entière. Sur demande pour la page où vous
+êtes, ou de lui-même au fil de la lecture si vous l'allumez (votre page, puis la suivante préparée d'avance, jamais le
+document entier). Les choix sont gardés avec le document et ne se
 paient qu'une fois ; le panneau donne le coût et la durée, s'arrête à chaque dollar dépensé pour un document, et un
 interrupteur remet les premières phrases pour comparer.
 
@@ -111,9 +112,10 @@ voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée vous-même (d
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
 sur lequel vous appuyez longuement pour en demander la traduction. Le tuteur envoie le passage affiché, le titre du document
-et celui de la section, et vos messages, seulement quand vous lui écrivez. Les repères IA du survol envoient les paragraphes
-affichés et les titres qui les situent quand vous appuyez sur « Demander à l'IA » ; si vous allumez leur mode automatique, ils
-envoient aussi, pendant le survol, les paragraphes des deux écrans suivants.
+et celui de la section, et vos messages, seulement quand vous lui écrivez. Les repères IA du survol envoient la page où vous
+êtes, en entier (celle du livre pour un PDF, sinon un passage d'environ une page : elle peut dépasser ce que l'écran montre),
+avec le titre de sa partie et la fin du paragraphe qui la précède, quand vous appuyez sur « Demander à l'IA » ; si vous
+allumez leur mode automatique, ils envoient aussi, pendant le survol, la page suivante.
 
 ## Qui écrit les questions ?
 

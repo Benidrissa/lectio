@@ -3,7 +3,7 @@
     <string name="reader_keys_action">Repères IA</string>
     <string name="reader_keys_menu">Repères IA</string>
     <string name="reader_keys_title">Repères IA</string>
-    <string name="reader_keys_what">Dans chaque paragraphe, l\'IA choisit la phrase qui porte l\'idée, et le survol la met en avant à la place de la première. Elle ne réécrit rien : elle désigne des phrases du texte.</string>
+    <string name="reader_keys_what">Dans chaque paragraphe, l\'IA choisit la phrase qui porte l\'idée, et le survol la met en avant à la place de la première. Elle lit la page entière pour en juger, et ne réécrit rien : elle désigne des phrases du texte.</string>
     <string name="reader_keys_not_ready">Il faut une clé d\'API Anthropic et votre accord pour l\'envoi de texte : Réglages, IA, « Cloud ».</string>
     <string name="reader_keys_model">Modèle qui choisit</string>
     <string name="reader_keys_model_main">Claude Opus 5.5</string>
@@ -11,20 +11,20 @@
     <string name="reader_keys_model_small">Claude Haiku 5.5</string>
     <string name="reader_keys_model_small_note">Petit et rapide, environ 40 fois moins cher. À comparer sur vos pages.</string>
     <plurals name="reader_keys_offer">
-        <item quantity="one">Sera envoyé à Claude, en ligne : %1$d paragraphe de cette page (environ %2$d mots). Rien d\'autre.</item>
-        <item quantity="other">Seront envoyés à Claude, en ligne : %1$d paragraphes de cette page (environ %2$d mots). Rien d\'autre.</item>
+        <item quantity="one">Sera envoyée à Claude, en ligne : la page où vous êtes, en entier, avec le titre de sa partie et la fin du paragraphe d\'avant (environ %2$d mots), pour choisir dans %1$d paragraphe. Rien d\'autre.</item>
+        <item quantity="other">Sera envoyée à Claude, en ligne : la page où vous êtes, en entier, avec le titre de sa partie et la fin du paragraphe d\'avant (environ %2$d mots), pour choisir dans %1$d paragraphes. Rien d\'autre.</item>
     </plurals>
     <string name="reader_keys_offer_cut">La page en contient davantage : la suite se demande d\'un second appui.</string>
-    <string name="reader_keys_nothing">Rien à demander ici : les paragraphes de cette page ont déjà été envoyés, ou aucun n\'a plusieurs phrases.</string>
+    <string name="reader_keys_nothing">Rien à demander ici : les paragraphes de cette page ont déjà été demandés, ou aucun n\'a plusieurs phrases.</string>
     <string name="reader_keys_ask">Demander à l\'IA</string>
     <string name="reader_keys_asking">L\'IA lit la page…</string>
     <string name="reader_keys_failed">La demande n\'a pas abouti.</string>
     <string name="reader_keys_failed_why">La demande n\'a pas abouti : %1$s</string>
-    <string name="reader_keys_failed_billed">Elle a tout de même été facturée. Les paragraphes envoyés gardent leur première phrase et ne seront pas redemandés ; « Effacer les repères de ce document » permet de recommencer.</string>
+    <string name="reader_keys_failed_billed">Elle a tout de même été facturée. Les paragraphes demandés gardent leur première phrase et ne seront pas redemandés ; « Effacer les repères de ce document » permet de recommencer.</string>
     <string name="reader_keys_result_title">Dernière demande</string>
     <plurals name="reader_keys_result_asked">
-        <item quantity="one">%1$d paragraphe envoyé, %2$d avec une réponse.</item>
-        <item quantity="other">%1$d paragraphes envoyés, %2$d avec une réponse.</item>
+        <item quantity="one">Page lue en entier ; %1$d paragraphe demandé, %2$d avec une réponse.</item>
+        <item quantity="other">Page lue en entier ; %1$d paragraphes demandés, %2$d avec une réponse.</item>
     </plurals>
     <string name="reader_keys_result_moved_none">Dans aucun, l\'IA n\'a choisi une autre phrase que la première : rien ne change à l\'écran.</string>
     <plurals name="reader_keys_result_moved">
@@ -42,7 +42,7 @@
         <item quantity="other">Repères IA de ce document, depuis le premier : %2$s pour %1$d demandes.</item>
     </plurals>
     <string name="reader_keys_auto">Automatique, au fil de la lecture</string>
-    <string name="reader_keys_auto_hint">En survol, l\'application demande d\'elle-même : la page à l\'écran et un peu d\'avance, dès que la page reste en place. Jamais le document entier, et chaque paragraphe une seule fois. Elle s\'arrête et vous laisse décider chaque fois qu\'un document a coûté %1$s de plus.</string>
+    <string name="reader_keys_auto_hint">En survol, l\'application demande d\'elle-même, une page à la fois : celle où vous êtes dès qu\'elle reste en place, puis la suivante, prête avant que vous y arriviez. Une page est celle du livre (PDF), ou un passage de cette longueur. Jamais le document entier, et chaque paragraphe une seule fois. Elle s\'arrête et vous laisse décider chaque fois qu\'un document a coûté %1$s de plus.</string>
     <string name="reader_keys_paused">Pause : les repères IA de ce document ont coûté %1$s. Les demandes automatiques sont en attente de votre accord ; la pause suivante viendra %2$s plus loin.</string>
     <string name="reader_keys_resume">Continuer</string>
     <string name="reader_keys_held">Les demandes automatiques se sont arrêtées sur cet échec, pour ne pas le répéter.</string>
