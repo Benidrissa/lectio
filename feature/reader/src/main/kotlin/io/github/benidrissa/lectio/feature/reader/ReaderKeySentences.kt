@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
  * stopped moving, one request at a time (see [KeySentences.planAhead]). Never a chapter, never the document.
  *
  * What comes back is kept with the document ([store]): a paragraph that was sent is never sent again, in this visit or a later
- * one, whether the model answered about it or not. What each request cost is added up with it, and the automatic requests stop
+ * one, whether the model answered about it or not, and also when the request failed after the service billed it. What each request cost is added up with it, and the automatic requests stop
  * and wait for the person each time the total has grown by [KeySentences.PAUSE_STEP_USD]. They also stop on any failure, so that
  * a request that fails is not sent again and again; only a lost network is tried again by itself, after a moment.
  */
@@ -174,7 +174,7 @@ internal class KeySentenceController(
             try {
                 val kept = withContext(NonCancellable) { record { DocumentKeySentences(spentUsd = it.spentUsd, acceptedUsd = it.acceptedUsd, requests = it.requests) } }
                 change {
-                    it.copy(picks = emptyMap(), asked = emptySet(), shown = true, last = null, phase = KeyPhase.IDLE, error = null, spentUsd = kept.spentUsd, requests = kept.requests)
+                    it.copy(picks = emptyMap(), asked = emptySet(), shown = true, last = null, phase = KeyPhase.IDLE, error = null, failedBilled = false, spentUsd = kept.spentUsd, requests = kept.requests)
                 }
                 refreshOffer()
             } finally {
@@ -217,7 +217,7 @@ internal class KeySentenceController(
             return false
         }
         val model = state().keys.model
-        change { it.copy(phase = KeyPhase.ASKING, error = null) }
+        change { it.copy(phase = KeyPhase.ASKING, error = null, failedBilled = false) }
         val started = clock()
         try {
             // Once the text has left the phone its answer is paid for: it is waited for and kept even if the screen is left meanwhile.
@@ -260,9 +260,16 @@ internal class KeySentenceController(
             change { if (it.phase == KeyPhase.ASKING) it.copy(phase = KeyPhase.IDLE) else it }
             throw e
         } catch (e: LlmException) {
-            // A request the service answered and billed counts as sent, whatever it answered.
+            // A request the service answered and billed counts as sent, whatever it answered: its paragraphs keep their first sentence
+            // and are not sent again. Sending them again would be paying again, most often for the same failure.
             val billed = engine.billed(e, model)
-            val kept = if (billed != null) withContext(NonCancellable) { record { it.copy(spentUsd = it.spentUsd + billed, requests = it.requests + 1) } } else known
+            val kept =
+                if (billed != null) {
+                    val unanswered = engine.keepUnanswered(content, plan)
+                    withContext(NonCancellable) { record { it.copy(picks = unanswered + it.picks, spentUsd = it.spentUsd + billed, requests = it.requests + 1) } }
+                } else {
+                    known
+                }
             val lost = e.failure == LlmFailure.NOT_READY || e.failure == LlmFailure.UNAUTHORIZED
             // Without the network nothing was billed and nothing is wrong with the request: it may leave again by itself, later.
             retryAt = if (e.failure == LlmFailure.NETWORK) clock() + retryMillis else null
@@ -271,6 +278,8 @@ internal class KeySentenceController(
                     phase = KeyPhase.FAILED,
                     ready = if (lost) false else it.ready,
                     error = e.message.orEmpty(),
+                    failedBilled = billed != null,
+                    asked = if (billed != null) it.asked + plan.blocks else it.asked,
                     // No request leaves by itself after a failure: one that fails each time would be paid for each time.
                     held = true,
                     spentUsd = kept.spentUsd,
@@ -281,7 +290,7 @@ internal class KeySentenceController(
         } catch (e: Exception) {
             // Every known failure is an LlmException; this is for the one nobody foresaw. The reader goes on as it was.
             retryAt = null
-            change { it.copy(phase = KeyPhase.FAILED, error = "", held = true) }
+            change { it.copy(phase = KeyPhase.FAILED, error = "", failedBilled = false, held = true) }
         }
         refreshOffer()
         return true

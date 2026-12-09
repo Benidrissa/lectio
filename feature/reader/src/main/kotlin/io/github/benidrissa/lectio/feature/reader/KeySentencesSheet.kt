@@ -145,6 +145,14 @@ internal fun KeySentencesSheet(
                     if (why.isBlank()) stringResource(R.string.reader_keys_failed) else stringResource(R.string.reader_keys_failed_why, why),
                     Modifier.testTag("reader_keys_failed").semantics { liveRegion = LiveRegionMode.Polite },
                 )
+                if (keys.failedBilled) {
+                    Text(
+                        stringResource(R.string.reader_keys_failed_billed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("reader_keys_failed_billed"),
+                    )
+                }
             }
             // Stopped by a failure, not by a pause (the pause has its own button): the person says when to try again.
             if (keys.auto && keys.held && !keys.paused && keys.ready == true && !asking) {

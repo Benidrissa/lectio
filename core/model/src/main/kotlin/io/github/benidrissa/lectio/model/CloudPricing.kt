@@ -1,6 +1,21 @@
 package io.github.benidrissa.lectio.model
 
 /**
+ * The cloud's models, as the service names them: one place for the request that names a model and for the price of what it answers,
+ * so that a change of model cannot leave a price behind.
+ */
+object CloudModels {
+    /** The model the app asks for. */
+    const val MAIN = "claude-opus-5-5"
+
+    /** The small model, used only where the person chose it ([CloudModel.SMALL]). */
+    const val SMALL = "claude-haiku-5-5"
+
+    /** The model the service runs a request on again when [MAIN] declines it. */
+    const val REFUSAL_FALLBACK = "claude-fable-5-2"
+}
+
+/**
  * What the cloud's models cost, in one place for the whole app: translation adds up what a document has cost with it, and the reader
  * shows what one request for the skim mode cost. The prices are a snapshot, not fetched: a price change makes a total wrong, never
  * the work. US dollars per million tokens.
@@ -26,10 +41,10 @@ object CloudPricing {
     /** The rates of the model the service reports. A model this table does not know is priced as the dearest one, so that a guard errs on the safe side. */
     fun rates(model: String): Rates =
         when {
-            model.startsWith("claude-opus-5-5") -> OPUS_5_5
-            model.startsWith("claude-fable-5-2") -> FABLE_5_2
+            model.startsWith(CloudModels.MAIN) -> OPUS_5_5
+            model.startsWith(CloudModels.REFUSAL_FALLBACK) -> FABLE_5_2
             model.startsWith("claude-sonnet-5-5") -> SONNET_5_5
-            model.startsWith("claude-haiku-5-5") -> HAIKU_5_5
+            model.startsWith(CloudModels.SMALL) -> HAIKU_5_5
             else -> FABLE_5_2
         }
 

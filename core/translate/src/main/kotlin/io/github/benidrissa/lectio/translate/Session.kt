@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.translate
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.DocumentRepository
@@ -890,7 +891,7 @@ internal class Session(private val env: Env, private val docId: String, private 
         // A request that timed out comes back with no usage, so nothing is counted for it, nor for the retries that follow it: what the
         // service may have billed for an answer it never delivered cannot be known. It is not guessed at.
         val usage = e.usage ?: return
-        val usd = Pricing.usd(usage, if (e.detail == LlmDetail.REFUSED) "claude-fable-5-2" else "claude-opus-5-5")
+        val usd = Pricing.usd(usage, if (e.detail == LlmDetail.REFUSED) CloudModels.REFUSAL_FALLBACK else CloudModels.MAIN)
         if (usd > 0) env.states.update(docId) { it.copy(spentUsd = it.spentUsd + usd) }
     }
 

@@ -116,6 +116,8 @@ internal data class KeySentencesUi(
     val last: KeyFigures? = null,
     /** Why the last request failed, in words for the person. */
     val error: String? = null,
+    /** The request that failed was billed all the same: its paragraphs count as sent and keep their first sentence. */
+    val failedBilled: Boolean = false,
     /** What this document's choices have cost since the first one, and in how many requests: kept with the document. */
     val spentUsd: Double = 0.0,
     val requests: Int = 0,

@@ -571,7 +571,9 @@ sauvegarde ne l'emporte pas, il se rallume sur chaque téléphone.
 
 **Payé une fois.** Les choix sont gardés avec le document (`key-sentences.json` dans son dossier, effacé avec lui, emporté
 par une sauvegarde) : un paragraphe envoyé n'est jamais renvoyé, à cette visite ou à une autre, qu'il ait reçu une réponse ou
-non. Chaque choix porte l'empreinte du texte envoyé : un paragraphe dont le texte a changé n'est pas cru et se redemande.
+non. Cela vaut aussi pour une demande que le service a facturée sans réponse utilisable (coupée, déclinée, vide) : ses
+paragraphes gardent leur première phrase, et le panneau le dit ; la renvoyer serait le plus souvent repayer le même échec.
+Une panne de réseau, qui ne coûte rien, laisse les paragraphes à demander. Chaque choix porte l'empreinte du texte envoyé : un paragraphe dont le texte a changé n'est pas cru et se redemande.
 Une réponse en route quand on quitte l'écran est attendue, gardée et comptée. « Effacer les repères de ce document » oublie
 les choix, pas ce qu'ils ont coûté : c'est le moyen de faire choisir les mêmes pages par l'autre modèle.
 

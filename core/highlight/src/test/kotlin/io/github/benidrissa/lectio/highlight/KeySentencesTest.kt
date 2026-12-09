@@ -351,6 +351,13 @@ class KeySentencesTest {
             assertEquals(mapOf(3 to listOf(0)), partly.picks)
             assertEquals(setOf(2, 3), partly.asked)
             assertTrue(keys.restore(content, emptyMap()).asked.isEmpty())
+
+            // A request the service billed without a usable answer: its paragraphs are kept as sent, with nothing chosen.
+            val unanswered = keys.keepUnanswered(content, keys.plan(content, skeleton, 0, 6))
+            assertEquals(setOf(1, 2, 3), unanswered.keys)
+            assertTrue(unanswered.values.all { it.sentences.isEmpty() })
+            assertTrue(keys.restore(content, unanswered).picks.isEmpty())
+            assertEquals(setOf(1, 2, 3), keys.restore(content, unanswered).asked)
         }
 
     @Test

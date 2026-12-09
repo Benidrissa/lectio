@@ -235,35 +235,53 @@ class ReaderKeySentencesViewModelTest {
         }
 
     @Test
-    fun aFailureIsShownCountedWhenItWasBilledAndCanBeTriedAgain() =
+    fun aFailureTheServiceBilledIsCountedAndItsParagraphsAreNotSentAgain() =
         vmTest {
             val h = Harness(this)
             h.graph.ai.failure = LlmException(LlmFailure.OTHER, "La réponse a été coupée.", detail = LlmDetail.TRUNCATED, usage = LlmUsage(1_000, 100))
             h.ask("1: 2")
             assertEquals(KeyPhase.FAILED, h.keys.phase)
             assertEquals("La réponse a été coupée.", h.keys.error)
+            assertTrue(h.keys.failedBilled)
             assertEquals((1_000 * 4.0 + 100 * 20.0) / 1_000_000, h.keys.spentUsd, 1e-12)
             assertEquals(1, h.keys.requests)
             assertTrue(h.keys.picks.isEmpty())
             assertNull(h.keys.last)
-            // Nothing was answered: the paragraphs are still to be asked about.
-            assertEquals(4, h.keys.offerBlocks)
-
+            // Sent and paid for: the four paragraphs keep their first sentence and are not sent a second time, now or at a later visit.
+            assertEquals(setOf(1, 2, 3, 4), h.keys.asked)
+            assertEquals(0, h.keys.offerBlocks)
+            assertEquals(setOf(1, 2, 3, 4), h.stored().picks.keys)
+            assertTrue(h.stored().picks.values.all { it.sentences.isEmpty() })
             h.graph.ai.failure = null
             h.ask("1: 2")
+            assertEquals("the same page is not paid for twice", 1, h.graph.ai.requests.size)
+            assertEquals(setOf(1, 2, 3, 4), Harness(this, graph = h.graph).keys.asked)
+
+            // The next page is asked about as usual, and the failure is no longer shown.
+            h.vm.onViewport(5, 9)
+            h.run()
+            h.ask("1: 2")
+            assertEquals(2, h.graph.ai.requests.size)
             assertEquals(KeyPhase.DONE, h.keys.phase)
             assertNull(h.keys.error)
-            assertEquals(mapOf(1 to listOf(1)), h.keys.picks)
+            assertFalse(h.keys.failedBilled)
+            assertEquals(mapOf(5 to listOf(1)), h.keys.picks)
             assertEquals(2, h.keys.requests)
 
-            // A network failure bills nothing and counts no request.
+            // A network failure bills nothing, counts no request, and the page can be asked about again.
             val offline = Harness(this)
             offline.graph.ai.failure = LlmException(LlmFailure.NETWORK, "Pas de réseau.")
             offline.ask("1: 2")
             assertEquals(KeyPhase.FAILED, offline.keys.phase)
+            assertFalse(offline.keys.failedBilled)
             assertEquals(0, offline.keys.requests)
             assertEquals(0.0, offline.keys.spentUsd, 0.0)
             assertEquals(true, offline.keys.ready ?: true)
+            assertTrue(offline.keys.asked.isEmpty())
+            offline.graph.ai.failure = null
+            offline.ask("1: 2")
+            assertEquals(KeyPhase.DONE, offline.keys.phase)
+            assertEquals(mapOf(1 to listOf(1)), offline.keys.picks)
         }
 
     @Test
@@ -482,10 +500,12 @@ class ReaderKeySentencesViewModelTest {
             assertEquals(KeyPhase.FAILED, h.keys.phase)
             assertTrue(h.keys.held)
             assertTrue(h.keys.stopped)
-            // Billed, counted, and kept with the document.
+            // Billed, counted, and kept with the document: the thirteen paragraphs sent are not to be sent again.
             assertEquals((1_000 * 4.0 + 100 * 20.0) / 1_000_000, h.stored().spentUsd, 1e-12)
             assertEquals(1, h.stored().requests)
-            assertTrue(h.stored().picks.isEmpty())
+            assertEquals(13, h.stored().picks.size)
+            assertTrue(h.stored().picks.values.all { it.sentences.isEmpty() })
+            assertTrue(h.keys.picks.isEmpty())
 
             // A request that fails is not sent again and again, wherever the reader goes.
             h.vm.onViewport(10, 14)

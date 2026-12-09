@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.highlight
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.CloudModel
+import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.CloudPricing
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.KeyPick
@@ -127,11 +128,19 @@ class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits
     }
 
     /** What to keep of a request's answer: every paragraph sent, with what the model chose in it (nothing, when it gave no usable answer). */
-    fun keep(content: DocumentContent, outcome: KeyOutcome): Map<Int, KeyPick> {
+    fun keep(content: DocumentContent, outcome: KeyOutcome): Map<Int, KeyPick> = kept(content, outcome.asked, outcome.picks, outcome.model)
+
+    /**
+     * What to keep of a request the service billed without giving a usable answer (cut short, declined, empty): every paragraph of
+     * [plan], with nothing chosen. They were sent and paid for; sending them again would most often buy the same failure.
+     */
+    fun keepUnanswered(content: DocumentContent, plan: KeyPlan): Map<Int, KeyPick> = kept(content, plan.blocks, emptyMap(), "")
+
+    private fun kept(content: DocumentContent, asked: List<Int>, picks: Map<Int, List<Int>>, model: String): Map<Int, KeyPick> {
         val byIndex = content.blocks.associateBy { it.index }
-        return outcome.asked.mapNotNull { index ->
+        return asked.mapNotNull { index ->
             val block = byIndex[index] ?: return@mapNotNull null
-            index to KeyPick(outcome.picks[index].orEmpty(), keyTextMark(block.text), outcome.model)
+            index to KeyPick(picks[index].orEmpty(), keyTextMark(block.text), model)
         }.toMap()
     }
 
@@ -223,10 +232,10 @@ class KeySentences(private val llm: LlmClient, val limits: KeyLimits = KeyLimits
          */
         internal const val MAX_OUTPUT_TOKENS = 4096
 
-        // The names the price table knows the cloud's models by (`:core:ai` sends them; this module cannot see it).
-        internal const val MAIN_MODEL = "claude-opus-5-5"
-        internal const val SMALL_MODEL = "claude-haiku-5-5"
-        internal const val FALLBACK_MODEL = "claude-fable-5-2"
+        // The names the service and the price table know the cloud's models by.
+        internal const val MAIN_MODEL = CloudModels.MAIN
+        internal const val SMALL_MODEL = CloudModels.SMALL
+        internal const val FALLBACK_MODEL = CloudModels.REFUSAL_FALLBACK
 
         /** A paragraph of running text of which the skim mode shows the first sentence only, with a choice to make. */
         internal fun eligible(block: Block, skeleton: Skeleton): Boolean =

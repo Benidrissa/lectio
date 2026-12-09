@@ -20,6 +20,7 @@
     <string name="reader_keys_asking">L\'IA lit la page…</string>
     <string name="reader_keys_failed">La demande n\'a pas abouti.</string>
     <string name="reader_keys_failed_why">La demande n\'a pas abouti : %1$s</string>
+    <string name="reader_keys_failed_billed">Elle a tout de même été facturée. Les paragraphes envoyés gardent leur première phrase et ne seront pas redemandés ; « Effacer les repères de ce document » permet de recommencer.</string>
     <string name="reader_keys_result_title">Dernière demande</string>
     <plurals name="reader_keys_result_asked">
         <item quantity="one">%1$d paragraphe envoyé, %2$d avec une réponse.</item>

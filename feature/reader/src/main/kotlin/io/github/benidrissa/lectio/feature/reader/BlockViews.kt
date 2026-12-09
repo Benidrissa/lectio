@@ -523,12 +523,19 @@ private fun RichText(
     // The sentences put forward are sentences of the ORIGINAL; on a translation it is the translated sentences that carry them.
     val emphasis = env.emphasis(source)
     val kept = if (dimFrom != null) env.kept(source) else emptyList()
-    val shownDim = if (translated != null && dimFrom != null) mapDimFrom(source, translated, dimFrom) else dimFrom
+    val shownKept = remember(block, kept, translated) { kept.mapNotNull { if (translated == null) it else mapSourceRange(source, translated, it) } }
+    val shownDim =
+        when {
+            dimFrom == null || translated == null -> dimFrom
+            // A translation in which the chosen sentences cannot be placed is shown whole, not dimmed whole.
+            kept.isNotEmpty() && shownKept.isEmpty() -> null
+            else -> mapDimFrom(source, translated, dimFrom)
+        }
     val overlay =
         remember(block, shownDim, emphasis, kept, marksHere, spokenHere, matchesHere, currentHere) {
             BlockOverlay(
                 dimFrom = shownDim,
-                kept = kept.mapNotNull { if (translated == null) it else mapSourceRange(source, translated, it) },
+                kept = shownKept,
                 emphasis = emphasis.mapNotNull { if (translated == null) it else mapSourceRange(source, translated, it) },
                 passages = marksHere.orEmpty().mapNotNull { if (translated == null) it.range else mapSourceRange(source, translated, it.range) },
                 spoken = spokenHere?.let { if (translated == null) spokenRange(block, it.sentence) else spokenRange(block, if (it.sentence < 0) -1 else translated.targetSentence(it.sentence)) },

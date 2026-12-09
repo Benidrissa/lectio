@@ -28,6 +28,7 @@ import com.anthropic.models.beta.messages.BetaTextBlockParam
 import com.anthropic.models.beta.messages.MessageCreateParams
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.CloudModel
+import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
@@ -49,10 +50,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** The cloud model. Exactly this string, with no date suffix. */
-internal const val CLOUD_MODEL = "claude-opus-5-5"
+internal const val CLOUD_MODEL = CloudModels.MAIN
 
 /** The small cloud model, for a request that asks for it ([CloudModel.SMALL]). Exactly this string, with no date suffix. */
-internal const val CLOUD_MODEL_SMALL = "claude-haiku-5-5"
+internal const val CLOUD_MODEL_SMALL = CloudModels.SMALL
 
 /** The name the service knows the model of [request] by. */
 internal fun cloudModelOf(request: LlmRequest): String = if (request.cloudModel == CloudModel.SMALL) CLOUD_MODEL_SMALL else CLOUD_MODEL
