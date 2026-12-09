@@ -286,8 +286,15 @@ class KeySentencesTest {
                 emptyList(),
             )
         assertEquals(listOf(0..5, 6..8, 9..12, 13..14, 15..16), ranges(KeyPages.of(web, 12_000)))
-        // The same cut whatever the screen: it depends on the document alone.
-        assertEquals(ranges(KeyPages.of(web, 12_000)), ranges(KeyPages.of(web, 12_000)))
+
+        // The title of a chapter and that of its first part stay together: the first is not left at the foot of a passage that was
+        // too short to end before it.
+        val titles =
+            DocumentContent(
+                listOf(filler(0, 590), heading(1, "Chapitre deux"), heading(2, "Ce qui précède"), filler(3, 500), heading(4, "La suite"), filler(5, 500)),
+                emptyList(),
+            )
+        assertEquals(listOf(0..3, 4..5), ranges(KeyPages.of(titles, 12_000)))
     }
 
     @Test

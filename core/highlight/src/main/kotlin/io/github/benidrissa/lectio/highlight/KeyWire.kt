@@ -171,7 +171,7 @@ internal object KeyWire {
     private const val LEAD_REACH = 3
 
     /** A space inside a line, the two unbreakable ones of French typography included. */
-    private const val H = """[ \t  ]"""
+    private const val H = """[ \t\u00A0\u202F]"""
 
     /**
      * "3: 2", "[3]: (2)", "**3**: 2", "3 : phrase 2", "3: 1,4", "3 = 1 et 4". The paragraph and its answer are on one line. The second

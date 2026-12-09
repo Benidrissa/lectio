@@ -32,7 +32,14 @@ internal object KeyPages {
         for (i in blocks.indices) {
             val block = blocks[i]
             if (i > start) {
-                val turns = if (paged) block.page != null && page != null && block.page != page else block.kind == BlockKind.HEADING
+                // The page of the book turns; or, without pages, a heading comes. A heading that follows a heading (the title of a
+                // chapter, then of its first part) does not open a passage by itself: the two stay together.
+                val turns =
+                    if (paged) {
+                        block.page != null && page != null && block.page != page
+                    } else {
+                        block.kind == BlockKind.HEADING && blocks[i - 1].kind != BlockKind.HEADING
+                    }
                 var cut = -1
                 if (turns && chars >= MIN_CHARS) {
                     cut = i

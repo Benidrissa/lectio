@@ -22,7 +22,8 @@ import io.github.benidrissa.lectio.model.sentence
 
 /**
  * What keeps one request small: the paragraphs to choose in, and the text of the pages it carries. A page of a book is far below
- * both: these are a safety, not a setting.
+ * both: these are a safety, not a setting. The text is counted as the document holds it, before the message shortens what is
+ * long: the limit is an upper bound, and a request can carry a little less than it would allow.
  */
 data class KeyLimits(val maxBlocks: Int = 40, val maxChars: Int = 12_000)
 
