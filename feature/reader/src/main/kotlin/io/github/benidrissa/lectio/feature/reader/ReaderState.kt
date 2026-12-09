@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.feature.reader
 import androidx.compose.ui.text.TextRange
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.AudioAvailability
+import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.AiEngineKind
@@ -60,6 +61,72 @@ internal sealed interface ReaderSheet {
 
     /** The small sheet of a long press: the sentence, its translation, the word. The details are in [ReaderState.peek]. */
     data object Peek : ReaderSheet
+
+    /** The sentences an AI chooses for the skim mode: the automatic mode, what a request would send, what it cost. See [ReaderState.keys]. */
+    data object KeySentences : ReaderSheet
+}
+
+/** Where the request for the sentences of the page stands. */
+internal enum class KeyPhase { IDLE, ASKING, DONE, FAILED }
+
+/** What the last request for the sentences of a page gave, and what it used: the figures the person judges the idea on. */
+internal data class KeyFigures(
+    /** Paragraphs sent. */
+    val asked: Int,
+    /** Paragraphs the model gave a usable answer for. */
+    val answered: Int,
+    /** Paragraphs in which it chose something else than the first sentence alone. */
+    val moved: Int,
+    val millis: Long,
+    /** US dollars; null when the service did not say what was used. */
+    val costUsd: Double?,
+    /** The model that answered, as the service names it. */
+    val model: String,
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val thinkingTokens: Int? = null,
+)
+
+/**
+ * What the reader knows of the sentences an AI chose for the skim mode. The choices are kept with the document, so a page is paid
+ * for once; a request leaves when the person presses the button, or by itself as the reading advances once they turned [auto] on.
+ */
+internal data class KeySentencesUi(
+    /** The sentences to put forward, by block: indices in the block, the main one first, two at most. */
+    val picks: Map<Int, List<Int>> = emptyMap(),
+    /** The blocks already sent, in this visit or an earlier one, answered or not: they are not sent a second time. */
+    val asked: Set<Int> = emptySet(),
+    /** The person's setting: in skim mode, ask without being asked, for the screen and a little ahead. */
+    val auto: Boolean = false,
+    /** The automatic requests wait for the person: this document's choices have cost one step more since they last said to carry on. */
+    val paused: Boolean = false,
+    /** The automatic requests stopped on a failure, and wait for the person or, when it was the network, for a moment. */
+    val held: Boolean = false,
+    /** False puts the first sentences back, to compare the two on the same page. */
+    val shown: Boolean = true,
+    val model: CloudModel = CloudModel.MAIN,
+    val phase: KeyPhase = KeyPhase.IDLE,
+    /** Whether the cloud model can answer (a key and the agreement), read when the sheet opens. Null before. */
+    val ready: Boolean? = null,
+    /** What a request would send now: paragraphs of the screen, and their words. */
+    val offerBlocks: Int = 0,
+    val offerWords: Int = 0,
+    /** The screen holds more than one request takes: the offer is its beginning. */
+    val offerCut: Boolean = false,
+    val last: KeyFigures? = null,
+    /** Why the last request failed, in words for the person. */
+    val error: String? = null,
+    /** The request that failed was billed all the same: its paragraphs count as sent and keep their first sentence. */
+    val failedBilled: Boolean = false,
+    /** What this document's choices have cost since the first one, and in how many requests: kept with the document. */
+    val spentUsd: Double = 0.0,
+    val requests: Int = 0,
+) {
+    /** The automatic mode is on and something keeps it from asking. */
+    val stopped: Boolean get() = auto && (paused || held)
+
+    /** The choices as the text draws them now. */
+    val drawn: Map<Int, List<Int>> get() = if (shown) picks else emptyMap()
 }
 
 /** What to do once the engine is ready: show a display, or open the peek that a long press asked for. Both null: just carry on. */
@@ -184,6 +251,10 @@ internal data class ReaderState(
     val peek: Peek? = null,
     /** The block whose picture is open in the viewer, or null. */
     val viewer: Int? = null,
+    /** The sentences an AI chose for the skim mode, and the state of the sheet that asks for them. */
+    val keys: KeySentencesUi = KeySentencesUi(),
+    /** False when no AI is wired (a preview, some tests): the way to the sentences of the AI is not shown. */
+    val keysOffered: Boolean = false,
 )
 
 /** The direction in which this document is translated, or null when its language is neither French nor English and nobody has said. */

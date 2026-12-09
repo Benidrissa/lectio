@@ -54,6 +54,7 @@ include(
     ":core:feed",
     ":core:engagement",
     ":core:tutor",
+    ":core:highlight",
     ":feature:feed",
     ":feature:library",
     ":feature:document",

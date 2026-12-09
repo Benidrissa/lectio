@@ -133,6 +133,7 @@ fun ReaderScreen(
                             settingsRepository = graph.settings,
                             translator = graph.translator,
                             ai = graph.ai,
+                            keyStore = graph.keySentences,
                         )
                     }
                 },
@@ -419,6 +420,7 @@ private fun ReaderLoaded(
             registry = controller.registry,
             onOpenImage = viewModel::openViewer,
             clips = clipSource,
+            keys = state.keys.drawn,
         )
 
     // « J'ai terminé » from the menu: the whole document when the session covers all of it, else only the part.
@@ -532,6 +534,7 @@ private fun ReaderLoaded(
                                             open(shown.first, shown.last)
                                         }
                                     },
+                                onKeySentences = if (state.skim && state.keysOffered) viewModel::openKeySentences else null,
                             )
                             val translationDoc = state.translation.doc
                             if (state.direction != null && (translationDoc.display != TranslationDisplay.ORIGINAL || state.translation.usedHere || translationDoc.spentUsd > 0.0)) {
@@ -546,7 +549,15 @@ private fun ReaderLoaded(
                             }
                         }
                         if (state.skim) {
-                            SkimBadgeRow(state.skimEvidence, onOpenSources = onOpenSources, onShowWarning = { viewModel.setSkimWarning(true) })
+                            SkimBadgeRow(
+                                state.skimEvidence,
+                                onOpenSources = onOpenSources,
+                                onShowWarning = { viewModel.setSkimWarning(true) },
+                                onKeySentences = if (state.keysOffered) viewModel::openKeySentences else null,
+                                keysBusy = state.keys.phase == KeyPhase.ASKING,
+                                keysStopped = state.keys.stopped,
+                            )
+                            if (state.keys.picks.isNotEmpty()) KeysCompareRow(state.keys.shown, viewModel::showKeySentences)
                             if (state.skimWarning) {
                                 SkimWarning(
                                     text = state.skimEvidence?.caveat?.ifBlank { null } ?: stringResource(R.string.reader_skim_warning),
@@ -689,6 +700,17 @@ private fun ReaderLoaded(
                     onDismiss = viewModel::closeSheet,
                 )
             is ReaderSheet.Questions -> QuestionsSheet(sheet.marks, onDismiss = viewModel::closeSheet)
+            ReaderSheet.KeySentences ->
+                KeySentencesSheet(
+                    keys = state.keys,
+                    onModel = viewModel::setKeyModel,
+                    onAsk = viewModel::askKeySentences,
+                    onShown = viewModel::showKeySentences,
+                    onAuto = viewModel::setKeyAuto,
+                    onResume = viewModel::resumeKeySentences,
+                    onClear = viewModel::clearKeySentences,
+                    onDismiss = viewModel::closeSheet,
+                )
             ReaderSheet.Translation ->
                 TranslationSheet(
                     state = state,

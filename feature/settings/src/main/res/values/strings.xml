@@ -117,7 +117,7 @@
     <string name="settings_ai_failure_other">Le modèle n\'a pas pu répondre. Réessayez.</string>
 
     <string name="settings_ai_cloud_title">Cloud (désactivé par défaut)</string>
-    <string name="settings_ai_cloud_explanation">Si vous activez cette option, le texte des sections de vos documents est envoyé à Anthropic (Claude) pour écrire les questions et comparer votre rappel et, si vous utilisez la traduction, pour traduire les passages que vous lisez. Sans votre accord, rien n\'est envoyé. Il vous faut votre propre clé d\'API, et le service vous facture ses appels.</string>
+    <string name="settings_ai_cloud_explanation">Si vous activez cette option, le texte des sections de vos documents est envoyé à Anthropic (Claude) pour écrire les questions et comparer votre rappel et, si vous les utilisez, pour traduire les passages que vous lisez, pour le tuteur et pour les repères IA du survol. Sans votre accord, rien n\'est envoyé. Il vous faut votre propre clé d\'API, et le service vous facture ses appels.</string>
     <string name="settings_ai_consent">J\'accepte d\'envoyer le texte de mes documents à ce service</string>
     <string name="settings_ai_key_label">Clé d\'API</string>
     <string name="settings_ai_key_replace">Nouvelle clé d\'API</string>

@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.model
 
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
 
 /** Which model may answer one request. */
 enum class LlmRoute {
@@ -16,6 +17,19 @@ enum class LlmRoute {
 
 /** How much the cloud model thinks before it answers: more is slower and dearer. The model on the phone ignores it. */
 enum class LlmEffort { LOW, MEDIUM, HIGH }
+
+/** Which model of the cloud answers. The model on the phone ignores it. */
+@Serializable
+enum class CloudModel {
+    /** The model the app asks for: the most able of the two, and the dearest. What every request gets unless it says otherwise. */
+    MAIN,
+
+    /**
+     * A small and fast model, many times cheaper. Only for a simple task (choosing among sentences that are given), and only where the
+     * person chose it: the app never moves a request to it by itself.
+     */
+    SMALL,
+}
 
 /** What a call used, as the service reports it. Thinking tokens are part of [outputTokens]. */
 data class LlmUsage(
@@ -72,6 +86,8 @@ data class LlmRequest(
      * Add to the end only: a conversation whose earlier messages change loses the cache.
      */
     val history: List<LlmTurn> = emptyList(),
+    /** Cloud only: which of the cloud's models answers. */
+    val cloudModel: CloudModel = CloudModel.MAIN,
 )
 
 data class LlmReply(

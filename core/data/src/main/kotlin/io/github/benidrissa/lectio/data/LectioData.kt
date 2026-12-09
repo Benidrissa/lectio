@@ -8,6 +8,7 @@ import io.github.benidrissa.lectio.data.backup.BackupServiceImpl
 import io.github.benidrissa.lectio.data.db.LectioDatabase
 import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.KeySentenceStore
 import io.github.benidrissa.lectio.model.PronunciationRepository
 import io.github.benidrissa.lectio.model.ProgressRepository
 import io.github.benidrissa.lectio.model.QuestionStore
@@ -43,6 +44,8 @@ class LectioData private constructor(
     val pronunciation: PronunciationRepository,
     val progress: ProgressRepository,
     val backup: BackupService,
+    /** The sentences an AI chose for the skim mode, kept in each document's directory. */
+    val keySentences: KeySentenceStore,
     internal val database: LectioDatabase,
     private val scope: CoroutineScope,
     private val tracker: ReadingStateTracker,
@@ -179,6 +182,7 @@ class LectioData private constructor(
                 pronunciation = PronunciationRepositoryImpl(database),
                 progress = ProgressRepositoryImpl(database, clock, zone),
                 backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations),
+                keySentences = KeySentenceStoreImpl(files),
                 database = database,
                 scope = scope,
                 tracker = tracker,

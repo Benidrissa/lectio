@@ -27,6 +27,8 @@ import com.anthropic.models.beta.messages.BetaStopReason
 import com.anthropic.models.beta.messages.BetaTextBlockParam
 import com.anthropic.models.beta.messages.MessageCreateParams
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.CloudModel
+import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
@@ -48,7 +50,13 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** The cloud model. Exactly this string, with no date suffix. */
-internal const val CLOUD_MODEL = "claude-opus-5-5"
+internal const val CLOUD_MODEL = CloudModels.MAIN
+
+/** The small cloud model, for a request that asks for it ([CloudModel.SMALL]). Exactly this string, with no date suffix. */
+internal const val CLOUD_MODEL_SMALL = CloudModels.SMALL
+
+/** The name the service knows the model of [request] by. */
+internal fun cloudModelOf(request: LlmRequest): String = if (request.cloudModel == CloudModel.SMALL) CLOUD_MODEL_SMALL else CLOUD_MODEL
 
 /**
  * One request to Claude through Anthropic's official Java SDK (beta Messages endpoint, which carries the refusal fallback).
@@ -57,6 +65,9 @@ internal const val CLOUD_MODEL = "claude-opus-5-5"
  * them), a `thinking` block (thinking is always on and the effort setting is its only control), an assistant prefill and a forced
  * `tool_choice`. This class does not decide whether the cloud may be used: [LectioAi] checks the person's agreement before
  * calling it, and again for each call.
+ *
+ * The small model takes the same request, less the refusal fallback: the service has none for it, so a request it declines stays
+ * declined and is reported as such.
  *
  * [baseUrl] is null for the real service; tests point it at a local server.
  */
@@ -89,7 +100,7 @@ internal class ClaudeCloud(
                 // A class of the SDK missing at run time: the cloud is out of order, the app is not.
                 throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_cloud_other), e)
             }
-        return replyOf(message)
+        return replyOf(message, cloudModelOf(request))
     }
 
     /** Lets go of the connection and forgets the key held by the client. */
@@ -131,7 +142,7 @@ internal class ClaudeCloud(
 
     internal fun paramsFor(request: LlmRequest): MessageCreateParams =
         MessageCreateParams.builder()
-            .model(CLOUD_MODEL)
+            .model(cloudModelOf(request))
             // Thinking shares this budget with the answer, so it is generous.
             .maxTokens(maxOf(MAX_TOKENS, request.maxOutputTokens).toLong())
             .apply {
@@ -152,12 +163,18 @@ internal class ClaudeCloud(
             // Short, structured text: the lowest effort is the default, and the cheapest. A caller that asks for more keeps it the same for
             // requests that share a system prompt, because a change of effort loses the cache.
             .outputConfig(BetaOutputConfig.builder().effort(effortOf(request.effort)).build())
-            // A request the safety classifiers decline is run again, server side, on the model Anthropic recommends.
-            .fallbacksDefault()
-            .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
+            .apply {
+                // A request the safety classifiers decline is run again, server side, on the model Anthropic recommends. The small
+                // model has no such fallback: the parameter is left out for it.
+                if (request.cloudModel != CloudModel.SMALL) {
+                    fallbacksDefault()
+                    addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
+                }
+            }
             .build()
 
-    internal fun replyOf(message: BetaMessage): LlmReply {
+    /** [asked] is the model the request named: what the reply is put down to when the service does not say which model served it. */
+    internal fun replyOf(message: BetaMessage, asked: String = CLOUD_MODEL): LlmReply {
         // The stop reason comes first: a refusal can come with an empty or partial content.
         val stop = message.stopReason().orElse(null)
         if (stop == BetaStopReason.REFUSAL) {
@@ -174,7 +191,7 @@ internal class ClaudeCloud(
             val problem = if (truncated) R.string.ai_error_cloud_truncated else R.string.ai_error_cloud_empty
             throw LlmException(LlmFailure.OTHER, texts.get(problem), detail = if (truncated) LlmDetail.TRUNCATED else LlmDetail.EMPTY, usage = usageOf(message))
         }
-        val served = message.model().asString().ifBlank { CLOUD_MODEL }
+        val served = message.model().asString().ifBlank { asked }
         return LlmReply(text = text, engine = AiEngineKind.CLOUD, model = served, truncated = truncated, usage = usageOf(message))
     }
 

@@ -37,6 +37,9 @@ internal class DocumentFiles(
 
     fun originalFile(id: String): File = File(directory(id), ORIGINAL)
 
+    /** Where the sentences an AI chose for the skim mode are kept: inside the document's directory, deleted with it. */
+    fun keySentencesFile(id: String): File = File(directory(id), KEY_SENTENCES)
+
     /** A file directly inside the document's directory, such as the cover. */
     fun fileIn(id: String, name: String): File = File(directory(id), if (isSafeName(name)) name else INVALID)
 
@@ -147,6 +150,7 @@ internal class DocumentFiles(
         const val ORIGINAL = "original.pdf"
         const val IMAGES = "images"
         const val TRANSLATIONS = "translations"
+        const val KEY_SENTENCES = "key-sentences.json"
         private const val INVALID = ".invalid"
         private const val STREAM_BUFFER = 64 * 1024
         private val SAFE_ID = Regex("[A-Za-z0-9_-]{1,80}")

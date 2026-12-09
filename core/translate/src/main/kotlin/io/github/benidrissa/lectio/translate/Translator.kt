@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.translate
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AiManager
 import io.github.benidrissa.lectio.model.AiStatus
+import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.DocumentTranslation
 import io.github.benidrissa.lectio.model.LlmClient
@@ -251,7 +252,7 @@ class LectioTranslator internal constructor(
                 throw e
             } catch (e: LlmException) {
                 // The service may have billed an answer it could not use (a refusal, an answer cut short).
-                e.usage?.let { addSpending(request.documentId, Pricing.usd(it, "claude-opus-5-5")) }
+                e.usage?.let { addSpending(request.documentId, Pricing.usd(it, CloudModels.MAIN)) }
                 return Result.failure(TranslationException(problemOf(e), e.message, e))
             }
         addSpending(request.documentId, Pricing.cost(llmRequest, reply))

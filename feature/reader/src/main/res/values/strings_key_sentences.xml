@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_keys_action">Repères IA</string>
+    <string name="reader_keys_menu">Repères IA</string>
+    <string name="reader_keys_title">Repères IA</string>
+    <string name="reader_keys_what">Dans chaque paragraphe, l\'IA choisit la phrase qui porte l\'idée, et le survol la met en avant à la place de la première. Elle ne réécrit rien : elle désigne des phrases du texte.</string>
+    <string name="reader_keys_not_ready">Il faut une clé d\'API Anthropic et votre accord pour l\'envoi de texte : Réglages, IA, « Cloud ».</string>
+    <string name="reader_keys_model">Modèle qui choisit</string>
+    <string name="reader_keys_model_main">Claude Opus 5.5</string>
+    <string name="reader_keys_model_main_note">Le modèle de l\'application : le plus capable des deux, et le plus cher.</string>
+    <string name="reader_keys_model_small">Claude Haiku 5.5</string>
+    <string name="reader_keys_model_small_note">Petit et rapide, environ 40 fois moins cher. À comparer sur vos pages.</string>
+    <plurals name="reader_keys_offer">
+        <item quantity="one">Sera envoyé à Claude, en ligne : %1$d paragraphe de cette page (environ %2$d mots). Rien d\'autre.</item>
+        <item quantity="other">Seront envoyés à Claude, en ligne : %1$d paragraphes de cette page (environ %2$d mots). Rien d\'autre.</item>
+    </plurals>
+    <string name="reader_keys_offer_cut">La page en contient davantage : la suite se demande d\'un second appui.</string>
+    <string name="reader_keys_nothing">Rien à demander ici : les paragraphes de cette page ont déjà été envoyés, ou aucun n\'a plusieurs phrases.</string>
+    <string name="reader_keys_ask">Demander à l\'IA</string>
+    <string name="reader_keys_asking">L\'IA lit la page…</string>
+    <string name="reader_keys_failed">La demande n\'a pas abouti.</string>
+    <string name="reader_keys_failed_why">La demande n\'a pas abouti : %1$s</string>
+    <string name="reader_keys_failed_billed">Elle a tout de même été facturée. Les paragraphes envoyés gardent leur première phrase et ne seront pas redemandés ; « Effacer les repères de ce document » permet de recommencer.</string>
+    <string name="reader_keys_result_title">Dernière demande</string>
+    <plurals name="reader_keys_result_asked">
+        <item quantity="one">%1$d paragraphe envoyé, %2$d avec une réponse.</item>
+        <item quantity="other">%1$d paragraphes envoyés, %2$d avec une réponse.</item>
+    </plurals>
+    <string name="reader_keys_result_moved_none">Dans aucun, l\'IA n\'a choisi une autre phrase que la première : rien ne change à l\'écran.</string>
+    <plurals name="reader_keys_result_moved">
+        <item quantity="one">Dans %1$d paragraphe, l\'IA a choisi une autre phrase que la première.</item>
+        <item quantity="other">Dans %1$d paragraphes, l\'IA a choisi une autre phrase que la première.</item>
+    </plurals>
+    <string name="reader_keys_result_time">Durée : %1$s s</string>
+    <string name="reader_keys_result_cost">Coût : %1$s</string>
+    <string name="reader_keys_result_cost_unknown">Coût : le service ne l\'a pas indiqué.</string>
+    <string name="reader_keys_result_cost_below">moins de 0,0001 $</string>
+    <string name="reader_keys_result_model">Modèle : %1$s</string>
+    <string name="reader_keys_result_tokens">Jetons lus : %1$d. Jetons écrits : %2$d, dont réflexion : %3$d.</string>
+    <plurals name="reader_keys_result_total">
+        <item quantity="one">Repères IA de ce document, depuis le premier : %2$s pour %1$d demande.</item>
+        <item quantity="other">Repères IA de ce document, depuis le premier : %2$s pour %1$d demandes.</item>
+    </plurals>
+    <string name="reader_keys_auto">Automatique, au fil de la lecture</string>
+    <string name="reader_keys_auto_hint">En survol, l\'application demande d\'elle-même : la page à l\'écran et un peu d\'avance, dès que la page reste en place. Jamais le document entier, et chaque paragraphe une seule fois. Elle s\'arrête et vous laisse décider chaque fois qu\'un document a coûté %1$s de plus.</string>
+    <string name="reader_keys_paused">Pause : les repères IA de ce document ont coûté %1$s. Les demandes automatiques sont en attente de votre accord ; la pause suivante viendra %2$s plus loin.</string>
+    <string name="reader_keys_resume">Continuer</string>
+    <string name="reader_keys_held">Les demandes automatiques se sont arrêtées sur cet échec, pour ne pas le répéter.</string>
+    <string name="reader_keys_resume_held">Reprendre</string>
+    <string name="reader_keys_state_busy">demande en cours</string>
+    <string name="reader_keys_state_stopped">demandes automatiques en attente</string>
+    <string name="reader_keys_clear">Effacer les repères de ce document</string>
+    <string name="reader_keys_clear_confirm">Les effacer ? Ce qu\'ils ont coûté reste compté, et les redemander se paie de nouveau.</string>
+    <string name="reader_keys_clear_yes">Effacer</string>
+    <string name="reader_keys_clear_no">Annuler</string>
+    <string name="reader_keys_compare">Phrases choisies par l\'IA</string>
+    <string name="reader_keys_compare_hint">Éteint, le survol remet les premières phrases : comparez les deux sur la même page.</string>
+    <string name="reader_keys_note">Ces repères sont le choix d\'une IA. Ils aident à s\'orienter dans la page ; ils ne disent pas qu\'elle est comprise ni retenue. Un toucher ouvre toujours le paragraphe entier.</string>
+    <string name="reader_keys_note_kept">Ils sont conservés avec le document : y revenir ne coûte rien. La voix du survol lit encore les premières phrases.</string>
+</resources>

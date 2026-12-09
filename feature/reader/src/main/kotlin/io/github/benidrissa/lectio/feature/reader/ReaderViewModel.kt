@@ -11,9 +11,12 @@ import io.github.benidrissa.lectio.model.AudioError
 import io.github.benidrissa.lectio.model.AudioRequest
 import io.github.benidrissa.lectio.model.AudioState
 import io.github.benidrissa.lectio.model.AudioStatus
+import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.Coach
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.KeySentenceStore
+import io.github.benidrissa.lectio.model.MemoryKeySentenceStore
 import io.github.benidrissa.lectio.model.PronunciationRepository
 import io.github.benidrissa.lectio.model.Question
 import io.github.benidrissa.lectio.model.QuestionService
@@ -73,6 +76,7 @@ internal class ReaderViewModel(
     private val settingsRepository: SettingsRepository,
     translator: Translator = UnavailableTranslator,
     ai: AiManager? = null,
+    keyStore: KeySentenceStore = MemoryKeySentenceStore(),
     scopeOverride: CoroutineScope? = null,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val tickMillis: Long = 1000,
@@ -126,6 +130,21 @@ internal class ReaderViewModel(
             state = { _state.value },
             update = { change -> _state.update(change) },
             viewport = { viewportFirst..viewportLast },
+        )
+
+    /** The sentences an AI chooses for the skim mode, asked for by the person or as the reading advances (see [KeySentenceController]). */
+    private val keySentences =
+        KeySentenceController(
+            documentId = documentId,
+            llm = ai,
+            store = keyStore,
+            settings = settingsRepository,
+            scope = scope,
+            lasting = finalScope,
+            state = { _state.value },
+            update = { change -> _state.update(change) },
+            viewport = { viewportFirst..viewportLast },
+            compute = compute,
         )
 
     private var ticker: Job? = null
@@ -201,6 +220,8 @@ internal class ReaderViewModel(
         viewportFirst = initial
         viewportLast = initial
         skimWarningShown = skim
+        // What an AI already chose in this document is drawn from the first frame: it is read before the text is shown.
+        keySentences.restore(content)
         _state.update {
             it.copy(
                 phase = ReaderPhase.READY,
@@ -216,12 +237,14 @@ internal class ReaderViewModel(
                 skimEvidence = evidence,
                 listeningEvidence = listeningEvidence,
                 skimWarning = skim,
+                keysOffered = keySentences.offered,
             )
         }
         // What the voice is doing is known before anything is proposed: a voice already reading this document is left alone.
         applyAudio(audio.state.value)
         startObservers()
         translation.start()
+        keySentences.follow()
         scheduleZoomHint()
         if (plan.listen && !_state.value.audioActive) offerVoice()
     }
@@ -297,6 +320,7 @@ internal class ReaderViewModel(
         viewportFirst = first
         viewportLast = last
         translation.follow()
+        keySentences.follow()
         if (first == lastSavedPosition) return
         pendingPosition = first
         positionJob?.cancel()
@@ -471,6 +495,7 @@ internal class ReaderViewModel(
         if (on) skimWarningShown = true
         _state.update { it.copy(skim = on, skeleton = skeleton, budget = budget, skimWarning = if (on) it.skimWarning || warn else false) }
         if (_state.value.audioActive) startAudio(_state.value.spoken?.block ?: viewportFirst)
+        keySentences.follow()
     }
 
     /** A touch on a skim paragraph: opens it, or dims it again. */
@@ -485,6 +510,28 @@ internal class ReaderViewModel(
     fun toggleTimer() {
         _state.update { it.copy(timerHidden = !it.timerHidden) }
     }
+
+    // ---- the sentences an AI chooses for the skim mode -----------------------------------------------------------------------
+
+    /** « Repères IA »: the sheet of the automatic mode and of what would be sent for the page on screen. Nothing is sent by opening it. */
+    fun openKeySentences() = keySentences.openSheet()
+
+    /** The automatic mode: in skim mode, the reader asks by itself for the screen and a little ahead. The choice is kept for every document. */
+    fun setKeyAuto(on: Boolean) = keySentences.setAuto(on)
+
+    /** « Continuer » after a pause on spending, « Reprendre » after a failure. */
+    fun resumeKeySentences() = keySentences.resume()
+
+    /** Forgets the choices kept for this document, not what they cost. */
+    fun clearKeySentences() = keySentences.clear()
+
+    /** « Demander à l'IA »: one request, for the paragraphs on screen that were not sent yet. */
+    fun askKeySentences() = keySentences.ask()
+
+    fun setKeyModel(model: CloudModel) = keySentences.setModel(model)
+
+    /** Shows the sentences the AI chose, or the first sentences again, to compare them on the same page. */
+    fun showKeySentences(shown: Boolean) = keySentences.setShown(shown)
 
     // ---- marks of the pre-questions ----------------------------------------------------------------------------------------
 

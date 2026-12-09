@@ -529,7 +529,71 @@ formule seulement si elle garde le signe. Une formule en couleurs est rendue dan
 d'origine, un cadre vide marque la place. Un document importé avant cette version garde ses trous : il faut l'importer de
 nouveau, et le supprimer d'abord efface sa position de lecture et son historique.
 
-## 25. Ce que cette version ne fait pas
+## 25. Repères IA : l'IA désigne la phrase à mettre en avant, sur demande ou au fil de la lecture
+
+Le survol met en avant la première phrase de chaque paragraphe (voir 15). C'est une règle, et elle se trompe souvent : la
+première phrase est fréquemment une transition ou l'annonce d'un exemple, pas l'idée du paragraphe. Cette version essaie de
+laisser un modèle choisir la phrase, et se donne d'abord les moyens de juger si cela vaut la peine.
+
+**Ce qui est fait.** En mode survol, un bouton « Repères IA » (ligne du survol et menu) ouvre un panneau qui dit ce qui
+partirait : les paragraphes à l'écran dont le survol ne garde que la première phrase, leur nombre et leurs mots. Un appui sur
+« Demander à l'IA » envoie une seule demande. Le modèle reçoit les paragraphes, leurs phrases numérotées, et les titres qui
+les situent ; il répond par des numéros (`core/highlight`). Le lecteur dessine alors la phrase choisie à la place de la
+première : elle porte la graisse du survol, et le reste du paragraphe est atténué des deux côtés. Deux phrases au plus par
+paragraphe. Là où le modèle garde la première phrase, rien ne change.
+
+**L'IA désigne, elle n'écrit pas.** Aucun texte du modèle n'est affiché : seulement des numéros, vérifiés (paragraphe
+demandé, phrase qui existe). Une réponse fausse coûte une phrase mal choisie, jamais un texte inventé. Un toucher ouvre
+toujours le paragraphe entier, et les titres, résumés et conclusions restent affichés comme avant.
+
+**Mesurer avant d'automatiser.** Après chaque demande le panneau donne trois chiffres : dans combien de paragraphes le
+modèle a choisi une autre phrase que la première, la durée, et le coût réel (d'après ce que le service dit avoir consommé et
+la table de prix de l'application, `CloudPricing`). Un interrupteur remet les premières phrases, pour comparer les deux sur la
+même page. Si le modèle confirme presque toujours la première phrase, l'idée ne vaut pas son prix : ces chiffres restent
+affichés dans le mode automatique pour en juger.
+
+**Deux modèles, au choix du lecteur.** Choisir une phrase parmi celles qu'on lui donne est une tâche simple. Le panneau
+propose donc, en plus du modèle de l'application (Claude Opus 5.5), un petit modèle environ quarante fois moins cher (Claude
+Haiku 5.5), pour comparer qualité et coût sur ses propres pages. `LlmRequest.cloudModel` porte ce choix ; aucune autre
+demande de l'application ne l'utilise, et rien ne bascule sur le petit modèle sans que le lecteur l'ait choisi. Le service
+n'a pas de repli pour ce modèle quand il décline une demande : elle échoue, et le panneau le dit.
+
+**Rien ne part tout seul sans que le lecteur l'ait dit.** Par défaut, une demande part par appui, pour la page affichée.
+Il faut la clé et l'accord du lecteur (voir 4), comme pour la traduction et le tuteur.
+
+**Le mode automatique.** Un interrupteur du panneau, éteint par défaut, laisse le lecteur demander de lui-même pendant le
+survol. Les règles sont celles de la traduction (voir 20) : ce qui est lu et un peu d'avance, jamais un chapitre ni le
+document. Une demande part quand la page est restée en place un peu plus d'une seconde (les pages seulement traversées ne
+sont pas envoyées), une à la fois. Elle porte l'écran et jusqu'à deux écrans d'avance, et la suivante ne part que lorsque
+l'écran d'après n'est plus prêt : un lecteur qui avance trouve la page suivante déjà choisie, et chaque demande porte environ
+un écran de texte (chacune repaie ses consignes, quoi qu'elle porte). Le réglage vaut pour tous les documents ; une
+sauvegarde ne l'emporte pas, il se rallume sur chaque téléphone.
+
+**Payé une fois.** Les choix sont gardés avec le document (`key-sentences.json` dans son dossier, effacé avec lui, emporté
+par une sauvegarde) : un paragraphe envoyé n'est jamais renvoyé, à cette visite ou à une autre, qu'il ait reçu une réponse ou
+non. Cela vaut aussi pour une demande que le service a facturée sans réponse utilisable (coupée, déclinée, vide) : ses
+paragraphes gardent leur première phrase, et le panneau le dit ; la renvoyer serait le plus souvent repayer le même échec.
+Une panne de réseau, qui ne coûte rien, laisse les paragraphes à demander. Chaque choix porte l'empreinte du texte envoyé : un paragraphe dont le texte a changé n'est pas cru et se redemande.
+Une réponse en route quand on quitte l'écran est attendue, gardée et comptée. « Effacer les repères de ce document » oublie
+les choix, pas ce qu'ils ont coûté : c'est le moyen de faire choisir les mêmes pages par l'autre modèle.
+
+**La dépense se voit et s'arrête.** Le panneau donne ce que les repères du document ont coûté depuis le premier. Les
+demandes automatiques s'arrêtent à chaque dollar de plus et attendent « Continuer » ; le bouton, lui, reste disponible. Elles
+s'arrêtent aussi sur tout échec, pour ne pas renvoyer (et repayer) une demande qui échoue ; seule une coupure de réseau,
+qui ne coûte rien, se retente d'elle-même une minute plus tard, à la page suivante. La ligne du survol montre qu'une demande
+est en cours, ou que le mode automatique attend.
+
+**Honnêteté.** Ces repères aident à s'orienter. Rien ne montre qu'ils aident à retenir : le bénéfice connu du survol tient à
+la couverture de tout le texte (voir 15), et le panneau le rappelle.
+
+**Limites connues.** La voix du survol et le budget de temps suivent encore les premières phrases. Seul le cloud répond ; le
+modèle du téléphone n'a pas été mesuré sur cette tâche. Quand une réponse arrive pendant que la page est lue, la phrase mise
+en avant change sous les yeux ; l'avance prise sert à l'éviter, sans le garantir à la première page ni après un saut. Le pas
+de la pause (un dollar) n'est pas un réglage. Un document importé de nouveau reçoit un nouveau dossier : ses repères ne
+suivent pas. Rien de tout cela n'a tourné avec une vraie clé : la qualité des choix, la durée et le coût réels restent à
+mesurer sur un téléphone.
+
+## 26. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

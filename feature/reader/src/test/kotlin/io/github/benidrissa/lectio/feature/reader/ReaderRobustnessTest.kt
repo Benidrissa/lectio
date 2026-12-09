@@ -188,15 +188,23 @@ class ReaderRobustnessTest {
 
     // ---- skim touches ------------------------------------------------------------------------------------------------------
 
-    private fun env(level: SkimLevel, part: IntRange? = null) =
+    private fun env(
+        level: SkimLevel,
+        part: IntRange? = null,
+        keys: Map<Int, List<Int>> = emptyMap(),
+        revealed: Set<Int> = emptySet(),
+        marks: Map<Int, List<AnswerMark>> = emptyMap(),
+        skim: Boolean = true,
+    ) =
         BlockEnv(
             style = buildReaderStyle(ReaderSettings(), "fr"),
             palette = BlockPalette(Color.Gray, Color.Yellow, Color.Cyan, Color.Red, Color.Blue, Color.Blue, Color.LightGray),
-            skim = true,
+            skim = skim,
             skeleton = Skeleton(List(20) { level }),
             part = part,
-            revealed = emptySet(),
-            marks = emptyMap(),
+            keys = keys,
+            revealed = revealed,
+            marks = marks,
             spoken = null,
             audioActive = false,
             follow = false,
@@ -225,13 +233,70 @@ class ReaderRobustnessTest {
     @Test
     fun skimPutsTheFirstSentenceOfEveryParagraphOfTheSkeletonForward() {
         // "Une phrase. Une autre phrase.": the first sentence, without the space that follows it.
-        assertEquals(TextRange(0, 11), env(SkimLevel.FIRST_SENTENCE).emphasis(paragraph(0, 12)))
+        assertEquals(listOf(TextRange(0, 11)), env(SkimLevel.FIRST_SENTENCE).emphasis(paragraph(0, 12)))
         // A paragraph of one sentence is on the path of the skim too: all of it is put forward.
-        assertEquals(TextRange(0, 29), env(SkimLevel.FIRST_SENTENCE).emphasis(paragraph(0)))
+        assertEquals(listOf(TextRange(0, 29)), env(SkimLevel.FIRST_SENTENCE).emphasis(paragraph(0)))
         // Sections shown in full and blocks left aside have no sentence to put forward; nor has a listing.
-        assertNull(env(SkimLevel.FULL).emphasis(paragraph(0, 12)))
-        assertNull(env(SkimLevel.DIMMED).emphasis(paragraph(0, 12)))
-        assertNull(env(SkimLevel.FIRST_SENTENCE).emphasis(Block(0, BlockKind.CODE, "x = 1", listOf(0))))
+        assertTrue(env(SkimLevel.FULL).emphasis(paragraph(0, 12)).isEmpty())
+        assertTrue(env(SkimLevel.DIMMED).emphasis(paragraph(0, 12)).isEmpty())
+        assertTrue(env(SkimLevel.FIRST_SENTENCE).emphasis(Block(0, BlockKind.CODE, "x = 1", listOf(0))).isEmpty())
+    }
+
+    // 0         1         2         3
+    // 0123456789012345678901234567890123456789
+    // Voyons cela. Le survol aide. Voir ici.
+    private val three = Block(0, BlockKind.PARAGRAPH, "Voyons cela. Le survol aide. Voir ici.", listOf(0, 13, 29))
+
+    @Test
+    fun aSentenceChosenByTheAiTakesThePlaceOfTheFirstOne() {
+        val chosen = env(SkimLevel.FIRST_SENTENCE, keys = mapOf(0 to listOf(1)))
+        // The whole paragraph is dimmed, the chosen sentence is kept out of it and carries the weight; the first one no longer does.
+        assertEquals(0, chosen.dimFrom(three))
+        assertEquals(listOf(TextRange(13, 28)), chosen.kept(three))
+        assertEquals(listOf(TextRange(13, 28)), chosen.emphasis(three))
+        assertTrue(chosen.skimManaged(three))
+        // Two sentences, in the order the model named them.
+        val two = env(SkimLevel.FIRST_SENTENCE, keys = mapOf(0 to listOf(2, 0)))
+        assertEquals(listOf(TextRange(29, 38), TextRange(0, 12)), two.emphasis(three))
+        assertEquals(two.emphasis(three), two.kept(three))
+        // Another paragraph of the same page, about which nothing was asked, keeps its first sentence.
+        val other = three.copy(index = 1)
+        assertEquals(13, chosen.dimFrom(other))
+        assertTrue(chosen.kept(other).isEmpty())
+        assertEquals(listOf(TextRange(0, 12)), chosen.emphasis(other))
+    }
+
+    @Test
+    fun aChoiceThatIsTheFirstSentenceOrCannotBeDrawnChangesNothing() {
+        val plain = env(SkimLevel.FIRST_SENTENCE)
+        for (keys in listOf(mapOf(0 to listOf(0)), mapOf(0 to listOf(7)), mapOf(0 to listOf(-1, 0)), mapOf(0 to emptyList()))) {
+            val same = env(SkimLevel.FIRST_SENTENCE, keys = keys)
+            assertEquals("$keys", plain.dimFrom(three), same.dimFrom(three))
+            assertEquals("$keys", plain.emphasis(three), same.emphasis(three))
+            assertTrue("$keys", same.kept(three).isEmpty())
+        }
+        // Where the skeleton shows the block whole or leaves it aside, the AI has no say; nor in a listing.
+        assertNull(env(SkimLevel.FULL, keys = mapOf(0 to listOf(1))).dimFrom(three))
+        assertTrue(env(SkimLevel.FULL, keys = mapOf(0 to listOf(1))).emphasis(three).isEmpty())
+        assertEquals(0, env(SkimLevel.DIMMED, keys = mapOf(0 to listOf(1))).dimFrom(three))
+        assertTrue(env(SkimLevel.DIMMED, keys = mapOf(0 to listOf(1))).kept(three).isEmpty())
+        assertTrue(env(SkimLevel.FIRST_SENTENCE, keys = mapOf(0 to listOf(1))).kept(three.copy(kind = BlockKind.CODE)).isEmpty())
+        // With the skim mode off nothing is drawn at all.
+        val off = env(SkimLevel.FIRST_SENTENCE, keys = mapOf(0 to listOf(1)), skim = false)
+        assertNull(off.dimFrom(three))
+        assertTrue(off.emphasis(three).isEmpty())
+    }
+
+    @Test
+    fun anOpenedParagraphKeepsItsChosenSentenceForwardAndNothingDimmed() {
+        val opened = env(SkimLevel.FIRST_SENTENCE, keys = mapOf(0 to listOf(1)), revealed = setOf(0))
+        assertNull(opened.dimFrom(three))
+        assertTrue(opened.kept(three).isEmpty())
+        assertEquals(listOf(TextRange(13, 28)), opened.emphasis(three))
+        // A paragraph that answers one of the person's questions is shown whole, whatever the AI chose in it.
+        val answering = env(SkimLevel.FIRST_SENTENCE, keys = mapOf(0 to listOf(1)), marks = mapOf(0 to listOf(AnswerMark(1, 0, TextRange(0, 5), "Pourquoi ?"))))
+        assertNull(answering.dimFrom(three))
+        assertFalse(answering.skimManaged(three))
     }
 
     @Test
@@ -242,7 +307,7 @@ class ReaderRobustnessTest {
             val block = Block(index, BlockKind.PARAGRAPH, "Une phrase. Une autre phrase.", listOf(0, 12))
             assertEquals("block $index", SkimLevel.FIRST_SENTENCE, session.levelOf(block))
             assertEquals("block $index", 12, session.dimFrom(block))
-            assertEquals("block $index", TextRange(0, 11), session.emphasis(block))
+            assertEquals("block $index", listOf(TextRange(0, 11)), session.emphasis(block))
             assertTrue("block $index opens on a touch", session.skimManaged(block))
         }
         // What the skim leaves whole stays whole outside the part too: a picture, a listing.

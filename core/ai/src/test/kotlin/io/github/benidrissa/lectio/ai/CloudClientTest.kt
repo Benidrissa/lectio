@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.ai
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
@@ -109,6 +110,21 @@ class CloudClientTest {
         val message = messages[0].jsonObject
         assertEquals("user", message.getValue("role").jsonPrimitive.content)
         assertEquals("Bonjour", textOf(message))
+    }
+
+    @Test
+    fun `a request for the small model names it and leaves the refusal fallback out`() {
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(system = "Sois bref.", prompt = "Bonjour", cloudModel = CloudModel.SMALL)) }
+
+        val request = server.takeRequest(40, TimeUnit.SECONDS)!!
+        assertFalse(request.getHeader("anthropic-beta").orEmpty().contains("server-side-fallback"))
+        val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+        assertEquals("claude-haiku-5-5", body.getValue("model").jsonPrimitive.content)
+        assertEquals("low", body.getValue("output_config").jsonObject.getValue("effort").jsonPrimitive.content)
+        for (absent in listOf("fallbacks", "temperature", "top_p", "top_k", "thinking", "tool_choice", "tools", "stream")) {
+            assertFalse("$absent must not be sent to the small model", absent in body.keys)
+        }
     }
 
     private fun textOf(message: JsonObject): String {

@@ -13,8 +13,9 @@ import kotlinx.serialization.Serializable
 
 /**
  * The payload of a backup is a ZIP with, first, `rows.json` (this class) and then `documents/<id>/<file>` for each document:
- * `content.json`, `original.pdf`, `cover.<ext>`, `images/...` and `translations/...` (only `.json` files, at most three
- * levels deep: what a translation cost the person is not thrown away by a new phone), exactly as they are on the phone.
+ * `content.json`, `original.pdf`, `cover.<ext>`, `images/...`, `translations/...` (only `.json` files, at most three
+ * levels deep: what a translation cost the person is not thrown away by a new phone) and `key-sentences.json` (the sentences an
+ * AI chose for the skim mode, for the same reason), exactly as they are on the phone.
  *
  * The rows are the database rows as they are stored. Rows carry the ids of this phone's database: on import, documents keep their
  * id (it names their directory) and every other id is replaced by a new one, with the links between rows remapped.
@@ -66,7 +67,7 @@ internal object BackupLayout {
         val parts = relative.split('/')
         if (parts.any { it.isEmpty() || it == "." || it == ".." }) return false
         return when (parts[0]) {
-            DocumentFiles.CONTENT, DocumentFiles.ORIGINAL -> parts.size == 1
+            DocumentFiles.CONTENT, DocumentFiles.ORIGINAL, DocumentFiles.KEY_SENTENCES -> parts.size == 1
             DocumentFiles.IMAGES -> parts.size >= 2
             // state.json, <direction>/glossary.json, <direction>/<engine>/<n>.json: names of letters, digits, dot, dash and underscore.
             DocumentFiles.TRANSLATIONS -> parts.size in 2..4 && parts.drop(1).all { TRANSLATION_PART.matches(it) } && parts.last().endsWith(".json")
