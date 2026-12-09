@@ -536,11 +536,21 @@ première phrase est fréquemment une transition ou l'annonce d'un exemple, pas 
 laisser un modèle choisir la phrase, et se donne d'abord les moyens de juger si cela vaut la peine.
 
 **Ce qui est fait.** En mode survol, un bouton « Repères IA » (ligne du survol et menu) ouvre un panneau qui dit ce qui
-partirait : les paragraphes à l'écran dont le survol ne garde que la première phrase, leur nombre et leurs mots. Un appui sur
-« Demander à l'IA » envoie une seule demande. Le modèle reçoit les paragraphes, leurs phrases numérotées, et les titres qui
-les situent ; il répond par des numéros (`core/highlight`). Le lecteur dessine alors la phrase choisie à la place de la
-première : elle porte la graisse du survol, et le reste du paragraphe est atténué des deux côtés. Deux phrases au plus par
-paragraphe. Là où le modèle garde la première phrase, rien ne change.
+partirait : la page où se trouve le lecteur, en entier, ses mots, et le nombre de paragraphes où il y a une phrase à choisir
+(ceux dont le survol ne garde que la première). Un appui sur « Demander à l'IA » envoie une seule demande. Le modèle lit la
+page, où les phrases des paragraphes à choisir sont numérotées ; il répond par des numéros (`core/highlight`). Le lecteur
+dessine alors la phrase choisie à la place de la première : elle porte la graisse du survol, et le reste du paragraphe est
+atténué des deux côtés. Deux phrases au plus par paragraphe. Là où le modèle garde la première phrase, rien ne change.
+
+**La page entière, pour juger en contexte.** La première version n'envoyait que les paragraphes où choisir, avec les titres :
+le modèle choisissait sans voir ce qui les entoure. Il reçoit maintenant la page comme une personne la lit. Ce où il n'y a
+rien à choisir (paragraphes d'une phrase, listes, légendes, ce qui a déjà été demandé) est donné tel quel, sans numéro ; un
+listing, un tableau ou un très long paragraphe sont abrégés ; notes de bas de page, références et images sont laissées de
+côté. Avant la page viennent le titre de la partie où elle se trouve, quand il est plus haut, et la fin du paragraphe qui la
+précède, quand elle s'ouvre au milieu du texte. Une page est celle du livre pour un PDF (une page presque vide, titre ou
+figure, est jointe à la suivante) ; pour un autre document, un passage d'environ une page imprimée (3 000 caractères), coupé
+à un titre quand il y en a un. Le découpage ne dépend que du document, jamais de l'écran : la même page se retrouve à chaque
+visite, et part une seule fois. Le prix est un peu plus de texte lu par demande ; ce que le modèle écrit ne change pas.
 
 **L'IA désigne, elle n'écrit pas.** Aucun texte du modèle n'est affiché : seulement des numéros, vérifiés (paragraphe
 demandé, phrase qui existe). Une réponse fausse coûte une phrase mal choisie, jamais un texte inventé. Un toucher ouvre
@@ -564,14 +574,18 @@ Il faut la clé et l'accord du lecteur (voir 4), comme pour la traduction et le 
 **Le mode automatique.** Un interrupteur du panneau, éteint par défaut, laisse le lecteur demander de lui-même pendant le
 survol. Les règles sont celles de la traduction (voir 20) : ce qui est lu et un peu d'avance, jamais un chapitre ni le
 document. Une demande part quand la page est restée en place un peu plus d'une seconde (les pages seulement traversées ne
-sont pas envoyées), une à la fois. Elle porte l'écran et jusqu'à deux écrans d'avance, et la suivante ne part que lorsque
-l'écran d'après n'est plus prêt : un lecteur qui avance trouve la page suivante déjà choisie, et chaque demande porte environ
-un écran de texte (chacune repaie ses consignes, quoi qu'elle porte). Le réglage vaut pour tous les documents ; une
-sauvegarde ne l'emporte pas, il se rallume sur chaque téléphone.
+sont pas envoyées), une à la fois. La page à l'écran part d'abord, seule, pour que sa réponse n'attende pas ; puis la page
+suivante, pour qu'elle soit prête quand le lecteur y arrive. Dès que ses premières lignes sont à l'écran, celle d'après part
+à son tour : l'avance est d'une page entière. Sur un écran qui montre plus d'une page (deux côte à côte), l'avance est de ce
+que l'écran contient. Une page où il n'y a rien à choisir (figure, tableau, liste) n'est pas « la suivante » : l'avance passe
+à celle d'après, deux fois au plus. Le réglage vaut pour tous les documents ; une sauvegarde ne l'emporte pas, il se rallume
+sur chaque téléphone.
 
 **Payé une fois.** Les choix sont gardés avec le document (`key-sentences.json` dans son dossier, effacé avec lui, emporté
-par une sauvegarde) : un paragraphe envoyé n'est jamais renvoyé, à cette visite ou à une autre, qu'il ait reçu une réponse ou
-non. Cela vaut aussi pour une demande que le service a facturée sans réponse utilisable (coupée, déclinée, vide) : ses
+par une sauvegarde) : un paragraphe demandé n'est jamais redemandé, à cette visite ou à une autre, qu'il ait reçu une réponse
+ou non. Une page dont une partie seulement a été demandée (par la version précédente, écran par écran, ou parce qu'elle
+contenait plus de quarante paragraphes à choisir) repart entière une fois, pour le reste : son texte est relu, ses
+paragraphes déjà demandés ne sont pas redemandés. Cela vaut aussi pour une demande que le service a facturée sans réponse utilisable (coupée, déclinée, vide) : ses
 paragraphes gardent leur première phrase, et le panneau le dit ; la renvoyer serait le plus souvent repayer le même échec.
 Une panne de réseau, qui ne coûte rien, laisse les paragraphes à demander. Chaque choix porte l'empreinte du texte envoyé : un paragraphe dont le texte a changé n'est pas cru et se redemande.
 Une réponse en route quand on quitte l'écran est attendue, gardée et comptée. « Effacer les repères de ce document » oublie
@@ -588,8 +602,10 @@ la couverture de tout le texte (voir 15), et le panneau le rappelle.
 
 **Limites connues.** La voix du survol et le budget de temps suivent encore les premières phrases. Seul le cloud répond ; le
 modèle du téléphone n'a pas été mesuré sur cette tâche. Quand une réponse arrive pendant que la page est lue, la phrase mise
-en avant change sous les yeux ; l'avance prise sert à l'éviter, sans le garantir à la première page ni après un saut. Le pas
-de la pause (un dollar) n'est pas un réglage. Un document importé de nouveau reçoit un nouveau dossier : ses repères ne
+en avant change sous les yeux ; l'avance prise sert à l'éviter, sans le garantir à la première page ni après un saut. Seule
+la page suivante est préparée : un lecteur qui survole une page plus vite que le modèle ne répond la rattrape. Le modèle ne
+dit pas quels paragraphes sont essentiels : il choisit une phrase dans chacun, et aucun paragraphe n'est masqué sur son seul
+jugement. Le pas de la pause (un dollar) n'est pas un réglage. Un document importé de nouveau reçoit un nouveau dossier : ses repères ne
 suivent pas. Rien de tout cela n'a tourné avec une vraie clé : la qualité des choix, la durée et le coût réels restent à
 mesurer sur un téléphone.
 

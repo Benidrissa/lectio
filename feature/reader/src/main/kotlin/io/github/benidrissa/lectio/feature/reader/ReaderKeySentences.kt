@@ -23,14 +23,17 @@ import kotlinx.coroutines.withContext
 /**
  * The sentences an AI chooses for the skim mode: instead of the first sentence of each paragraph, the one that carries its idea.
  *
- * A request leaves in two ways. The person presses the button, for the paragraphs on screen. Or, once they turned the automatic
- * mode on, the reader asks by itself while they read in skim mode: for the screen and up to two screens ahead, once the page has
- * stopped moving, one request at a time (see [KeySentences.planAhead]). Never a chapter, never the document.
+ * What is sent is a whole page of the document (the page of the book for a PDF, a passage of that length otherwise), so that the
+ * model judges each paragraph in its context. A request leaves in two ways. The person presses the button, for the pages on screen.
+ * Or, once they turned the automatic mode on, the reader asks by itself while they read in skim mode: for the pages on screen,
+ * then for the page after them so that it is ready when they get there, once the page has stopped moving, one request at a time
+ * (see [KeySentences.planAhead]). Never a chapter, never the document.
  *
- * What comes back is kept with the document ([store]): a paragraph that was sent is never sent again, in this visit or a later
- * one, whether the model answered about it or not, and also when the request failed after the service billed it. What each request cost is added up with it, and the automatic requests stop
- * and wait for the person each time the total has grown by [KeySentences.PAUSE_STEP_USD]. They also stop on any failure, so that
- * a request that fails is not sent again and again; only a lost network is tried again by itself, after a moment.
+ * What comes back is kept with the document ([store]): a paragraph that was asked about is never asked about again, in this visit
+ * or a later one, whether the model answered about it or not, and also when the request failed after the service billed it. What
+ * each request cost is added up with it, and the automatic requests stop and wait for the person each time the total has grown by
+ * [KeySentences.PAUSE_STEP_USD]. They also stop on any failure, so that a request that fails is not sent again and again; only a
+ * lost network is tried again by itself, after a moment.
  */
 internal class KeySentenceController(
     private val documentId: String,
@@ -120,7 +123,7 @@ internal class KeySentenceController(
     /** The switch that puts the first sentences back, to compare, and the AI's again. */
     fun setShown(shown: Boolean) = change { it.copy(shown = shown) }
 
-    /** « Demander à l'IA »: one request for the paragraphs on screen that were not sent yet. */
+    /** « Demander à l'IA »: one request for the pages on screen, to choose in their paragraphs that were not asked about yet. */
     fun ask() {
         if (engine == null) return
         settle?.cancel()
@@ -317,7 +320,7 @@ internal class KeySentenceController(
         }
     }
 
-    /** What the button would send now: the paragraphs of the screen, never those ahead. */
+    /** What the button would send now: the pages on screen, never those ahead. */
     private suspend fun refreshOffer() {
         val engine = engine ?: return
         showOffer(planNow(engine, ahead = false))

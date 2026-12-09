@@ -14,8 +14,8 @@ import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.Samples
 import kotlinx.coroutines.runBlocking
 
-/** A long document with a chapter heading every [sectionEvery] blocks and three-sentence paragraphs in between. */
-internal fun syntheticContent(blockCount: Int, sectionEvery: Int = 80): DocumentContent {
+/** A long document with a chapter heading every [sectionEvery] blocks and three-sentence paragraphs in between, [pageEvery] blocks to a page of the book. */
+internal fun syntheticContent(blockCount: Int, sectionEvery: Int = 80, pageEvery: Int = 20): DocumentContent {
     val blocks = ArrayList<Block>(blockCount)
     val sections = ArrayList<Section>()
     var first = 0
@@ -43,7 +43,7 @@ internal fun syntheticContent(blockCount: Int, sectionEvery: Int = 80): Document
                 sentenceStarts = starts,
                 level = if (heading) 1 else 0,
                 section = sections.size,
-                page = 1 + i / 20,
+                page = 1 + i / pageEvery,
             ),
         )
         if (!heading) words += 12

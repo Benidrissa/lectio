@@ -176,17 +176,20 @@ class ReaderKeySentencesScreenTest {
 
         compose.onNodeWithTag("reader_keys_auto").performScrollTo().performClick()
         compose.await { compose.exists("reader_keys_figures") }
-        assertEquals(1, graph.ai.requests.size)
         assertTrue(graph.settings.state.value.keySentences.auto)
-        compose.onNodeWithTag("reader_keys_total").performScrollTo().assertTextContains("pour 1 demande", substring = true)
+        // The page on screen, then the one after it, prepared ahead.
+        compose.await { graph.ai.requests.size == 2 }
+        assertTrue(graph.ai.requests.all { it.prompt.contains("<page>") })
+        compose.onNodeWithTag("reader_keys_total").performScrollTo().assertTextContains("pour 2 demandes", substring = true)
         compose.onRoot().saveScreenshot("reader_keys_auto_light")
 
         compose.onNodeWithTag("reader_sheet_close").performClick()
         compose.await { !compose.exists("reader_sheet") }
         assertEquals(listOf(compose.paragraph(opening).styledText().text.indexOf(second)), heavyStarts())
         // The page does not move: nothing more leaves.
+        val sent = graph.ai.requests.size
         compose.advance(5_000)
-        assertEquals(1, graph.ai.requests.size)
+        assertEquals(sent, graph.ai.requests.size)
     }
 
     @Test
