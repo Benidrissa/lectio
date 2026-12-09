@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -444,7 +445,8 @@ class FluxScreenTest {
         reminders = offering(offer = true)
         reachTheRecap()
         compose.onNodeWithTag(ReminderOfferTag).assertIsDisplayed()
-        compose.onNodeWithTag(MoreTag).assertIsDisplayed()
+        // Late in the evening the recap puts « Terminer » first and « Encore cinq » under it, below the card: the test runs at any hour.
+        compose.onNodeWithTag(MoreTag).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag(FinishTag).assertIsDisplayed()
         compose.onRoot().saveScreenshot("flux_recap_reminder_dark")
     }
