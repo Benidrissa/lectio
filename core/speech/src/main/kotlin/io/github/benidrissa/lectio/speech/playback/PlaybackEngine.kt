@@ -5,6 +5,8 @@ import io.github.benidrissa.lectio.model.AudioError
 import io.github.benidrissa.lectio.model.AudioRequest
 import io.github.benidrissa.lectio.model.AudioState
 import io.github.benidrissa.lectio.model.AudioStatus
+import io.github.benidrissa.lectio.model.SpeechAnswer
+import io.github.benidrissa.lectio.model.SpeechItem
 import io.github.benidrissa.lectio.model.SpeechKind
 import io.github.benidrissa.lectio.model.VoiceInfo
 import io.github.benidrissa.lectio.speech.audio.AudioCache
@@ -19,7 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +44,11 @@ import kotlinx.coroutines.withContext
  *  - the player plays the queue. When it runs out of items before the generator catches up, [AudioStatus.BUFFERING] shows, and it
  *    carries on by itself when the next clip is queued;
  *  - a jump inside the queue only moves the player; a jump outside it (or an unreadable file) restarts the queue at the target,
- *    reusing every clip that is already in the cache.
+ *    reusing every clip that is already in the cache;
+ *  - a request with a source of text ([AudioRequest.source]: the voice reads a translation made as the listening advances) is
+ *    asked for the text of each item just before its clip is made, so never further than the generator runs ahead. Such a
+ *    request is never prepared whole. When the source cannot give a text without the person, nothing more is made, the player
+ *    says what it holds, and the request ends with [AudioError.TRANSLATION_STOPPED]; playing again asks for that item again.
  */
 internal class PlaybackEngine(
     private val scope: CoroutineScope,
@@ -67,6 +75,12 @@ internal class PlaybackEngine(
     private var generation: Job? = null
     private val ready = HashMap<Int, Clip>()
     private val retried = HashSet<Int>()
+
+    // With a source of text: each item as it is written, for the screen; the item the source could not give, if any; and whether
+    // the player has said everything it holds and waits for more.
+    private val shown = HashMap<Int, String>()
+    private var haltedAt: Int? = null
+    private var drained = false
 
     // The queue of the player holds the items queueStart..queueEnd (empty when queueEnd < queueStart).
     private var queueStart = 0
@@ -166,9 +180,13 @@ internal class PlaybackEngine(
         sleepPausePending = false
         port.setPauseAtEndOfItem(false)
         port.clear()
+        request?.source?.release()
         request = null
         voice = null
         ready.clear()
+        shown.clear()
+        haltedAt = null
+        drained = false
         finished = false
         failure = null
         softError = null
@@ -211,6 +229,8 @@ internal class PlaybackEngine(
             if (finished || failure != null) {
                 start(req.copy(startIndex = target))
             } else if (inQueue(target)) {
+                // The player speaks again, even when it had said everything it holds.
+                drained = false
                 port.playWhenReady = true
                 port.seekToItem(target, 0L)
                 refresh()
@@ -264,6 +284,8 @@ internal class PlaybackEngine(
     override fun prepareAll() {
         control {
             if (request == null || finished || failure != null) return@control
+            // A text that is translated as the listening advances is never asked for whole.
+            if (request?.source != null) return@control
             prepareAll = true
             softError = null
             wake.trySend(Unit)
@@ -329,6 +351,9 @@ internal class PlaybackEngine(
     }
 
     private fun resetFor(req: AudioRequest) {
+        // A request that is replaced lets go of what its source held (a request played again keeps its source: it was let go
+        // when it ended).
+        request?.source?.takeIf { it !== req.source }?.release()
         // No request while the player is emptied: whatever it reports meanwhile must not publish the old document's state.
         request = null
         port.setPauseAtEndOfItem(false)
@@ -338,6 +363,9 @@ internal class PlaybackEngine(
         voice = null
         ready.clear()
         retried.clear()
+        shown.clear()
+        haltedAt = null
+        drained = false
         finished = false
         failure = null
         softError = null
@@ -360,6 +388,7 @@ internal class PlaybackEngine(
                 speed = speed,
                 sleepTimerEndsAt = sleep.endsAt,
                 skim = req.skim,
+                translated = req.source != null,
             )
     }
 
@@ -375,7 +404,8 @@ internal class PlaybackEngine(
                     stopPreparing()
                 }
                 val index = frontier
-                val clip = clips.clip(req.documentId, chosen, req.items[index])
+                val item = textOf(req, index, mine) ?: return
+                val clip = clips.clip(req.documentId, chosen, item)
                 if (mine != epoch) return
                 ready[index] = clip
                 frontier = index + 1
@@ -387,6 +417,59 @@ internal class PlaybackEngine(
         } catch (e: SynthesisException) {
             if (mine == epoch) fail(e.error)
         }
+    }
+
+    /**
+     * The item to make a clip of: itself or, when the request has a source of text, with what the source gives for it. Null when
+     * the request was replaced or moved meanwhile, or when the source cannot give the text (then [halt] has been told).
+     */
+    private suspend fun textOf(req: AudioRequest, index: Int, mine: Int): SpeechItem? {
+        val item = req.items[index]
+        val source = req.source ?: return item
+        // The sound between two sections has no text.
+        if (item.kind == SpeechKind.SECTION_CUE) return item
+        val answer =
+            try {
+                source.textFor(index, item)
+            } catch (e: CancellationException) {
+                // Ours (a stop, a jump, a new request) goes up; a time limit of the source's own is an answer it did not give.
+                currentCoroutineContext().ensureActive()
+                SpeechAnswer.Stop
+            } catch (_: Exception) {
+                SpeechAnswer.Stop
+            }
+        if (mine != epoch) return null
+        return when (answer) {
+            is SpeechAnswer.Say -> {
+                shown[index] = answer.shown
+                item.copy(text = answer.spoken)
+            }
+            SpeechAnswer.Skip -> {
+                // Said with the item before: a short silence holds its place in the queue, and the screen keeps that sentence.
+                shown[index - 1]?.let { shown[index] = it }
+                item.copy(text = "")
+            }
+            SpeechAnswer.Stop -> {
+                halt(index)
+                null
+            }
+        }
+    }
+
+    /**
+     * The source cannot give the text of item [index] without the person: nothing more is made. The request ends once the player
+     * has said what it holds (see [onEnded]), and at once when it holds nothing more.
+     */
+    private fun halt(index: Int) {
+        haltedAt = index
+        if (queueEnd < queueStart || drained) stopForText()
+    }
+
+    private fun stopForText() {
+        val at = haltedAt ?: return
+        // Playing again starts with the first sentence that was not said, and asks the source for it again.
+        current = at
+        fail(AudioError.TRANSLATION_STOPPED)
     }
 
     /** True while fewer than [AHEAD_ITEMS] items or [AHEAD_MS] of audio are ready beyond the one being spoken. */
@@ -413,6 +496,7 @@ internal class PlaybackEngine(
         } else {
             return
         }
+        drained = false
         refresh()
     }
 
@@ -456,6 +540,7 @@ internal class PlaybackEngine(
             finished || failure != null -> start(req.copy(startIndex = target))
             inQueue(target) -> {
                 current = target
+                drained = false
                 port.seekToItem(target, 0L)
                 refresh()
                 wake.trySend(Unit)
@@ -478,6 +563,9 @@ internal class PlaybackEngine(
         frontier = target
         current = target
         firstQueued = true
+        shown.clear()
+        haltedAt = null
+        drained = false
         wake.tryReceive()
         refresh()
         generation = scope.launch { guarded(mine) { generate(mine) } }
@@ -490,10 +578,16 @@ internal class PlaybackEngine(
         val mine = epoch
         val position = if (inQueue(current)) port.positionMs else 0L
         val durationOf: suspend (Int) -> Long = { index ->
-            val clip = clips.clip(req.documentId, chosen, req.items[index])
-            // The request may have been replaced or stopped while the clip was made: its table is not this one's.
-            if (mine == epoch) ready[index] = clip
-            clip.durationMs
+            if (req.source != null) {
+                // A sentence that is not made yet may not be translated yet, and a jump must not ask for it: its length is
+                // judged from the sentence of the document. The generator asks for the text where the jump lands.
+                ready[index]?.durationMs ?: estimatedMs(req.items[index])
+            } else {
+                val clip = clips.clip(req.documentId, chosen, req.items[index])
+                // The request may have been replaced or stopped while the clip was made: its table is not this one's.
+                if (mine == epoch) ready[index] = clip
+                clip.durationMs
+            }
         }
         val target =
             try {
@@ -536,6 +630,7 @@ internal class PlaybackEngine(
 
     override fun onItemStarted(index: Int) {
         current = index
+        drained = false
         refresh()
         wake.trySend(Unit)
     }
@@ -561,8 +656,12 @@ internal class PlaybackEngine(
         if (queueEnd >= req.items.lastIndex && frontier >= req.items.size) {
             if (sleepPausePending) completeSleep()
             finishEnded()
+        } else if (haltedAt != null) {
+            // Everything that could be had was said, and the source gives no more.
+            stopForText()
         } else {
             // The player caught up with the generator: it carries on by itself when the next clip is queued.
+            drained = true
             refresh()
         }
     }
@@ -608,6 +707,8 @@ internal class PlaybackEngine(
                 error = softError,
                 preparedItems = ready.size,
                 skim = req.skim,
+                translated = req.source != null,
+                text = if (req.source != null && item != null) shown[current] else null,
             )
     }
 
@@ -623,6 +724,7 @@ internal class PlaybackEngine(
         sleep.cancel()
         port.setPauseAtEndOfItem(false)
         link.disconnect()
+        req.source?.release()
         mutableState.value =
             AudioState(
                 status = AudioStatus.ENDED,
@@ -634,6 +736,7 @@ internal class PlaybackEngine(
                 voice = voice,
                 preparedItems = ready.size,
                 skim = req.skim,
+                translated = req.source != null,
             )
         onIdle()
     }
@@ -647,6 +750,7 @@ internal class PlaybackEngine(
         port.setPauseAtEndOfItem(false)
         port.clear()
         link.disconnect()
+        req?.source?.release()
         mutableState.value =
             AudioState(
                 status = AudioStatus.ERROR,
@@ -659,6 +763,7 @@ internal class PlaybackEngine(
                 error = error,
                 preparedItems = ready.size,
                 skim = req?.skim ?: false,
+                translated = req?.source != null,
             )
         onIdle()
     }
@@ -675,5 +780,11 @@ internal class PlaybackEngine(
 
         // What a sentence weighs in the cache (a bit over 20 s of 22 kHz speech): used to decide whether another one fits.
         private const val SENTENCE_ESTIMATE = 1_000_000L
+
+        // How long a sentence that is not made yet probably lasts, for a jump of 10 or 30 seconds: about fifteen characters a second.
+        private const val ESTIMATE_MS_PER_CHAR = 65L
+        private const val ESTIMATE_MIN_MS = 400L
+
+        private fun estimatedMs(item: SpeechItem): Long = (item.text.length * ESTIMATE_MS_PER_CHAR).coerceAtLeast(ESTIMATE_MIN_MS)
     }
 }

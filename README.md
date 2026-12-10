@@ -72,7 +72,8 @@ arriver en retard ou pas du tout (Samsung : Paramètres > Applications > Lectio 
 **Écouter** — uniquement avec des voix naturelles : une voix neuronale du téléphone si elle est assez bonne, sinon un modèle
 vocal téléchargé qui fonctionne hors ligne. Sans voix de qualité, l'audio reste désactivé : jamais de voix robotique. Phrase lue
 surlignée, vitesse de 0,8× à 2×, lecture en arrière-plan, minuterie de mise en veille, retour de 10 ou 30 secondes, dictionnaire
-de prononciation, survol audio. Chaque langue a sa voix : un texte anglais n'est jamais lu par une voix française.
+de prononciation, survol audio. Chaque langue a sa voix : un texte anglais n'est jamais lu par une voix française. Quand la
+traduction est affichée, la voix lit la traduction, avec la voix de cette langue.
 
 **Lire sur grand écran** — avec la mise en page « Pages », une tablette tenue en largeur ou un grand écran déplié affiche deux
 pages côte à côte, comme un livre ouvert ; on tourne les pages d'un toucher sur le bord ou d'un glissement. Les pages d'origine
@@ -111,7 +112,9 @@ programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vou
 voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée vous-même (désactivée par défaut, avec votre propre clé).
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
-sur lequel vous appuyez longuement pour en demander la traduction. Le tuteur envoie le passage affiché, le titre du document
+sur lequel vous appuyez longuement pour en demander la traduction. Quand la voix lit la traduction, le passage qu'elle
+prépare est envoyé de la même façon, y compris écran éteint, avec les quelques pages qui suivent si « Traduire quelques pages
+d'avance » est activé. Le tuteur envoie le passage affiché, le titre du document
 et celui de la section, et vos messages, seulement quand vous lui écrivez. Les repères IA du survol envoient la page où vous
 êtes, en entier (celle du livre pour un PDF, sinon un passage d'environ une page : elle peut dépasser ce que l'écran montre),
 avec le titre de sa partie et la fin du paragraphe qui la précède, quand vous appuyez sur « Demander à l'IA » ; si vous

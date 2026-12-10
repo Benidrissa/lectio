@@ -5,6 +5,7 @@ import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.TranslatedBlock
 import io.github.benidrissa.lectio.model.TranslatedOrigin
+import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.model.TranslationFailure
 import io.github.benidrissa.lectio.model.TranslationView
 import org.junit.Assert.assertEquals
@@ -30,6 +31,23 @@ class TranslatedTextTest {
         // From sentence 1 to sentence 2: both translated sentences.
         assertEquals(TextRange(0, merged.text.length), mapSourceRange(source, merged, TextRange(9, 25)))
         assertEquals(TextRange(29, split.text.length), mapSourceRange(source, split, TextRange(20, 28)))
+    }
+
+    @Test
+    fun theSpokenSentenceIsLookedForInTheTextThatIsDrawn() {
+        val view = viewOf(mapOf(0 to merged))
+        // The translation stands in place of the text: source sentence 2 is the second sentence of the translation.
+        assertEquals(TextRange(13, merged.text.length), shownSpokenRange(source, 2, TranslationDisplay.TRANSLATION, view))
+        // Source sentences 0 and 1 were merged: both are the first sentence of the translation.
+        assertEquals(TextRange(0, 12), shownSpokenRange(source, 1, TranslationDisplay.TRANSLATION, view))
+        // A heading or a caption read whole.
+        assertEquals(TextRange(0, merged.text.length), shownSpokenRange(source, -1, TranslationDisplay.TRANSLATION, view))
+        // The original is what carries the voice with both texts, with the original, and while the translation is not there.
+        val inSource = TextRange(18, source.text.length)
+        assertEquals(inSource, shownSpokenRange(source, 2, TranslationDisplay.BOTH, view))
+        assertEquals(inSource, shownSpokenRange(source, 2, TranslationDisplay.ORIGINAL, view))
+        assertEquals(inSource, shownSpokenRange(source, 2, TranslationDisplay.TRANSLATION, viewOf(emptyMap())))
+        assertEquals(inSource, shownSpokenRange(source, 2, TranslationDisplay.TRANSLATION, null))
     }
 
     @Test

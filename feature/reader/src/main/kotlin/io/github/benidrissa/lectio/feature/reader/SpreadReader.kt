@@ -186,12 +186,15 @@ internal fun SpreadReader(
         viewModel.consumeScrollRequest(request.token)
     }
 
-    // The pages follow the voice: they turn when the sentence being read is not entirely on them.
+    // The pages follow the voice: they turn when the sentence being read is not entirely on them. The sentence is looked for in
+    // the text that is drawn: the translation, when it stands in place of the text (and again when it arrives for that block).
     val spoken = state.spoken
-    LaunchedEffect(spoken, state.followVoice, state.followToken) {
+    val translation = env.translation
+    val spokenTranslation = spoken?.let { translation.view?.get(it.block) }
+    LaunchedEffect(spoken, state.followVoice, state.followToken, translation.display, spokenTranslation) {
         if (!state.followVoice || spoken == null) return@LaunchedEffect
         val index = spoken.block.coerceIn(0, lastIndex)
-        spread.ensureVisible(index, spokenRange(blocks[index], spoken.sentence))
+        spread.ensureVisible(index, shownSpokenRange(blocks[index], spoken.sentence, translation.display, translation.view))
     }
 
     // The bars lie over the top and the bottom of the pages: when the voice starts they give the text back, so that the sentence
@@ -276,12 +279,13 @@ internal fun SpreadReader(
         // read must not be left off them. A search match is not chased this way: the person may have read on since, and would be
         // pulled back to it.
         val latest by rememberUpdatedState(state)
+        val latestTranslation by rememberUpdatedState(translation)
         LaunchedEffect(spread, pagePixels) {
             val now = latest
             val voice = now.spoken
             if (voice != null && now.followVoice) {
                 val index = voice.block.coerceIn(0, lastIndex)
-                spread.ensureVisible(index, spokenRange(blocks[index], voice.sentence))
+                spread.ensureVisible(index, shownSpokenRange(blocks[index], voice.sentence, latestTranslation.display, latestTranslation.view))
             }
         }
         // Whatever changes where lines break: the width of a page, the text style, the margin that holds the marks of the questions.

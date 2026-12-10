@@ -112,8 +112,19 @@ internal fun spokenText(content: DocumentContent?, block: Int?, sentence: Int?):
             found.text.trim()
         }
     if (text.isBlank()) return null
-    return if (text.length <= MAX_SHOWN_CHARS) text else text.take(MAX_SHOWN_CHARS).trimEnd() + "…"
+    return shortenShown(text)
 }
+
+private fun shortenShown(text: String): String =
+    if (text.length <= MAX_SHOWN_CHARS) text else text.take(MAX_SHOWN_CHARS).trimEnd() + "…"
+
+/**
+ * The text to show in the large sentence. When the voice reads a translation, what is said is [AudioState.text]: the sentence of
+ * the stored document is the source text and would show the wrong language. Between two items that text is null, and so is the
+ * result, so that the sheet keeps the sentence it showed. Without a translation the sentence is looked up in the document.
+ */
+internal fun shownSpokenText(state: AudioState, content: DocumentContent?): String? =
+    if (state.translated) state.text?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortenShown) else spokenText(content, state.block, state.sentence)
 
 /**
  * Keeps the text of the document being listened to, so that the sentence can be looked up at every step of the voice without

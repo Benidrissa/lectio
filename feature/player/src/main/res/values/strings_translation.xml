@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The voice reads a translation made as the listening advances; it stopped because the translation waits for the person. -->
+    <string name="player_error_translation_stopped">La suite n\'a pas pu être traduite&#160;: la voix s\'est arrêtée à la dernière phrase traduite. Vérifiez la traduction dans le document (dépense à accepter, clé ou réseau), puis relancez l\'audio.</string>
+</resources>

@@ -181,7 +181,7 @@ internal val ReaderState.phoneTranslates: Boolean
     get() = (translation.engine?.engine ?: translation.availability?.engine) == AiEngineKind.LOCAL_MODEL
 
 /** A short line shown for a few seconds at the bottom of the text. */
-internal enum class ReaderNotice { MARK_HINT, NOTHING_TO_READ, AUDIO_FAILED, ZOOM_HINT }
+internal enum class ReaderNotice { MARK_HINT, NOTHING_TO_READ, AUDIO_FAILED, ZOOM_HINT, VOICE_WAITS_TRANSLATION }
 
 /**
  * Asks the list to show [block]. With [exact] the block goes to the top of the screen (table of contents); otherwise the list only
@@ -263,6 +263,14 @@ internal val ReaderState.direction: TranslationDirection?
 
 /** What the person chose for this document. */
 internal val ReaderState.display: TranslationDisplay get() = translation.doc.display
+
+/**
+ * The direction the voice reads in: set only while the translation is what the person has chosen to see ([display], not
+ * [shownDisplay]: opening the search shows the original for a moment and must not switch the voice). The voice follows the language
+ * of the text on screen; with [TranslationDisplay.BOTH] the original is the text of reference and the voice reads it.
+ */
+internal val ReaderState.voiceDirection: TranslationDirection?
+    get() = if (display == TranslationDisplay.TRANSLATION) direction else null
 
 /**
  * What the text shows now: the original while the search is open (the search works on the original text), and when the direction is

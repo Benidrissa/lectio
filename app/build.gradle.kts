@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.benidrissa.lectio"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 19
-        versionName = "0.4.10"
+        versionCode = 20
+        versionName = "0.4.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each on-device test starts from a clean app, so one test's documents or crash cannot disturb the next.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
