@@ -704,16 +704,37 @@ internal object PdfFigures {
             if (keep) kept.add(r) else dropped.add(r)
         }
         for (r in dropped) release(r, lines, kept)
-        return result(scene, kept)
+        // A figure that lies inside another one is part of it: shown apart, the same piece of the page would be shown twice.
+        val shown = ArrayList<Region>(kept.size)
+        for (r in kept.sortedByDescending { it.box.area }) {
+            val outer = shown.firstOrNull { o -> !o.plate && !r.plate && o.box.covers(r.box) >= NESTED }
+            if (outer == null) {
+                shown.add(r)
+                continue
+            }
+            outer.pictures.addAll(r.pictures)
+            if (outer.caption.isEmpty()) {
+                outer.caption = r.caption
+                outer.side = r.side
+            } else {
+                // Its own caption goes back to the page, where it is read as a caption.
+                for (c in r.caption) c.taken = false
+            }
+        }
+        return result(scene, shown)
     }
 
-    /** True when [r] holds little but lines of words: several of them, of several words each, covering a good part of it. */
+    /**
+     * True when [r] holds little but lines of words: several of them, of several words each, covering a good part of it. The rows
+     * of a table shown as a picture are numbers, not words: they do not count.
+     */
     private fun textFilled(r: Region, scene: Scene): Boolean {
         var inside = 0
         var words = 0
         var covered = 0f
         for (line in scene.lines) {
             if (!r.box.holds(line.centerX, line.centerY)) continue
+            if (line.letters * 10 < 6 * line.l.text.count { !it.isWhitespace() }) continue
             inside++
             words += line.words
             covered += (line.right - line.left) * (line.boxBottom - line.boxTop)
@@ -2065,6 +2086,9 @@ internal object PdfFigures {
 
     /** A figure this share of the page or more is not an ornament that comes back at the same place. */
     private const val PLACED_SHARE = 0.5f
+
+    /** A figure this much inside another is part of it. */
+    private const val NESTED = 0.8f
 
     /** How far from what is drawn, in sizes of the type, a line may stand and still be one of its labels. */
     private const val GROW_REACH_EMS = 5f
