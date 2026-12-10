@@ -56,7 +56,7 @@ fun AudioPlayerSheet(
         value = null
         value = cache.get(state.documentId)
     }
-    val sentence = rememberShownSentence(state, spokenText(content, state.block, state.sentence))
+    val sentence = rememberShownSentence(state, shownSpokenText(state, content))
     val now = rememberTickingNow(state.sleepTimerEndsAt)
 
     // The voice's own factor, when the state does not carry it: the list of voices holds the measure made on this phone.

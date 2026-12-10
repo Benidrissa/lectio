@@ -5,7 +5,9 @@ import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.TranslatedBlock
 import io.github.benidrissa.lectio.model.TranslatedOrigin
+import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.model.TranslationView
+import io.github.benidrissa.lectio.model.asBlock
 import io.github.benidrissa.lectio.model.firstSourceSentence
 import io.github.benidrissa.lectio.model.sentenceAt
 import io.github.benidrissa.lectio.model.targetSentence
@@ -50,6 +52,19 @@ internal fun mapDimFrom(source: Block, translation: TranslatedBlock, dimFrom: In
     val target = translation.targetSentence(sentence)
     val merged = sentence > 0 && translation.targetSentence(sentence - 1) == target
     return if (merged) translation.sentenceStarts.getOrNull(target + 1) else translation.sentenceStarts[target]
+}
+
+/**
+ * The characters that hold the sentence the voice is on ([sentence] of the source [block], -1 for the whole block), in the text that
+ * is drawn for the block: when the translation stands in place of the text and is there, those of the translated sentence that
+ * carries it; else those of the source. The pages of the two-page reader turn on this range.
+ */
+internal fun shownSpokenRange(block: Block, sentence: Int, display: TranslationDisplay, view: TranslationView?): TextRange {
+    if (display == TranslationDisplay.TRANSLATION && block.isTranslatable) {
+        val written = view?.get(block.index)?.takeIf { it.isWritten }
+        if (written != null) return spokenRange(written.asBlock(block), if (sentence < 0) -1 else written.targetSentence(sentence))
+    }
+    return spokenRange(block, sentence)
 }
 
 /** The source sentence that a touch at [offset] of the translated text stands for. */

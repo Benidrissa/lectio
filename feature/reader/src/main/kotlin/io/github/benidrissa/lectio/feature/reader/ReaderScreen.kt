@@ -650,6 +650,7 @@ private fun ReaderLoaded(
                                 ReaderNotice.NOTHING_TO_READ -> R.string.reader_nothing_to_read
                                 ReaderNotice.AUDIO_FAILED -> R.string.reader_audio_failed
                                 ReaderNotice.ZOOM_HINT -> R.string.reader_zoom_hint
+                                ReaderNotice.VOICE_WAITS_TRANSLATION -> R.string.reader_voice_waits_translation
                             },
                         ),
                     )

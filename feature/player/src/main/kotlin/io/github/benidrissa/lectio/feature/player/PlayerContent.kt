@@ -173,7 +173,8 @@ internal fun AudioPlayerContent(
             SpeedCard(state, controller)
             SleepCard(state, controller, now)
             VoiceCard(state, onOpenVoices)
-            PrepareCard(state, controller, voiceFactor)
+            // A translation is made as the listening advances and never for a whole document: there is nothing to prepare ahead.
+            if (!state.translated) PrepareCard(state, controller, voiceFactor)
         }
         EvidenceCard(evidence, onOpenSources)
     }

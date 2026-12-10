@@ -27,6 +27,7 @@ import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.Technique
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.TranslationDirection
 import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.model.TranslationProblem
 import io.github.benidrissa.lectio.model.Translator
@@ -47,13 +48,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
+
+/** How long the voice that a plan starts by itself waits to know the display chosen for the document (a file read once). */
+private const val STORED_DISPLAY_WAIT_MILLIS = 1_000L
 
 /**
  * Everything the reader does besides drawing: loading, the position, the blocks seen, the skim mode, the voice, search, the display
@@ -74,7 +83,7 @@ internal class ReaderViewModel(
     private val voices: VoiceRepository,
     private val pronunciation: PronunciationRepository,
     private val settingsRepository: SettingsRepository,
-    translator: Translator = UnavailableTranslator,
+    private val translator: Translator = UnavailableTranslator,
     ai: AiManager? = null,
     keyStore: KeySentenceStore = MemoryKeySentenceStore(),
     scopeOverride: CoroutineScope? = null,
@@ -113,6 +122,13 @@ internal class ReaderViewModel(
     private var markHintShown = false
     private var skimWarningShown = false
     private var lastAudioError: AudioError? = null
+
+    /** The direction of the last request this view model started for the voice: null when it read the original. */
+    private var startedDirection: TranslationDirection? = null
+
+    /** The sentence the voice said last, and where it stopped because the translation could not go on: the place to take up from. */
+    private var lastSpoken: Spoken? = null
+    private var stoppedAt: Spoken? = null
     private var sessionMinutes = 0
     private var tokenCounter = 0L
     private val activeTime = ActiveTimeTracker()
@@ -246,7 +262,19 @@ internal class ReaderViewModel(
         translation.start()
         keySentences.follow()
         scheduleZoomHint()
-        if (plan.listen && !_state.value.audioActive) offerVoice()
+        if (plan.listen && !_state.value.audioActive) {
+            awaitStoredDisplay()
+            offerVoice()
+        }
+    }
+
+    /**
+     * The display chosen for this document, read before the voice is offered by itself: it decides which text the voice reads, and
+     * the voice must not start on the original only to start again on the translation a moment later.
+     */
+    private suspend fun awaitStoredDisplay() {
+        val stored = safe { withTimeoutOrNull(STORED_DISPLAY_WAIT_MILLIS) { translator.document(documentId).first() } } ?: return
+        _state.update { it.copy(translation = it.translation.copy(doc = stored)) }
     }
 
     private fun startObservers() {
@@ -257,6 +285,8 @@ internal class ReaderViewModel(
         }
         scope.launch { questions.observe(documentId).catch { emit(emptyList()) }.collect { applyQuestions(it) } }
         scope.launch { audio.state.collect { applyAudio(it) } }
+        // The first value is the default display, before the stored one has been read: it says nothing about what the person chose.
+        scope.launch { _state.map { it.voiceDirection }.distinctUntilChanged().drop(1).collect { followDisplay(it) } }
     }
 
     /** Absolute path of a picture of the document, named by a block. */
@@ -583,13 +613,35 @@ internal class ReaderViewModel(
     }
 
     private suspend fun offerVoice() {
-        val language = _state.value.document?.language ?: return
+        val language = voiceLanguage(_state.value) ?: return
         val readiness = readinessFor(language)
         if (readiness.availability == AudioAvailability.READY) {
-            startAudio(viewportFirst)
+            // After a stop for the translation, the voice takes up at the sentence it had reached, unless the person moved since.
+            val again = stoppedAt
+            if (again != null) startAudio(again.block, again.sentence) else startAudio(viewportFirst)
         } else {
             _state.update { it.copy(sheet = ReaderSheet.NoVoice(readiness)) }
         }
+    }
+
+    /** The language the voice is asked for: the one of the translation when it is displayed, else the document's own. */
+    private fun voiceLanguage(state: ReaderState): String? = state.voiceDirection?.target ?: state.document?.language
+
+    /**
+     * The voice follows the language of the text on screen while it is on. It is compared with what the player does, not with the
+     * previous value: a reader reopened while the voice already reads the translation sees the stored display arrive a moment after
+     * the default, and must not restart a voice that is already right.
+     */
+    private suspend fun followDisplay(wanted: TranslationDirection?) {
+        val audioState = audio.state.value
+        if (!audioState.isActive || audioState.documentId != documentId) return
+        val differs = audioState.translated != (wanted != null) || (startedDirection != null && startedDirection != wanted)
+        if (!differs) return
+        val paused = audioState.status == AudioStatus.PAUSED
+        val spoken = _state.value.spoken
+        startAudio(spoken?.block ?: viewportFirst, spoken?.sentence ?: 0)
+        // A voice the person had paused changes language and stays silent.
+        if (paused) safe { audio.pause() }
     }
 
     private suspend fun readinessFor(language: String): VoiceReadiness =
@@ -624,12 +676,14 @@ internal class ReaderViewModel(
     }
 
     /** Builds what the voice says from [fromBlock] and starts it. Also used to restart it when the skim mode changes. */
-    private suspend fun startAudio(fromBlock: Int) {
+    private suspend fun startAudio(fromBlock: Int, fromSentence: Int = 0) {
         val snapshot = _state.value
         val document = snapshot.document ?: return
         val content = snapshot.content ?: return
         val part = snapshot.part
-        val language = spokenLanguage(document.language)
+        // With the translation displayed the voice reads it, in the language of the translation.
+        val direction = snapshot.voiceDirection
+        val language = direction?.target ?: spokenLanguage(document.language)
         // The voice reads the part chosen for the session: from its start at the earliest, and no further than its end.
         val start = if (part != null && fromBlock < part.first) part.first else fromBlock
         val dictionary = safe { pronunciation.all() } ?: emptyList()
@@ -640,9 +694,33 @@ internal class ReaderViewModel(
             showNotice(ReaderNotice.NOTHING_TO_READ)
             return
         }
+        val startIndex =
+            if (fromSentence > 0) {
+                items.indexOfFirst { it.block > start || (it.block == start && maxOf(it.sentence, 0) >= fromSentence) }.coerceAtLeast(0)
+            } else {
+                0
+            }
+        val source =
+            direction?.let { TranslatedSpeech(documentId, it, content, items, dictionary, translator, coach, settingsRepository, compute) }
+        // A request that fails like the one before it is told about again; the place of an earlier stop has served, and what
+        // an earlier request said last is not where this one will have got to.
+        lastAudioError = null
+        stoppedAt = null
+        lastSpoken = null
         val started =
             try {
-                audio.start(AudioRequest(documentId, document.title, language, items, startIndex = 0, skim = skim))
+                audio.start(
+                    AudioRequest(
+                        documentId = documentId,
+                        title = document.title,
+                        language = language,
+                        items = items,
+                        startIndex = startIndex,
+                        skim = skim,
+                        source = source,
+                    ),
+                )
+                startedDirection = direction
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -661,6 +739,7 @@ internal class ReaderViewModel(
         val mine = audioState.isActive && audioState.documentId == documentId
         audioPlaying = mine && audioState.status == AudioStatus.PLAYING
         val spoken = if (mine) audioState.block?.let { Spoken(it, audioState.sentence ?: -1) } else null
+        if (spoken != null) lastSpoken = spoken
         _state.update { current ->
             current.copy(
                 audioActive = mine,
@@ -675,7 +754,7 @@ internal class ReaderViewModel(
             lastAudioError = error
             if (error == AudioError.NO_VOICE) {
                 // The player only knows that no voice was found: ask again, to say which language is missing a voice.
-                val language = _state.value.document?.language
+                val language = voiceLanguage(_state.value)
                 scope.launch {
                     val readiness = readinessFor(language ?: "")
                     // Asking the voices can take a moment: a sheet the person opened meanwhile is not replaced.
@@ -687,6 +766,9 @@ internal class ReaderViewModel(
                         _state.update { it.copy(sheet = ReaderSheet.NoVoice(readiness)) }
                     }
                 }
+            } else if (error == AudioError.TRANSLATION_STOPPED) {
+                stoppedAt = lastSpoken
+                showNotice(ReaderNotice.VOICE_WAITS_TRANSLATION)
             } else {
                 showNotice(ReaderNotice.AUDIO_FAILED)
             }
@@ -707,6 +789,8 @@ internal class ReaderViewModel(
 
     /** The person scrolled by hand: the list stops following the voice. */
     fun onUserScrolled() {
+        // The person has gone elsewhere: a voice that had stopped starts from what they look at, not from where it stopped.
+        stoppedAt = null
         if (_state.value.followVoice) _state.update { it.copy(followVoice = false) }
     }
 
@@ -757,6 +841,7 @@ internal class ReaderViewModel(
 
     /** Table of contents: puts [block] at the top of the screen. */
     fun jumpTo(block: Int) {
+        stoppedAt = null
         val token = nextToken()
         _state.update { it.copy(scrollRequest = ScrollRequest(block, token, exact = true), sheet = null, followVoice = false) }
     }

@@ -18,15 +18,52 @@ enum class SpeechKind {
 /** One thing the voice says: usually one sentence. [sentence] is -1 when the item is not one sentence of the block. */
 data class SpeechItem(val block: Int, val sentence: Int, val text: String, val kind: SpeechKind = SpeechKind.TEXT)
 
+/** What a [SpeechSource] answers for one item of a request. */
+sealed interface SpeechAnswer {
+    /** Say [spoken]. [shown] is the same sentence as it is written, for the screen that shows what the voice says. */
+    data class Say(val spoken: String, val shown: String = spoken) : SpeechAnswer
+
+    /** Nothing to say for this item: its text went with an earlier one (two sentences that a translation made into one). */
+    data object Skip : SpeechAnswer
+
+    /**
+     * The text cannot be had without the person (a translation that waits for them). The voice says what it already holds, then
+     * the request ends with [AudioError.TRANSLATION_STOPPED]; playing again asks for this item once more.
+     */
+    data object Stop : SpeechAnswer
+}
+
+/**
+ * Gives the text of the items of a request one at a time, shortly before each is said, when it is not known at the start: a
+ * translation that is made as the listening advances. The items keep the block and sentence numbers of the document, so the
+ * highlight, a touch on a sentence and the position work as they do without it; only what is said changes.
+ *
+ * The player asks for one item at a time, in order from where it plays, and no more than about a minute ahead of the listener. It
+ * never asks for the whole request ([AudioController.prepareAll] does nothing then).
+ */
+interface SpeechSource {
+    /**
+     * The text of item [index] of the request, [item] being that item. May take as long as the text takes to exist: the player
+     * shows [AudioStatus.BUFFERING] if the listener gets there first. Must end by itself, with [SpeechAnswer.Stop] when the text
+     * will not come.
+     */
+    suspend fun textFor(index: Int, item: SpeechItem): SpeechAnswer
+
+    /** The request is over (ended, stopped, failed or replaced): what was held for it is let go. It may be asked again afterwards. */
+    fun release() {}
+}
+
 data class AudioRequest(
     val documentId: String,
     val title: String,
-    /** ISO 639-1 language of the text, to choose the voice. */
+    /** ISO 639-1 language of what is said, to choose the voice: the language of [items], or of what [source] gives. */
     val language: String,
     val items: List<SpeechItem>,
     val startIndex: Int = 0,
     /** True for the audio skim: only the skeleton is in [items]. */
     val skim: Boolean = false,
+    /** When set, the text of each item is asked from it instead of being taken from [items]: the voice reads a translation. */
+    val source: SpeechSource? = null,
 )
 
 enum class AudioStatus { IDLE, PREPARING, PLAYING, PAUSED, BUFFERING, ENDED, ERROR }
@@ -36,6 +73,12 @@ enum class AudioError {
     NO_VOICE,
     VOICE_FAILED,
     STORAGE_FULL,
+
+    /**
+     * The voice reads a translation and the rest could not be translated without the person (a spending pause, a key, no
+     * network for too long). It stopped after the last translated sentence; the reader says what the translation waits for.
+     */
+    TRANSLATION_STOPPED,
     OTHER,
 }
 
@@ -57,6 +100,13 @@ data class AudioState(
     /** How many items from the start are already generated and cached. */
     val preparedItems: Int = 0,
     val skim: Boolean = false,
+    /**
+     * True when the voice reads a translation made as the listening advances ([AudioRequest.source]): what it says is in [text],
+     * not in the document, and the whole request cannot be prepared ahead.
+     */
+    val translated: Boolean = false,
+    /** With [translated], the sentence being spoken as it is written. Null between items, and always null without [translated]. */
+    val text: String? = null,
 ) {
     val isActive: Boolean get() = status != AudioStatus.IDLE && status != AudioStatus.ENDED && status != AudioStatus.ERROR
 }

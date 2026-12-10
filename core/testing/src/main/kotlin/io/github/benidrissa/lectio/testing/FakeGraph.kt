@@ -519,6 +519,7 @@ class FakeAudio : AudioController {
                 sentence = item?.sentence,
                 speed = _state.value.speed,
                 skim = request.skim,
+                translated = request.source != null,
             )
     }
 

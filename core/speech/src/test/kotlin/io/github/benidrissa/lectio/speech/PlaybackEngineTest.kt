@@ -3,8 +3,10 @@ package io.github.benidrissa.lectio.speech
 import io.github.benidrissa.lectio.model.AudioError
 import io.github.benidrissa.lectio.model.AudioRequest
 import io.github.benidrissa.lectio.model.AudioStatus
+import io.github.benidrissa.lectio.model.SpeechAnswer
 import io.github.benidrissa.lectio.model.SpeechItem
 import io.github.benidrissa.lectio.model.SpeechKind
+import io.github.benidrissa.lectio.model.SpeechSource
 import io.github.benidrissa.lectio.model.VoiceInfo
 import io.github.benidrissa.lectio.speech.audio.AudioCache
 import io.github.benidrissa.lectio.speech.audio.ClipProvider
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -68,8 +71,31 @@ class PlaybackEngineTest {
     private fun items(count: Int, kind: SpeechKind = SpeechKind.TEXT): List<SpeechItem> =
         List(count) { SpeechItem(block = it / 3, sentence = it % 3, text = "%03d".format(it) + "x".repeat(97), kind = kind) }
 
-    private fun request(items: List<SpeechItem>, start: Int = 0, id: String = "doc") =
-        AudioRequest(documentId = id, title = "Un document", language = "fr", items = items, startIndex = start)
+    private fun request(items: List<SpeechItem>, start: Int = 0, id: String = "doc", source: SpeechSource? = null) =
+        AudioRequest(documentId = id, title = "Un document", language = "fr", items = items, startIndex = start, source = source)
+
+    /**
+     * A source of text that answers from a script. Unless told otherwise it gives, for item 7, a sentence of 100 characters that
+     * starts with "dit 007" (2 s of sound, like the items) and is shown as "montré 7".
+     */
+    private class FakeSource : SpeechSource {
+        val asked = mutableListOf<Int>()
+        var released = 0
+        var answer: suspend (Int, SpeechItem) -> SpeechAnswer = { index, _ -> said(index) }
+
+        override suspend fun textFor(index: Int, item: SpeechItem): SpeechAnswer {
+            asked += index
+            return answer(index, item)
+        }
+
+        override fun release() {
+            released++
+        }
+
+        companion object {
+            fun said(index: Int): SpeechAnswer = SpeechAnswer.Say("dit %03d".format(index) + "y".repeat(93), "montré $index")
+        }
+    }
 
     @Test
     fun `without a ready voice nothing is played and the state says NO_VOICE`() =
@@ -638,5 +664,323 @@ class PlaybackEngineTest {
             assertEquals(AudioStatus.PLAYING, h.engine.state.value.status)
             assertEquals(1.25f, h.engine.state.value.speed)
             assertTrue(h.savedSpeeds.isEmpty())
+        }
+
+    // ---- a source of text: the voice reads a translation made as the listening advances -------------------------------------
+
+    @Test
+    fun `with a source of text the voice says what the source gives, never the text of the items`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(5), source = source))
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1, 2, 3, 4), source.asked)
+            assertEquals(5, h.synth.texts.size)
+            assertTrue(h.synth.texts.all { it.startsWith("dit ") })
+            val s = h.engine.state.value
+            assertEquals(AudioStatus.PLAYING, s.status)
+            assertTrue(s.translated)
+            assertEquals("montré 0", s.text)
+            // The numbers of the document are kept: the highlight and the position do not change.
+            assertEquals(0, s.block)
+            assertEquals(0, s.sentence)
+            assertEquals(5, s.total)
+            h.port.finishCurrent()
+            assertEquals("montré 1", h.engine.state.value.text)
+            assertEquals(1, h.engine.state.value.sentence)
+        }
+
+    @Test
+    fun `without a source the state carries no text of its own`() =
+        runTest {
+            val h = harness()
+            h.engine.start(request(items(5)))
+            advanceUntilIdle()
+            assertFalse(h.engine.state.value.translated)
+            assertNull(h.engine.state.value.text)
+        }
+
+    @Test
+    fun `the source is asked no further than the generator runs ahead of the listener`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(40), source = source))
+            advanceUntilIdle()
+            assertEquals((0..15).toList(), source.asked)
+            repeat(2) { h.port.finishCurrent() }
+            advanceUntilIdle()
+            assertEquals((0..17).toList(), source.asked)
+        }
+
+    @Test
+    fun `prepare all does nothing with a source of text`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(40), start = 5, source = source))
+            advanceUntilIdle()
+            h.engine.prepareAll()
+            advanceUntilIdle()
+            assertEquals((5..20).toList(), source.asked)
+            assertEquals(16, h.engine.state.value.preparedItems)
+        }
+
+    @Test
+    fun `an item the source skips keeps its place as a silence and the screen keeps the sentence before`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            source.answer = { index, _ -> if (index == 1) SpeechAnswer.Skip else FakeSource.said(index) }
+            h.engine.start(request(items(3), source = source))
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1, 2), h.port.queuedIndices)
+            // Nothing was asked of the voice for the skipped item.
+            assertEquals(2, h.synth.texts.size)
+            h.port.finishCurrent()
+            assertEquals(1, h.engine.state.value.index)
+            assertEquals("montré 0", h.engine.state.value.text)
+            h.port.finishCurrent()
+            assertEquals("montré 2", h.engine.state.value.text)
+        }
+
+    @Test
+    fun `while the source waits for a text the state is BUFFERING, and the voice goes on when it comes`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            val gate = CompletableDeferred<Unit>()
+            source.answer = { index, _ ->
+                if (index == 2) gate.await()
+                FakeSource.said(index)
+            }
+            h.engine.start(request(items(5), source = source))
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1), h.port.queuedIndices)
+            repeat(2) { h.port.finishCurrent() }
+            assertEquals(AudioStatus.BUFFERING, h.engine.state.value.status)
+            assertNull(h.engine.state.value.error)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(AudioStatus.PLAYING, h.engine.state.value.status)
+            assertEquals(2, h.engine.state.value.index)
+            assertEquals(listOf(0, 1, 2, 3, 4), h.port.queuedIndices)
+        }
+
+    @Test
+    fun `a source that stops lets the player say what it holds, then the request ends with TRANSLATION_STOPPED`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            source.answer = { index, _ -> if (index >= 3) SpeechAnswer.Stop else FakeSource.said(index) }
+            h.engine.start(request(items(6), source = source))
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1, 2), h.port.queuedIndices)
+            assertEquals(AudioStatus.PLAYING, h.engine.state.value.status)
+            assertNull(h.engine.state.value.error)
+            repeat(2) { h.port.finishCurrent() }
+            assertEquals(AudioStatus.PLAYING, h.engine.state.value.status)
+            h.port.finishCurrent()
+            val s = h.engine.state.value
+            assertEquals(AudioStatus.ERROR, s.status)
+            assertEquals(AudioError.TRANSLATION_STOPPED, s.error)
+            // The first sentence that was not said: playing again starts there.
+            assertEquals(3, s.index)
+            assertEquals(listOf(0, 1, 2, 3), source.asked)
+            assertEquals(1, source.released)
+            assertEquals(h.link.connects, h.link.disconnects)
+        }
+
+    @Test
+    fun `a source that stops at the first sentence ends the request at once`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            source.answer = { _, _ -> SpeechAnswer.Stop }
+            h.engine.start(request(items(6), start = 2, source = source))
+            advanceUntilIdle()
+            val s = h.engine.state.value
+            assertEquals(AudioStatus.ERROR, s.status)
+            assertEquals(AudioError.TRANSLATION_STOPPED, s.error)
+            assertEquals(2, s.index)
+            assertTrue(h.port.queue.isEmpty())
+            assertTrue(h.synth.texts.isEmpty())
+        }
+
+    @Test
+    fun `a source that stops after the player ran dry ends the request at once`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            val gate = CompletableDeferred<Unit>()
+            source.answer = { index, _ ->
+                if (index == 1) {
+                    gate.await()
+                    SpeechAnswer.Stop
+                } else {
+                    FakeSource.said(index)
+                }
+            }
+            h.engine.start(request(items(4), source = source))
+            advanceUntilIdle()
+            h.port.finishCurrent()
+            assertEquals(AudioStatus.BUFFERING, h.engine.state.value.status)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(AudioStatus.ERROR, h.engine.state.value.status)
+            assertEquals(AudioError.TRANSLATION_STOPPED, h.engine.state.value.error)
+            assertEquals(1, h.engine.state.value.index)
+        }
+
+    @Test
+    fun `playing again after a stop asks the source again, from the first sentence that was not said`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            var stopped = true
+            source.answer = { index, _ -> if (stopped && index >= 3) SpeechAnswer.Stop else FakeSource.said(index) }
+            h.engine.start(request(items(6), source = source))
+            advanceUntilIdle()
+            repeat(3) { h.port.finishCurrent() }
+            assertEquals(AudioError.TRANSLATION_STOPPED, h.engine.state.value.error)
+            // The person has done what the translation waited for.
+            stopped = false
+            h.engine.play()
+            advanceUntilIdle()
+            val s = h.engine.state.value
+            assertEquals(AudioStatus.PLAYING, s.status)
+            assertNull(s.error)
+            assertEquals(3, s.index)
+            assertEquals("montré 3", s.text)
+            assertEquals(listOf(3, 4, 5), h.port.queuedIndices)
+            assertEquals(listOf(0, 1, 2, 3, 3, 4, 5), source.asked)
+            // Let go once, when it stopped: the same source serves the request that is played again.
+            assertEquals(1, source.released)
+        }
+
+    @Test
+    fun `a jump outside the queue after a stop asks the source there and goes on`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            source.answer = { index, _ -> if (index in 3..9) SpeechAnswer.Stop else FakeSource.said(index) }
+            h.engine.start(request(items(40), source = source))
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1, 2), h.port.queuedIndices)
+            h.engine.seekTo(20)
+            advanceUntilIdle()
+            val s = h.engine.state.value
+            assertEquals(AudioStatus.PLAYING, s.status)
+            assertNull(s.error)
+            assertEquals(20, s.index)
+            assertEquals("montré 20", s.text)
+            assertEquals(20, h.port.queuedIndices.first())
+        }
+
+    @Test
+    fun `a source that fails is a stop, not a crash`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            source.answer = { _, _ -> throw IllegalStateException("the translator broke") }
+            h.engine.start(request(items(3), source = source))
+            advanceUntilIdle()
+            assertEquals(AudioStatus.ERROR, h.engine.state.value.status)
+            assertEquals(AudioError.TRANSLATION_STOPPED, h.engine.state.value.error)
+        }
+
+    @Test
+    fun `a source that runs out of its own time is a stop, and the player does not wait for ever`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            source.answer = { _, _ -> withTimeout(1_000) { CompletableDeferred<SpeechAnswer>().await() } }
+            h.engine.start(request(items(3), source = source))
+            advanceUntilIdle()
+            assertEquals(AudioStatus.ERROR, h.engine.state.value.status)
+            assertEquals(AudioError.TRANSLATION_STOPPED, h.engine.state.value.error)
+        }
+
+    @Test
+    fun `back and forward do not ask the source for sentences that are not made`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(40), start = 20, source = source))
+            advanceUntilIdle()
+            assertEquals((20..35).toList(), source.asked)
+            // Nothing before the start is made: each sentence of 100 characters is taken for 6,5 s, so 30 s are five sentences.
+            h.engine.rewind(30)
+            advanceUntilIdle()
+            assertEquals(15, h.engine.state.value.index)
+            assertEquals(AudioStatus.PLAYING, h.engine.state.value.status)
+            // The source was asked from where the jump landed, and for nothing before it.
+            assertEquals(15, source.asked.drop(16).min())
+            assertEquals((20..35).toList() + (15..30).toList(), source.asked)
+        }
+
+    @Test
+    fun `a request that ends lets go of its source`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(2), source = source))
+            advanceUntilIdle()
+            assertEquals(0, source.released)
+            repeat(2) { h.port.finishCurrent() }
+            assertEquals(AudioStatus.ENDED, h.engine.state.value.status)
+            assertTrue(h.engine.state.value.translated)
+            assertEquals(1, source.released)
+        }
+
+    @Test
+    fun `a request that is stopped lets go of its source`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(5), source = source))
+            advanceUntilIdle()
+            h.engine.stop()
+            advanceUntilIdle()
+            assertEquals(1, source.released)
+            assertFalse(h.engine.state.value.translated)
+        }
+
+    @Test
+    fun `a request that is replaced lets go of its source`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            h.engine.start(request(items(5), source = source))
+            advanceUntilIdle()
+            h.engine.start(request(items(5), id = "other"))
+            advanceUntilIdle()
+            assertEquals(1, source.released)
+            assertFalse(h.engine.state.value.translated)
+            assertNull(h.engine.state.value.text)
+        }
+
+    @Test
+    fun `a request replaced while its source waits never speaks for it`() =
+        runTest {
+            val h = harness()
+            val source = FakeSource()
+            val gate = CompletableDeferred<Unit>()
+            source.answer = { index, _ ->
+                gate.await()
+                FakeSource.said(index)
+            }
+            h.engine.start(request(items(5), source = source))
+            advanceUntilIdle()
+            assertEquals(AudioStatus.PREPARING, h.engine.state.value.status)
+            h.engine.start(request(items(5), id = "other"))
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("other", h.engine.state.value.documentId)
+            assertEquals(AudioStatus.PLAYING, h.engine.state.value.status)
+            assertTrue(h.synth.texts.none { it.startsWith("dit ") })
+            assertEquals(listOf(0), source.asked)
         }
 }

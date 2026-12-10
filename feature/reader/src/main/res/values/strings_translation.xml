@@ -108,4 +108,5 @@
     <string name="reader_tr_peek_others">Autres sens&#160;: %1$s</string>
     <string name="reader_tr_peek_from_here">Traduire à partir d\'ici</string>
     <string name="reader_tr_peek_close">Fermer</string>
+    <string name="reader_voice_waits_translation">La voix s\'est arrêtée&#160;: la suite n\'a pas pu être traduite (dépense à accepter, clé ou réseau). Vérifiez la traduction, puis relancez l\'audio.</string>
 </resources>

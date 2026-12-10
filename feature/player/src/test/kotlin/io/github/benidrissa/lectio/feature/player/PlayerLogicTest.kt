@@ -140,6 +140,8 @@ class PlayerLogicTest {
         assertTrue(AudioState(status = AudioStatus.ERROR, error = AudioError.VOICE_FAILED).canRetry())
         assertTrue(AudioState(status = AudioStatus.ERROR, error = AudioError.OTHER).canRetry())
         assertFalse(AudioState(status = AudioStatus.ERROR, error = AudioError.NO_VOICE).canRetry())
+        assertTrue(AudioState(status = AudioStatus.ERROR, error = AudioError.TRANSLATION_STOPPED).canRetry())
+        assertFalse(AudioError.TRANSLATION_STOPPED.isAboutVoice())
         assertFalse(AudioState(status = AudioStatus.PLAYING, error = AudioError.STORAGE_FULL).canRetry())
         assertTrue(AudioError.NO_VOICE.isAboutVoice())
         assertTrue(AudioError.VOICE_FAILED.isAboutVoice())
@@ -185,6 +187,22 @@ class PlayerLogicTest {
         // The image block has no text.
         val image = article.blocks.first { it.image != null }
         assertNull(spokenText(article, image.index, null))
+    }
+
+    @Test fun aTranslationIsShownFromTheStateAndNeverFromTheDocument() {
+        val translated = AudioState(status = AudioStatus.PLAYING, block = 4, sentence = 1, translated = true, text = "  La lecture rapide promet beaucoup.  ")
+        assertEquals("La lecture rapide promet beaucoup.", shownSpokenText(translated, article))
+        // Between two items the text is null: nothing is shown, not the source sentence, so that the sheet keeps the last one.
+        assertNull(shownSpokenText(translated.copy(text = null), article))
+        assertNull(shownSpokenText(translated.copy(text = "  "), article))
+        val long = shownSpokenText(translated.copy(text = "mot ".repeat(400)), article)
+        assertTrue(long!!.length <= 701 && long.endsWith("…"))
+    }
+
+    @Test fun withoutATranslationTheSentenceComesFromTheDocument() {
+        val plain = AudioState(status = AudioStatus.PLAYING, block = 4, sentence = 1, text = "ignored")
+        assertEquals(spokenText(article, 4, 1), shownSpokenText(plain, article))
+        assertNull(shownSpokenText(plain, null))
     }
 
     @Test fun aVeryLongBlockIsCut() {

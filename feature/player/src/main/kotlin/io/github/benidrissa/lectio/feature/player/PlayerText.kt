@@ -14,6 +14,7 @@ internal fun AudioError.messageRes(): Int =
         AudioError.NO_VOICE -> R.string.player_error_no_voice_for_language
         AudioError.VOICE_FAILED -> R.string.player_error_voice_failed
         AudioError.STORAGE_FULL -> R.string.player_error_storage_full
+        AudioError.TRANSLATION_STOPPED -> R.string.player_error_translation_stopped
         AudioError.OTHER -> R.string.player_error_other
     }
 

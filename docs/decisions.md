@@ -175,7 +175,8 @@ une seule colonne.
 ## 18. Une voix par langue, et la langue des documents
 
 Une voix se choisit par langue : une voix française ne lit jamais un texte anglais, et Lectio ne se rabat pas sur une voix
-robotique (voir 7). Le premier retour d'usage l'a montré : avec une voix choisie pour le français, l'écoute d'un document dans
+robotique (voir 7). Une traduction lue à voix haute est un texte dans la langue de la traduction : elle est lue par la voix
+choisie pour cette langue. Le premier retour d'usage l'a montré : avec une voix choisie pour le français, l'écoute d'un document dans
 une autre langue demandait « une voix » sans dire pour quelle langue, et le choix semblait perdu. Le message nomme maintenant la
 langue du document et celles qui ont déjà une voix.
 
@@ -331,9 +332,32 @@ Trois affichages, retenus pour chaque document : le texte d'origine, la traducti
 traduction). Un appui long sur un passage en montre la traduction et le sens du mot touché, sans changer d'affichage ; il
 n'existe qu'une fois la traduction activée au moins une fois, et il envoie alors ce passage même quand le texte d'origine est
 affiché : c'est la seule exception à « rien n'est envoyé tant que l'original est affiché ». Le code,
-les formules, les images et les références bibliographiques ne sont pas traduits. La recherche porte sur le texte d'origine, et
-la voix lit le texte d'origine. Les traductions sont enregistrées dans le dossier du document : elles sont supprimées avec lui
-et voyagent avec la sauvegarde chiffrée (voir 9).
+les formules, les images et les références bibliographiques ne sont pas traduits. La recherche porte sur le texte d'origine ; la voix
+suit le texte à l'écran : quand la traduction est affichée, elle lit la traduction, avec la voix choisie pour la langue de la
+traduction ; quand le texte d'origine est affiché, ou les deux textes, elle lit le texte d'origine. Les traductions sont
+enregistrées dans le dossier du document : elles sont supprimées avec lui et voyagent avec la sauvegarde chiffrée (voir 9).
+
+**La voix lit la traduction affichée.** La demande à la voix garde les numéros de bloc et de phrase du document : le surlignage,
+un appui sur une phrase et la position sont les mêmes dans les deux langues, et seul le texte dit change. Le lecteur audio
+demande le texte de chaque phrase peu avant de la dire, jamais plus d'une minute environ avant l'auditeur. La voix a sa propre
+session de traduction, qui suit le passage en préparation et garde la même avance bornée que la lecture (environ trois ou quatre
+pages, quand « Traduire quelques pages d'avance » est activé dans les réglages ; sinon le seul passage en préparation) : la traduction
+continue écran éteint ou lecteur fermé, et ne couvre jamais le document entier. « Préparer tout l'audio » n'est alors pas
+proposé. Changer l'affichage pendant que la voix parle la fait repartir dans l'autre langue, à la même phrase ; une voix en pause
+change de langue et reste en pause. Quand la traduction ne peut pas continuer sans la personne (un palier de dépense à accepter,
+une clé refusée, pas de réseau trop longtemps), la voix finit ce qui est traduit puis s'arrête ; le lecteur l'indique, et le
+bouton Audio reprend à la phrase où elle s'était arrêtée. La voix n'accepte jamais seule un palier de dépense. Un passage qui n'a
+pas pu être traduit est annoncé quand la voix y arrive (« Passage non traduit, voir l'écran ») et n'est pas lu ; un passage dont
+certaines phrases sont restées dans la langue d'origine est lu comme il est affiché ; deux phrases d'origine que la traduction a
+fondues en une seule sont dites une fois ; un passage long déjà écrit dans la langue de la traduction est lu tel quel. Sur deux
+pages, les pages tournent sur la phrase du texte affiché, donc sur celle de la traduction quand elle remplace le texte.
+
+Limites de cette lecture : le message d'arrêt ne nomme pas la cause, il renvoie à la traduction du document, qui la montre
+quand elle la rencontre à son tour ; la session de la voix et celle de l'écran comptent chacune leurs demandes en cours, si bien
+qu'un palier de dépense peut être dépassé d'une demande de plus qu'avec une seule ; un choix fait dans le lecteur pour sa propre
+session (« continuer sur le téléphone ») ne vaut pas pour celle de la voix ; une voix en pause peut reparler après un
+changement d'affichage si le téléphone demande à cet instant l'autorisation des notifications ; rien de tout cela n'a encore été
+écouté sur un téléphone avec une vraie clé.
 
 Les consignes données au modèle ont été mises au point sur un jeu de 26 passages et 4 recherches de mot, dans les deux sens,
 noté à l'aveugle par des agents d'IA indépendants, avec une grille professionnelle (MQM) : aucun relecteur humain n'y a pris
@@ -344,13 +368,13 @@ traduction automatique peut contenir des erreurs ; l'écran le dit, et le texte 
 Limites : la mise en forme à l'intérieur d'un paragraphe (gras, italique, liens) n'est pas reportée dans la traduction ; une
 requête qui échoue après avoir été facturée n'est comptée que si le service a dit ce qu'elle a consommé ; un bloc très long (un
 texte sans paragraphes) est traduit en entier dès qu'il est à l'écran. Restent pour plus tard, relevés à la relecture : un
-document importé une seconde fois est un nouveau document, ses traductions et son compteur de dépense repartent de zéro ; sur
-deux pages, le surlignage de la voix suit les caractères du texte d'origine, pas ceux de la traduction ; un pincement qui
-franchit la taille où la mise en page passe d'une page à deux (ou l'inverse) est interrompu à cet endroit. Enfin, quand une clé
+document importé une seconde fois est un nouveau document, ses traductions et son compteur de dépense repartent de zéro ; un
+pincement qui franchit la taille où la mise en page passe d'une page à deux (ou l'inverse) est interrompu à cet endroit. Enfin, quand une clé
 et l'accord sont ajoutés pendant que le modèle du téléphone traduit, la confirmation est demandée avant tout envoi, mais une
 demande déjà en file à cet instant précis (quelques millisecondes) peut partir : l'accord donné dans les réglages couvre déjà la
 traduction. La langue indiquée dans la feuille de traduction n'est recopiée sur le document qu'une fois, tant que sa langue est
-inconnue : une correction faite ensuite ne vaut que pour la traduction, pas pour la voix.
+inconnue : une correction faite ensuite ne vaut que pour la traduction, pas pour la voix du texte d'origine ; la traduction lue à voix
+haute prend la langue de la traduction.
 
 ## 21. Zoom : le texte est remis en page, il n'est pas agrandi comme une image
 

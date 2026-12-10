@@ -345,10 +345,11 @@ class PlayerSheetTest {
         render(graph)
         assertTrue(!tagged(ERROR_TAG))
         mapOf(
-            AudioError.NO_VOICE to "Aucune voix n'est prête pour la langue de ce document.",
+            AudioError.NO_VOICE to "Aucune voix n'est prête pour la langue du texte lu.",
             AudioError.VOICE_FAILED to "La voix n'a pas pu être générée.",
             AudioError.STORAGE_FULL to str(R.string.player_error_storage_full),
             AudioError.OTHER to str(R.string.player_error_other),
+            AudioError.TRANSLATION_STOPPED to str(R.string.player_error_translation_stopped),
         ).forEach { (error, message) ->
             val status = if (error == AudioError.STORAGE_FULL) AudioStatus.PLAYING else AudioStatus.ERROR
             graph.audio.set(playing(status).copy(error = error))
@@ -458,6 +459,17 @@ class PlayerSheetTest {
         compose.onNodeWithTag(PREPARE_PROGRESS_TAG).assertIsDisplayed()
         // The one line that says when it helps.
         compose.onNodeWithText(str(R.string.player_prepare_why)).assertIsDisplayed()
+    }
+
+    @Test fun aTranslationIsNeverPreparedForTheWholeDocument() {
+        val graph = FakeGraph()
+        graph.audio.set(playing().copy(total = 20, preparedItems = 5, translated = true, text = "Une phrase."))
+        render(graph)
+        assertTrue(!tagged(PREPARE_TAG))
+        compose.onNodeWithText(str(R.string.player_prepare_why)).assertDoesNotExist()
+        graph.audio.set(playing().copy(total = 20, preparedItems = 5))
+        compose.waitForIdle()
+        assertTrue(tagged(PREPARE_TAG))
     }
 
     @Test fun prepareAllCallsTheControllerAndThenShowsItIsDone() {
