@@ -110,8 +110,10 @@ internal class PdfTextExtractor(private val context: Context, private val messag
                 val characters = lines.sumOf { line -> line.text.count { !it.isWhitespace() } }
                 if (characters < minCharsForText && page != null && hasPictures(page)) scans.add(number)
                 // The shapes of a page are kept until the document is structured: a book that draws on every page must not fill the
-                // memory of the phone with them.
-                val shapes = if (lines.isEmpty() || shapesKept >= MAX_SHAPES_KEPT) PdfShapes.NONE else stripper.shapes()
+                // memory of the phone with them. Past the limit only the pictures and the large strokes are kept: they still say
+                // where the figures are. A page without text keeps its shapes too: it may be nothing but a figure.
+                val drawn = stripper.shapes()
+                val shapes = if (shapesKept >= MAX_SHAPES_KEPT) drawn.large(LARGE_SHAPE) else drawn
                 shapesKept += shapes.size
                 pages.add(PdfPage(number, width, height, lines, shapes))
                 onPage(number, limit)
@@ -263,6 +265,9 @@ internal class PdfTextExtractor(private val context: Context, private val messag
 
         /** Shapes kept for a whole document, at 18 bytes each: a textbook of 2 000 pages full of formulas has a third of this. */
         const val MAX_SHAPES_KEPT = 1_500_000
+
+        /** A shape of this many points or more is part of a drawing, not of a formula. */
+        const val LARGE_SHAPE = 24f
         private const val MAX_XOBJECTS_CHECKED = 40
         private const val MAX_OUTLINE_ENTRIES = 20_000
         private const val MAX_OUTLINE_STEPS = 200_000

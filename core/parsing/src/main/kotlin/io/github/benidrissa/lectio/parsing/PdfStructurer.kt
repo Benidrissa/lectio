@@ -49,6 +49,8 @@ internal class PdfStructurer(
         val code: Boolean = false,
         /** The pieces of the page shown in the text, one for each [TextUtil.CLIP] of it. */
         val clips: List<PageClip> = emptyList(),
+        /** For a picture: the piece of the page that is the figure. */
+        val figure: PageClip? = null,
     )
 
     private class Para(val kind: BlockKind, val first: Ln, val streamId: Int, val page: Int) {
@@ -64,6 +66,9 @@ internal class PdfStructurer(
 
         /** The pieces of the page shown in the lines read so far, in order. */
         val clips = ArrayList<PageClip>()
+
+        /** The bottom of a figure that was met while a sentence of this paragraph was still open: the sentence may go on under it. */
+        var floated = Float.NaN
     }
 
     /** One line of a listing. [left] is the left edge of the running text around it, or NaN when its page has none to measure from. */
@@ -154,6 +159,7 @@ internal class PdfStructurer(
                         level = if (it.kind == BlockKind.HEADING || it.kind == BlockKind.LIST_ITEM) it.level else 0,
                         spans = (if (it.code) listOf(TextSpan(0, marked.first.length, SpanKind.CODE)) else emptyList()) + marked.second,
                         page = it.page,
+                        clip = it.figure,
                     )
                 },
             cover = null,
@@ -200,7 +206,7 @@ internal class PdfStructurer(
             outlineMode = true
             maxOutlineLevel = max(maxOutlineLevel, level)
             minOutlineLevel = min(minOutlineLevel, level)
-            val lines = pageLines.getOrPut(pg.idx) { pg.streams.flatMap { s -> s.lines }.filter { !it.isTable && !it.dropped } }
+            val lines = pageLines.getOrPut(pg.idx) { pg.streams.flatMap { s -> s.lines }.filter { !it.isTable && !it.dropped && it.figure == null } }
             val target = TextUtil.fold(title)
             val bare = stripNumber(target)
             var found: Ln? = null
@@ -270,7 +276,7 @@ internal class PdfStructurer(
 
     private fun geometry(linesIn: List<Ln>): Geo {
         // Listings have edges of their own (they are indented, and their lines are short): the text around them gives the geometry.
-        val lines = linesIn.filter { !it.mono }.ifEmpty { linesIn }
+        val lines = linesIn.filter { !it.mono && it.figure == null }.ifEmpty { linesIn }
         val body = lines.filter { stats.isBody(it.size) && !it.isTable }
         if (body.isEmpty()) {
             val all = lines.filter { !it.isTable }
@@ -304,6 +310,16 @@ internal class PdfStructurer(
                 continue
             }
             val prev = if (i > 0) lines[i - 1] else null
+            if (l.figure != null) {
+                emitFigure(l, stream)
+                i++
+                continue
+            }
+            if (l.captionOnly) {
+                emitCaption(l, stream)
+                i++
+                continue
+            }
             if (l.isTable) {
                 closeMain()
                 tableCount++
@@ -371,7 +387,8 @@ internal class PdfStructurer(
         if (text.length > 220 || l.words > 32 || text.length < 2) return null
         // "9. [formula] 10. [formula]": the numbers of exercises set in columns, not the number of a section.
         if (l.clips.isNotEmpty() && text.none { it.isLetter() }) return null
-        if (PdfRules.captionStart(text)?.let { it.separator || l.size <= stats.bodySize - 0.9f || l.italic } == true) return null
+        // "Figure 2.2" or "Table 2.7" alone on its line in bold is the label of a figure or of a table, not the title of a section.
+        if (PdfRules.captionStart(text)?.let { it.separator || l.size <= stats.bodySize - 0.9f || l.italic || (l.bold && it.names) } == true) return null
         val last = text.last()
         val badEnd = last == ',' || last == ';'
         val alone = gapBefore(l, prev)
@@ -428,7 +445,7 @@ internal class PdfStructurer(
                 i++
                 continue
             }
-            if (n.isTable || n.footnote || n.display || outlineLevels.containsKey(n)) break
+            if (n.isTable || n.footnote || n.display || n.figure != null || outlineLevels.containsKey(n)) break
             val sameStyle = abs(n.size - first.size) <= 1.1f && n.bold == first.bold
             val close = n.pageIdx == first.pageIdx && n.y - lines[i - 1].y <= 1.5f * stats.pitchFor(first.size)
             val previousText = text.toString()
@@ -739,7 +756,9 @@ internal class PdfStructurer(
         }
         val gap = l.y - prev.y
         val pitch = stats.pitchFor(p.size)
-        if (gap > 1.3f * pitch) return false
+        // A figure stood in the middle of the sentence: the blank it left is not the end of the paragraph.
+        val overFigure = !p.floated.isNaN() && p.floated > prev.y && p.floated <= l.y + pitch && !prevTerminal && TextUtil.startsLower(l.text)
+        if (gap > 1.3f * pitch && !overFigure) return false
         if (p.kind == BlockKind.CAPTION && p.count >= 12) return false
         if (PdfRules.enumeratorStart(l.text) && prevTerminal && p.kind != BlockKind.LIST_ITEM) return false
         val dx = l.x - prev.x
@@ -803,6 +822,49 @@ internal class PdfStructurer(
         }
         closeSide()
         sidePara = startPara(BlockKind.PARAGRAPH, l, stream, geo)
+    }
+
+    // --- figures ---
+
+    /**
+     * A figure of the page becomes a picture block, with its caption right after it (or right before, when the page prints the
+     * caption above). When it stands in the middle of a sentence (the page had no better place for it), the sentence is read to
+     * its end first, and the figure comes after the paragraph.
+     */
+    private fun emitFigure(l: Ln, stream: Stream) {
+        val clip = l.figure ?: return
+        val image = PBlock(BlockKind.IMAGE, "", l.pageNo, figure = clip)
+        val caption = captionOf(l, stream)
+        val blocks = if (caption == null) listOf(image) else if (l.captionFirst) listOf(caption, image) else listOf(image, caption)
+        val open = mainPara
+        val midSentence =
+            open != null && !inReferences && (open.kind == BlockKind.PARAGRAPH || open.kind == BlockKind.LIST_ITEM) && open.count >= 1 &&
+                !TextUtil.endsWithTerminal(open.last.text) && open.last.words >= 4
+        if (open != null && midSentence) {
+            deferred.addAll(blocks)
+            open.floated = l.bottom
+        } else {
+            closeMain()
+            out.addAll(blocks)
+        }
+    }
+
+    /** A caption whose figure is not on its page: a caption all the same, read where it stands. */
+    private fun emitCaption(l: Ln, stream: Stream) {
+        val caption = captionOf(l, stream) ?: return
+        closeMain()
+        out.add(caption)
+    }
+
+    private fun captionOf(l: Ln, stream: Stream): PBlock? {
+        val parts = l.captionLines
+        if (parts.isEmpty()) return null
+        val first = parts[0]
+        val p = Para(BlockKind.CAPTION, first, stream.id, first.pageNo)
+        for (line in parts) append(p, line.text, line, Geo(line.x, line.right + 1f))
+        val text = TextUtil.collapse(p.sb.toString())
+        if (text.isEmpty()) return null
+        return PBlock(BlockKind.CAPTION, text, first.pageNo, 0, null, first.size, first.bold, clips = p.clips)
     }
 
     // --- closing paragraphs ---
@@ -877,6 +939,18 @@ internal class PdfStructurer(
             val lines = stream.lines
             for ((i, l) in lines.withIndex()) {
                 if (l.dropped || l.isTable) continue
+                if (l.figure != null) {
+                    if (buffer.isNotBlank()) flushEntry()
+                    flushEntries()
+                    emitFigure(l, stream)
+                    continue
+                }
+                if (l.captionOnly) {
+                    if (buffer.isNotBlank()) flushEntry()
+                    flushEntries()
+                    emitCaption(l, stream)
+                    continue
+                }
                 val matched = outlineLevels[l]
                 val auto = if (matched != null || PdfRules.endsWithPageReference(l.text)) null else autoHeading(l, lines.getOrNull(i - 1), nextLine(lines, i))
                 // On a page of entries only a title of the page itself is a heading; a bold chapter entry is still an entry.
@@ -969,7 +1043,7 @@ internal class PdfStructurer(
     /** The size of the biggest text of the first page with text, when it clearly stands out: the title of the document. */
     private fun findTitleSize(pages: List<Pg>) {
         val first = pages.firstOrNull { p -> p.streams.any { it.lines.isNotEmpty() } } ?: return
-        val lines = first.streams.flatMap { it.lines }.filter { !it.isTable && !it.footnote && it.y < first.height * 0.6f }
+        val lines = first.streams.flatMap { it.lines }.filter { !it.isTable && !it.footnote && it.figure == null && it.y < first.height * 0.6f }
         val biggest = lines.maxOfOrNull { it.size } ?: return
         if (biggest >= stats.bodySize * 1.3f && biggest >= stats.bodySize + 2f) {
             titleSize = biggest
@@ -995,7 +1069,7 @@ internal class PdfStructurer(
     private fun chooseTitle(pages: List<Pg>): String? {
         if (meaningful(titleIn)) return TextUtil.collapse(titleIn.orEmpty())
         val first = pages.firstOrNull { p -> p.streams.any { it.lines.isNotEmpty() } } ?: return null
-        val lines = first.streams.flatMap { it.lines }.filter { !it.dropped && !it.isTable && !it.footnote && it.y < first.height * 0.6f }
+        val lines = first.streams.flatMap { it.lines }.filter { !it.dropped && !it.isTable && !it.footnote && it.figure == null && it.y < first.height * 0.6f }
         if (lines.isEmpty()) return null
         val biggest = lines.maxOf { it.size }
         if (biggest < stats.bodySize * 1.2f || biggest < stats.bodySize + 1.5f) return null

@@ -108,19 +108,31 @@ fun PictureViewer(path: String, title: String, caption: String?, onClose: () -> 
     // The system's back closes the viewer: it is part of what the viewer is, so that a screen that shows it cannot forget it.
     BackHandler(onBack = onClose)
     // One state per picture: another picture never starts at the zoom of the one before.
-    key(path) { PictureViewerContent(path, title, caption, onClose, modifier, release = ::releaseBitmapLater) }
+    key(path) { PictureViewerContent(path, title, caption, onClose, modifier, release = ::releaseBitmapLater) { width -> decodePictureForViewer(path, width) } }
+}
+
+/**
+ * The same view for a picture that is not a file: [key] says which picture it is (another key starts again at the whole picture),
+ * and [load] makes the bitmap once the width of the view is known, in pixels. The viewer owns the bitmap it is given and frees it
+ * when it goes, so [load] must hand over a bitmap that nothing else keeps; null shows the quiet message of a picture that is missing.
+ */
+@Composable
+fun PictureViewer(key: Any, title: String, caption: String?, onClose: () -> Unit, modifier: Modifier = Modifier, load: suspend (areaWidthPx: Int) -> Bitmap?) {
+    BackHandler(onBack = onClose)
+    key(key) { PictureViewerContent(key, title, caption, onClose, modifier, release = ::releaseBitmapLater, load = load) }
 }
 
 /** [PictureViewer] with the freeing of the bitmap passed in, so that a test can see that it happens when the viewer goes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PictureViewerContent(
-    path: String,
+    path: Any,
     title: String,
     caption: String?,
     onClose: () -> Unit,
     modifier: Modifier,
     release: (Bitmap) -> Unit,
+    load: suspend (areaWidthPx: Int) -> Bitmap?,
 ) {
     var area by remember { mutableStateOf(IntSize.Zero) }
     var image by remember(path) { mutableStateOf<ViewerImage>(ViewerImage.Loading) }
@@ -129,7 +141,7 @@ internal fun PictureViewerContent(
     // Decoded once the size of the view is known (the sample size depends on it); a rotation decodes again.
     LaunchedEffect(path, area.width) {
         if (area.width <= 0) return@LaunchedEffect
-        val bitmap = decodePictureForViewer(path, area.width)
+        val bitmap = load(area.width)
         image = if (bitmap != null) ViewerImage.Ready(bitmap) else ViewerImage.Failed
     }
     val ready = image as? ViewerImage.Ready

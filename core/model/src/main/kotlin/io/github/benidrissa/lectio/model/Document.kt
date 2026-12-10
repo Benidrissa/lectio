@@ -47,7 +47,8 @@ data class TextSpan(val start: Int, val end: Int, val kind: SpanKind, val href: 
 
 /**
  * A rectangle of a page of the original PDF, shown as it is printed where the text of the file cannot say it: a formula that the
- * book draws as shapes, not as characters. In points, origin at the top left of the page.
+ * book draws as shapes, not as characters, or a figure (a photograph, a plot, a diagram with its labels). In points, origin at the
+ * top left of the page.
  */
 @Serializable
 data class PageClip(
@@ -97,12 +98,22 @@ data class Block(
     val level: Int = 0,
     /** Index into [DocumentContent.sections]. */
     val section: Int = 0,
-    /** For [BlockKind.IMAGE]: the image file, relative to the document's directory. */
+    /** For [BlockKind.IMAGE]: the image file, relative to the document's directory. Null for a figure taken from a page ([clip]). */
     val image: String? = null,
     /** The source page, 1 based, when the format has pages (PDF). */
     val page: Int? = null,
     val spans: List<TextSpan> = emptyList(),
+    /**
+     * For [BlockKind.IMAGE] in a PDF: the piece of the original page that is the figure, labels included. The reader draws it from
+     * the stored file, in its own colours. [PageClip.textSize] is the size of the text of that page, so that a small figure is not
+     * blown up to the width of the screen.
+     */
+    val clip: PageClip? = null,
 )
+
+/** True for a picture that is a piece of a page of the original PDF and not a file of its own. */
+val Block.isPageFigure: Boolean
+    get() = kind == BlockKind.IMAGE && image.isNullOrBlank() && clip != null
 
 val Block.sentenceCount: Int get() = sentenceStarts.size
 

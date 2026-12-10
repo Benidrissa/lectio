@@ -95,6 +95,7 @@ import io.github.benidrissa.lectio.model.TranslationView
 import io.github.benidrissa.lectio.model.asBlock
 import io.github.benidrissa.lectio.model.clips
 import io.github.benidrissa.lectio.model.isClipFormula
+import io.github.benidrissa.lectio.model.isPageFigure
 import io.github.benidrissa.lectio.model.isProse
 import io.github.benidrissa.lectio.model.targetSentence
 import io.github.benidrissa.lectio.model.SkimLevel
@@ -111,7 +112,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val DWELL_MILLIS = 500L
 
 /** The button of a marked passage keeps this touch area, whatever the width of the gutter that holds it. */
-private val MarkTarget = 48.dp
+internal val MarkTarget = 48.dp
 
 /**
  * What a block needs to show a translation: the display, a view to look blocks up one by one (never a copy of the document), the
@@ -423,7 +424,7 @@ private fun KindContent(block: Block, env: BlockEnv, rendering: Rendering, dimFr
             }
         BlockKind.CAPTION -> RichText(block, style, env, dimFrom, managed, Modifier.padding(bottom = 10.dp), rendering = rendering)
         BlockKind.FOOTNOTE, BlockKind.REFERENCE -> RichText(block, style, env, dimFrom, managed, Modifier.padding(vertical = 3.dp), rendering = rendering)
-        BlockKind.IMAGE -> ImageBlock(block, env)
+        BlockKind.IMAGE -> if (block.isPageFigure) PageFigureBlock(block, env) else ImageBlock(block, env)
         BlockKind.FORMULA ->
             DimmableBox(block, env, managed) {
                 if (block.isClipFormula) {
@@ -478,7 +479,7 @@ private fun ClipFormula(block: Block, env: BlockEnv) {
 
 /** The width, in dp, that the text of [block] has for its pieces of page: the column of the screen or of the page of a spread. */
 @Composable
-private fun clipRoomDp(block: Block, env: BlockEnv, under: Boolean): Float {
+internal fun clipRoomDp(block: Block, env: BlockEnv, under: Boolean): Float {
     val metrics = rememberReaderMetrics()
     val page = LocalPageColumn.current
     val column = if (page != Dp.Unspecified) page.value else metrics.columnDp(env.zoom)
@@ -752,27 +753,32 @@ private fun ImageBlock(block: Block, env: BlockEnv) {
     val description = block.text.ifBlank { stringResource(R.string.reader_image_default) }
     when (val current = load) {
         is ImageLoad.Loaded -> PictureWithViewerButton(current.bitmap, description, block.index, env)
-        else ->
-            Box(
-                Modifier
-                    .padding(vertical = 8.dp)
-                    .fillMaxWidth()
-                    .height(112.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                    .semantics { contentDescription = description },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (current == ImageLoad.Missing) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Filled.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            stringResource(R.string.reader_image_missing),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        else -> MissingPicture(description, missing = current == ImageLoad.Missing)
+    }
+}
+
+/** The quiet box that stands for a picture that is loading, or, with [missing], for one that cannot be shown. */
+@Composable
+internal fun MissingPicture(description: String, missing: Boolean) {
+    Box(
+        Modifier
+            .padding(vertical = 8.dp)
+            .fillMaxWidth()
+            .height(112.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (missing) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.reader_image_missing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+        }
     }
 }
 
@@ -800,35 +806,42 @@ private fun PictureWithViewerButton(bitmap: Bitmap, description: String, index: 
             val widthDp = with(density) { shown.width.toDp() }
             val heightDp = with(density) { shown.height.toDp() }
             if (minOf(widthDp, heightDp) >= PICTURE_BUTTON_MIN_DP.dp) {
-                val openLabel = stringResource(R.string.reader_image_open)
-                IconButton(
-                    onClick = { env.onOpenImage(index) },
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = with(density) { shown.right.toDp() } - MarkTarget - 4.dp, y = with(density) { shown.top.toDp() } + 4.dp)
-                            .size(MarkTarget)
-                            .testTag("reader_image_open_$index"),
-                ) {
-                    Box(
-                        Modifier.size(32.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.OpenInFull,
-                            contentDescription = openLabel,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                OpenInViewerButton(
+                    index,
+                    env,
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = with(density) { shown.right.toDp() } - MarkTarget - 4.dp, y = with(density) { shown.top.toDp() } + 4.dp),
+                )
             }
         }
     }
 }
 
+/** The small round button over the corner of a picture that opens it in the viewer; [modifier] puts it where the corner is. */
+@Composable
+internal fun OpenInViewerButton(index: Int, env: BlockEnv, modifier: Modifier) {
+    val openLabel = stringResource(R.string.reader_image_open)
+    IconButton(
+        onClick = { env.onOpenImage(index) },
+        modifier = modifier.size(MarkTarget).testTag("reader_image_open_$index"),
+    ) {
+        Box(
+            Modifier.size(32.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.OpenInFull,
+                contentDescription = openLabel,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 /** The tallest a picture of the flow may be, as it always was. */
-private const val PICTURE_MAX_HEIGHT_DP = 560
+internal const val PICTURE_MAX_HEIGHT_DP = 560
 
 /** A picture whose shorter side is under this many dp gets no button: the button (48 dp) would hide a good part of it, and the viewer has nothing to show. */
 internal const val PICTURE_BUTTON_MIN_DP = 120

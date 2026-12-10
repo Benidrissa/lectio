@@ -15,6 +15,8 @@ data class RawBlock(
      */
     val image: String? = null,
     val page: Int? = null,
+    /** For [BlockKind.IMAGE] in a PDF: the piece of the original page that is the figure (see [Block.clip]). */
+    val clip: PageClip? = null,
 )
 
 /** What a parser returns for one file. */
@@ -85,10 +87,20 @@ data class PdfGap(val at: Int, val left: Float, val right: Float)
 class PdfShapes(
     /** Four numbers per shape: left, top, width, height. */
     val boxes: FloatArray,
-    /** One per shape: how light its colour is, from 0 (black) to 100 (white). */
+    /** One per shape: how light its colour is, from 0 (black) to 100 (white). Ink is dark; the tints of a drawing are light. */
     val tones: ByteArray,
     /** One per shape: [PATH], [BOX] or [PICTURE]. */
     val kinds: ByteArray,
+    /**
+     * The page drew more than was kept shape by shape (a map, a plot of thousands of points): what is here says where it draws, not
+     * what each stroke is.
+     */
+    val crowded: Boolean = false,
+    /**
+     * For each [PICTURE] shape, in their order: a number that names the picture inside the file (the same picture drawn on several
+     * pages has the same number), or 0 when the file does not name it. Empty when nothing is known.
+     */
+    val pictures: IntArray = NO_PICTURES,
 ) {
     val size: Int get() = tones.size
 
@@ -100,6 +112,35 @@ class PdfShapes(
 
     fun height(i: Int): Float = boxes[4 * i + 3]
 
+    /** True when one picture covers a page of [width] by [height] almost entirely: the page is an image of itself (a scan). */
+    fun coversPage(width: Float, height: Float): Boolean {
+        for (i in 0 until size) if (kinds[i] == PICTURE && width(i) >= 0.9f * width && height(i) >= 0.9f * height) return true
+        return false
+    }
+
+    /**
+     * The same without the shapes smaller than [side] points: the pictures and the large strokes, which say where the figures of
+     * the page are, without the thousands of small ones that only formulas need.
+     */
+    fun large(side: Float): PdfShapes {
+        var kept = 0
+        for (i in 0 until size) if (kinds[i] == PICTURE || maxOf(width(i), height(i)) >= side) kept++
+        if (kept == size) return this
+        val outBoxes = FloatArray(4 * kept)
+        val outTones = ByteArray(kept)
+        val outKinds = ByteArray(kept)
+        var at = 0
+        for (i in 0 until size) {
+            if (kinds[i] != PICTURE && maxOf(width(i), height(i)) < side) continue
+            System.arraycopy(boxes, 4 * i, outBoxes, 4 * at, 4)
+            outTones[at] = tones[i]
+            outKinds[at] = kinds[i]
+            at++
+        }
+        // Every picture is kept, in its order: their numbers still match.
+        return PdfShapes(outBoxes, outTones, outKinds, crowded = true, pictures = pictures)
+    }
+
     companion object {
         /** Any outline: the shape of a letter, a curve, a slanted line. */
         const val PATH: Byte = 0
@@ -107,7 +148,17 @@ class PdfShapes(
         /** Only horizontal and vertical edges: a rule, a frame, a tinted box, a bar. */
         const val BOX: Byte = 1
         const val PICTURE: Byte = 2
+
+        /**
+         * Ink seen in the picture of a scanned page, too small to be a picture by itself: a dot of a plot, a tick, a thin stroke.
+         * It is no shape of the file: it says only that something is printed there, which a caption may name.
+         */
+        const val INK: Byte = 3
+        private val NO_PICTURES = IntArray(0)
         val NONE = PdfShapes(FloatArray(0), ByteArray(0), ByteArray(0))
+
+        /** One picture that covers a whole page of [width] by [height]: what a page that is only a scan draws. */
+        fun wholePage(width: Float, height: Float): PdfShapes = PdfShapes(floatArrayOf(0f, 0f, width, height), byteArrayOf(100), byteArrayOf(PICTURE))
     }
 }
 
@@ -195,6 +246,14 @@ interface DocumentParsers {
      */
     fun structurePdf(pages: List<PdfPage>, title: String?, author: String?, outline: List<PdfOutlineEntry>): ParsedDocument =
         structurePdf(pages, title, author)
+
+    /**
+     * Looks at the picture of a page that is an image of itself (a scan, with or without a layer of text read by a machine) and
+     * returns the page with the places where it prints something that is not its text noted as pictures ([PdfShapes.PICTURE]), so
+     * that its figures are found like those of any other page. [pixels] is the whole page drawn [width] by [height], row by row,
+     * one ARGB value per pixel; some 600 pixels of width are enough. Never throws. This default finds nothing.
+     */
+    fun findPictures(page: PdfPage, pixels: IntArray, width: Int, height: Int): PdfPage = page
 }
 
 /** Works out the type and the figures of a document at import. Implemented in `:core:coach`. */

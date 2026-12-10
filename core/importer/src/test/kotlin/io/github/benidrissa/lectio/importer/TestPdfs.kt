@@ -37,10 +37,12 @@ internal object TestPdfs {
         return file
     }
 
-    fun page(document: PDDocument, lines: List<Line>, picture: Boolean = false): PDPage {
+    /** [picture] draws a small picture on the page; [wholePage] one that covers it, as in a scan that came with a layer of text. */
+    fun page(document: PDDocument, lines: List<Line>, picture: Boolean = false, wholePage: Boolean = false): PDPage {
         val page = PDPage(PDRectangle.LETTER)
         document.addPage(page)
         PDPageContentStream(document, page).use { stream ->
+            if (wholePage) stream.drawImage(grayPicture(document), 0f, 0f, PDRectangle.LETTER.width, PDRectangle.LETTER.height)
             if (picture) stream.drawImage(grayPicture(document), 100f, 100f)
             for (line in lines) {
                 stream.beginText()
@@ -54,7 +56,7 @@ internal object TestPdfs {
     }
 
     /** A 4 by 4 gray picture: it only has to be an image XObject on the page. */
-    private fun grayPicture(document: PDDocument): PDImageXObject =
+    fun grayPicture(document: PDDocument): PDImageXObject =
         PDImageXObject(document, ByteArrayInputStream(ByteArray(16) { (it * 16).toByte() }), null, 4, 4, 8, PDDeviceGray.INSTANCE)
 
     /** A page of running text: a bold title and a few lines. */

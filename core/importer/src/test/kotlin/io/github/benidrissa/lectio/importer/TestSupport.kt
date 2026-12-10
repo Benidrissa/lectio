@@ -79,6 +79,12 @@ internal class FakeParsers : DocumentParsers {
     var pdf: (List<PdfPage>, String?, String?, List<PdfOutlineEntry>) -> ParsedDocument = { pages, title, author, outline -> defaultPdf(pages, title, author, outline) }
     val pdfCalls = CopyOnWriteArrayList<PdfCall>()
 
+    /** What looking at the picture of a page answers; by default nothing is found. */
+    var pictures: (PdfPage, IntArray, Int, Int) -> PdfPage = { page, _, _, _ -> page }
+    val pictureCalls = CopyOnWriteArrayList<PictureCall>()
+
+    class PictureCall(val page: PdfPage, val pixels: Int, val width: Int, val height: Int)
+
     class PdfCall(val pages: List<PdfPage>, val title: String?, val author: String?, val outline: List<PdfOutlineEntry>)
 
     override fun sniff(head: ByteArray, fileName: String?, mimeType: String?): SniffedFormat {
@@ -97,6 +103,11 @@ internal class FakeParsers : DocumentParsers {
     override fun structurePdf(pages: List<PdfPage>, title: String?, author: String?, outline: List<PdfOutlineEntry>): ParsedDocument {
         pdfCalls.add(PdfCall(pages, title, author, outline))
         return pdf(pages, title, author, outline)
+    }
+
+    override fun findPictures(page: PdfPage, pixels: IntArray, width: Int, height: Int): PdfPage {
+        pictureCalls.add(PictureCall(page, pixels.size, width, height))
+        return pictures(page, pixels, width, height)
     }
 
     companion object {

@@ -32,7 +32,16 @@ class LectioParsers : DocumentParsers {
         structurePdf(pages, title, author, emptyList())
 
     override fun structurePdf(pages: List<PdfPage>, title: String?, author: String?, outline: List<PdfOutlineEntry>): ParsedDocument =
-        guarded { PdfStructurer(pages, title, author, outline).run() }
+        guarded { PdfStructurer(PdfScans.level(pages), title, author, outline).run() }
+
+    override fun findPictures(page: PdfPage, pixels: IntArray, width: Int, height: Int): PdfPage =
+        try {
+            PagePictures.find(page, pixels, width, height)
+        } catch (e: RuntimeException) {
+            page
+        } catch (e: OutOfMemoryError) {
+            page
+        }
 
     /** Meta tags useful to find the full text of a scholarly page: citation_pdf_url, citation_doi, citation_title... */
     fun scholarlyMeta(html: String, baseUrl: String?): Map<String, String> =

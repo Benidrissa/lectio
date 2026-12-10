@@ -609,7 +609,77 @@ jugement. Le pas de la pause (un dollar) n'est pas un réglage. Un document impo
 suivent pas. Rien de tout cela n'a tourné avec une vraie clé : la qualité des choix, la durée et le coût réels restent à
 mesurer sur un téléphone.
 
-## 26. Ce que cette version ne fait pas
+## 26. Figures : le morceau de la page, avec sa légende, à sa place dans le texte
+
+Un PDF ne dit pas où sont ses figures. Une photographie est une image posée sur la page, un graphique des centaines de traits,
+et dans un livre numérisé tout cela n'est qu'une partie de l'image de la page. L'import ne gardait que le texte : sur huit
+manuels examinés, aucune de leurs 296 figures n'arrivait au lecteur. Les étiquettes des graphiques se mêlaient aux phrases, les
+légendes devenaient des titres ou des paragraphes, et les pages qui ne sont qu'une image disparaissaient sans un mot.
+
+**Ce qui est fait.** La passe qui lit le texte d'une page note aussi ce qu'elle dessine : les images, avec le numéro que le
+fichier leur donne, les tracés, les aplats, et ce qu'une découpe en laisse voir (`PdfShapeTracker`). `PdfFigures` en fait des
+figures. Les images qui se touchent et les tracés qui se croisent forment une figure ; les mots imprimés dessus et tout contre
+(les nombres d'un axe, une légende de couleurs, la lettre d'un panneau) sont les siens et quittent le texte. La légende est la
+ligne qui commence comme une légende (« Figure 3.2 », « Schéma 4 ») près de la figure : dessous, dessus, ou dans la marge. Le
+livre est lu deux fois, la première pour apprendre où il met ses légendes ; un livre qui les met toujours dessous n'en a jamais
+une dessus. Entre le texte courant et une légende, ce que la page dessine est cette figure : ses panneaux, ses rangées, son
+titre. Le bloc image porte le rectangle de la page (`PageClip`), et le lecteur le dessine depuis le PDF d'origine, dans ses
+couleurs, sur fond blanc, à l'échelle de son texte ; une touche l'ouvre dans la visionneuse. La légende le suit, ou le précède
+quand la page l'imprime au-dessus. Une figure posée au milieu d'une phrase vient après la fin du paragraphe.
+
+**Ce qui n'est pas une figure.** Ce qui revient de page en page (un logo, un pictogramme d'encadré, un onglet) est un
+ornement ; un cadre ou un fond teinté qui contient des paragraphes est un encadré de la mise en page ; une image sous le texte
+courant est le fond d'un encadré ; un tableau tracé au trait reste du texte, sauf si une légende l'appelle figure.
+
+**Les livres numérisés.** Une page numérisée est une seule image, avec ou sans texte lu par une machine. L'import la regarde
+(`PagePictures`) : le papier est le ton le plus courant, l'encre ce qui s'en écarte, l'encre du texte est retirée ligne par
+ligne, et ce qui reste, regroupé, est ce que la page dessine. Une « ligne » lue dans un dessin (les cases d'une grille prises
+pour des puces) remplit sa boîte d'encre, ce que des lettres ne font jamais : elle n'efface pas le dessin. L'encre trop petite
+pour être une image (les points d'un nuage, un trait fin) est notée à part, et ne devient figure que si une légende la nomme.
+Plusieurs règles viennent de ce que la machine lit mal :
+- les tailles du texte sont celles qu'elle a devinées, page par page ; le texte courant de chaque page est ramené à la taille
+  du livre (`PdfScans`), sans quoi les paragraphes de pages entières deviennent des titres ;
+- le texte courant se reconnaît aussi à l'écart entre ses lignes, le même dans tout le livre : les mots d'un graphique posés
+  sur deux lignes ne sont pas un paragraphe ;
+- « FIGURE 3-13 » devient « FIGURE l 13 », « flGURE 2 22 », « FIGURE6 14 » : ces formes sont reconnues ; quand le mot a
+  disparu, la ligne composée comme les légendes du livre, là où une légende se tient, en est une ;
+- une légende qui dit « (page suivante) » ou « (ci-contre) » désigne la page voisine, montrée entière si elle n'a pas de
+  texte courant ; une page imprimée d'un bord à l'autre (l'ouverture d'un chapitre) est montrée entière, et la ligne que les
+  pages suivantes reprennent dans leur titre courant est rendue au texte : le chapitre garde son titre ;
+- un PDF de texte où quelques pages sont des images est lu par l'OCR pour ces pages-là, au lieu de les perdre.
+
+**Les EPUB et les pages web.** Leurs images étaient déjà des blocs. Quatre défauts sont corrigés : une formule gardée en image
+sans texte de remplacement était jetée (elle est montrée) ; une petite image posée dans un titre à côté de ses mots (une
+flèche) devenait une figure (elle est écartée, et le titre n'est plus coupé en deux) ; « image » ou « Figure » écrits par un
+outil à la place d'une description entraient dans les phrases (ils sont ignorés) ; les images des cellules d'un tableau
+disparaissaient (elles suivent le tableau, sauf la petite marque répétée qui dessine une note).
+
+**Pourquoi le morceau de page, et pas l'image extraite du fichier.** Une figure est rarement une seule image : des tuiles,
+des traits par-dessus une photographie, du texte posé dessus. Le rectangle de la page montre ce que le livre imprime, sans
+rien recomposer, comme pour les formules (voir 24).
+
+**Pourquoi pas un modèle de détection sur le téléphone.** La question a été posée. La structure du fichier, quand il en a
+une, et le traitement d'image classique, quand il n'en a pas, donnent déjà l'essentiel, sans poids ajouté à l'application, en
+quelques millisecondes par page et sans rien deviner. Les erreurs qui restent sont des cas de composition (deux figures
+collées, une figure faite seulement de texte) qu'un modèle de mise en page ne règle pas à coup sûr. Un tel modèle reste une
+option si les livres réels montrent un plafond.
+
+**Ce qui a été mesuré.** Huit livres, relus page par page par des relecteurs indépendants, deux fois : au premier essai,
+65 % des figures étaient entièrement justes (le bon rectangle, rien du texte courant dedans, la légende à côté) ; à la
+relecture de cette version, 80 % sur 901 figures, et 79 % contre 50 % pour le livre numérisé qui a servi d'exemple. Les deux
+manuels les mieux composés sont à 98 %. Les fautes relevées par cette relecture où du texte courant partait dans une figure
+ont été corrigées ensuite, et ne sont pas dans ces chiffres.
+
+**Limites connues.** Un livre importé avant cette version n'a pas ses figures : il faut l'importer de nouveau. Sans le fichier
+d'origine, un cadre marque la place de la figure. Deux figures qui se touchent sur une page chargée peuvent n'en faire qu'une,
+et une figure imprimée sur deux pages est montrée en deux images. Une figure faite seulement de texte reste du texte, avec sa
+légende. Un schéma fait de cases pleines de phrases peut rester du texte, et dans un manuel d'exercices un tableau d'étapes
+peut passer pour une figure. Dans un livre numérisé, une figure très pâle peut être manquée ou coupée, une légende garde les
+fautes de lecture de la machine, et une page tournée perd sa légende. Les tableaux tracés au trait restent du texte brut. La
+voix ne décrit pas une figure. Rien de tout cela n'a encore tourné sur un téléphone : le rendu des figures par le lecteur est
+couvert par des tests, pas par un essai sur l'appareil.
+
+## 27. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.
