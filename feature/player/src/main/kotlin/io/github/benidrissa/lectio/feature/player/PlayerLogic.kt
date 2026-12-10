@@ -121,10 +121,13 @@ private fun shortenShown(text: String): String =
 /**
  * The text to show in the large sentence. When the voice reads a translation, what is said is [AudioState.text]: the sentence of
  * the stored document is the source text and would show the wrong language. Between two items that text is null, and so is the
- * result, so that the sheet keeps the sentence it showed. Without a translation the sentence is looked up in the document.
+ * result, so that the sheet keeps the sentence it showed. Without a translation the sentence is looked up in the document,
+ * unless the player was given what is said (the sentences an AI chose in the skim, which can be two).
  */
-internal fun shownSpokenText(state: AudioState, content: DocumentContent?): String? =
-    if (state.translated) state.text?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortenShown) else spokenText(content, state.block, state.sentence)
+internal fun shownSpokenText(state: AudioState, content: DocumentContent?): String? {
+    val given = state.text?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortenShown)
+    return if (state.translated) given else given ?: spokenText(content, state.block, state.sentence)
+}
 
 /**
  * Keeps the text of the document being listened to, so that the sentence can be looked up at every step of the voice without

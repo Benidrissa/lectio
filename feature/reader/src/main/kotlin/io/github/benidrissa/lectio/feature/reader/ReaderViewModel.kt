@@ -25,6 +25,7 @@ import io.github.benidrissa.lectio.model.ReadingMode
 import io.github.benidrissa.lectio.model.ReadingPlan
 import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
+import io.github.benidrissa.lectio.model.SkimLevel
 import io.github.benidrissa.lectio.model.Technique
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.model.TranslationDirection
@@ -35,6 +36,7 @@ import io.github.benidrissa.lectio.model.UnavailableTranslator
 import io.github.benidrissa.lectio.model.VoiceReadiness
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.model.isKnownLanguage
+import io.github.benidrissa.lectio.model.isProse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -125,6 +127,9 @@ internal class ReaderViewModel(
 
     /** The direction of the last request this view model started for the voice: null when it read the original. */
     private var startedDirection: TranslationDirection? = null
+
+    /** What the skim puts forward, as the voice of the last request this view model started reads it; null when it follows no choice. */
+    private var skimPicks: SkimPicks? = null
 
     /** The sentence the voice said last, and where it stopped because the translation could not go on: the place to take up from. */
     private var lastSpoken: Spoken? = null
@@ -287,6 +292,8 @@ internal class ReaderViewModel(
         scope.launch { audio.state.collect { applyAudio(it) } }
         // The first value is the default display, before the stored one has been read: it says nothing about what the person chose.
         scope.launch { _state.map { it.voiceDirection }.distinctUntilChanged().drop(1).collect { followDisplay(it) } }
+        // The first value is what was restored with the document: the voice, if it is on, was started with it or before this screen.
+        scope.launch { _state.map { it.keys.drawn to it.keys.choosing }.distinctUntilChanged().drop(1).collect { followPicks(it.first, it.second) } }
     }
 
     /** Absolute path of a picture of the document, named by a block. */
@@ -644,6 +651,27 @@ internal class ReaderViewModel(
         if (paused) safe { audio.pause() }
     }
 
+    /**
+     * The voice of the skim follows what the screen puts forward while it is on: the sentences an AI chose arrive as the reading
+     * advances, or change when the person compares them with the first sentences. What is prepared but not said yet is made
+     * again; the sentence being spoken is left alone. A voice that was started without any choice to follow starts again.
+     */
+    private suspend fun followPicks(drawn: Map<Int, List<Int>>, choosing: Boolean) {
+        val audioState = audio.state.value
+        if (!audioState.isActive || audioState.documentId != documentId || !audioState.skim || !_state.value.skim) return
+        val holder = skimPicks
+        if (holder != null && !audioState.preparable) {
+            if (holder.drawn == drawn) return
+            holder.drawn = drawn
+            safe { audio.refreshAhead() }
+        } else if (choosing) {
+            val paused = audioState.status == AudioStatus.PAUSED
+            val spoken = _state.value.spoken
+            startAudio(spoken?.block ?: viewportFirst, spoken?.sentence ?: 0)
+            if (paused) safe { audio.pause() }
+        }
+    }
+
     private suspend fun readinessFor(language: String): VoiceReadiness =
         try {
             voices.readiness(language)
@@ -694,14 +722,26 @@ internal class ReaderViewModel(
             showNotice(ReaderNotice.NOTHING_TO_READ)
             return
         }
+        // Where to take up in the first block. In skim mode a paragraph is one item, whichever of its sentences is said: a
+        // sentence further on in it is that item, not the next paragraph.
         val startIndex =
             if (fromSentence > 0) {
-                items.indexOfFirst { it.block > start || (it.block == start && maxOf(it.sentence, 0) >= fromSentence) }.coerceAtLeast(0)
+                val there = items.indexOfFirst { it.block == start && maxOf(it.sentence, 0) >= fromSentence }
+                if (there >= 0) there else items.indexOfLast { it.block == start }.coerceAtLeast(0)
             } else {
                 0
             }
+        // In skim mode the voice says what the screen puts forward: where an AI chooses the sentence of a paragraph, that one and
+        // not the first. The choices come as the reading advances, so they are read when each paragraph is prepared.
+        val skeleton = snapshot.skeleton
+        val picks = if (skim && skeleton != null && snapshot.keys.choosing) SkimPicks(skeleton).also { it.drawn = snapshot.keys.drawn } else null
         val source =
-            direction?.let { TranslatedSpeech(documentId, it, content, items, dictionary, translator, coach, settingsRepository, compute) }
+            when {
+                direction != null ->
+                    TranslatedSpeech(documentId, direction, content, items, dictionary, translator, coach, settingsRepository, compute, picks = picks)
+                picks != null -> SkimSpeech(content, language, dictionary, coach, picks, compute)
+                else -> null
+            }
         // A request that fails like the one before it is told about again; the place of an earlier stop has served, and what
         // an earlier request said last is not where this one will have got to.
         lastAudioError = null
@@ -721,6 +761,7 @@ internal class ReaderViewModel(
                     ),
                 )
                 startedDirection = direction
+                skimPicks = picks
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -777,7 +818,10 @@ internal class ReaderViewModel(
 
     /** A touch on a sentence while the voice is on: the voice jumps there, and the list follows it again. */
     fun onSentenceTap(block: Int, sentence: Int) {
-        if (safe { audio.seekToBlock(block, sentence.coerceAtLeast(0)) } == null) showNotice(ReaderNotice.AUDIO_FAILED)
+        // In skim mode a paragraph of which one sentence is put forward is one thing the voice says, whichever sentence it is.
+        val state = _state.value
+        val oneItem = state.skim && state.skeleton?.level(block) == SkimLevel.FIRST_SENTENCE && state.content?.blocks?.getOrNull(block)?.isProse == true
+        if (safe { audio.seekToBlock(block, if (oneItem) 0 else sentence.coerceAtLeast(0)) } == null) showNotice(ReaderNotice.AUDIO_FAILED)
         followVoiceAgain()
     }
 

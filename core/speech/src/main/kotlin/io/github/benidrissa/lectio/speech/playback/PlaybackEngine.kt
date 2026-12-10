@@ -49,6 +49,7 @@ import kotlinx.coroutines.withContext
  *    asked for the text of each item just before its clip is made, so never further than the generator runs ahead. Such a
  *    request is never prepared whole. When the source cannot give a text without the person, nothing more is made, the player
  *    says what it holds, and the request ends with [AudioError.TRANSLATION_STOPPED]; playing again asks for that item again.
+ *    When what the source gives has changed, [refreshAhead] drops what is queued behind the sentence being spoken and asks again.
  */
 internal class PlaybackEngine(
     private val scope: CoroutineScope,
@@ -76,9 +77,10 @@ internal class PlaybackEngine(
     private val ready = HashMap<Int, Clip>()
     private val retried = HashSet<Int>()
 
-    // With a source of text: each item as it is written, for the screen; the item the source could not give, if any; and whether
-    // the player has said everything it holds and waits for more.
+    // With a source of text: each item as it is written, for the screen, and the sentence it says when that is not the one it
+    // names; the item the source could not give, if any; and whether the player has said everything it holds and waits for more.
     private val shown = HashMap<Int, String>()
+    private val said = HashMap<Int, Int>()
     private var haltedAt: Int? = null
     private var drained = false
 
@@ -185,6 +187,7 @@ internal class PlaybackEngine(
         voice = null
         ready.clear()
         shown.clear()
+        said.clear()
         haltedAt = null
         drained = false
         finished = false
@@ -297,6 +300,35 @@ internal class PlaybackEngine(
         }
     }
 
+    override fun refreshAhead() {
+        control {
+            val req = request ?: return@control
+            if (req.source == null || finished || failure != null) return@control
+            generation?.cancel()
+            val mine = ++epoch
+            if (inQueue(current)) {
+                // The sentence being spoken stays as it is; what was queued behind it is taken out and made again.
+                port.truncateAfter(current)
+                queueEnd = current
+                frontier = current + 1
+            } else {
+                // Nothing is being spoken yet (the first sentence is still being made): it is asked for again.
+                if (queueEnd >= queueStart) port.clear()
+                queueStart = current
+                queueEnd = current - 1
+                frontier = current
+            }
+            val from = frontier
+            ready.keys.removeAll { it >= from }
+            shown.keys.removeAll { it >= from }
+            said.keys.removeAll { it >= from }
+            haltedAt = null
+            wake.tryReceive()
+            refresh()
+            generation = scope.launch { guarded(mine) { generate(mine) } }
+        }
+    }
+
     /** Takes the speed saved in the settings as the current one (at start-up), without saving it again. */
     fun restoreSpeed(value: Float) {
         control {
@@ -364,6 +396,7 @@ internal class PlaybackEngine(
         ready.clear()
         retried.clear()
         shown.clear()
+        said.clear()
         haltedAt = null
         drained = false
         finished = false
@@ -388,7 +421,8 @@ internal class PlaybackEngine(
                 speed = speed,
                 sleepTimerEndsAt = sleep.endsAt,
                 skim = req.skim,
-                translated = req.source != null,
+                translated = req.source?.translates == true,
+                preparable = req.source == null,
             )
     }
 
@@ -442,8 +476,10 @@ internal class PlaybackEngine(
         return when (answer) {
             is SpeechAnswer.Say -> {
                 shown[index] = answer.shown
+                answer.sentence?.let { said[index] = it }
                 item.copy(text = answer.spoken)
             }
+            SpeechAnswer.AsIs -> item
             SpeechAnswer.Skip -> {
                 // Said with the item before: a short silence holds its place in the queue, and the screen keeps that sentence.
                 shown[index - 1]?.let { shown[index] = it }
@@ -564,6 +600,7 @@ internal class PlaybackEngine(
         current = target
         firstQueued = true
         shown.clear()
+        said.clear()
         haltedAt = null
         drained = false
         wake.tryReceive()
@@ -698,17 +735,19 @@ internal class PlaybackEngine(
                 title = req.title,
                 index = current,
                 total = req.items.size,
-                // A heading or a caption is not one sentence of its block: the whole block is the one being read.
+                // A heading or a caption is not one sentence of its block: the whole block is the one being read. A source of text
+                // may have said another sentence of the block than the one the item names.
                 block = item?.block,
-                sentence = item?.sentence?.takeIf { it >= 0 },
+                sentence = item?.let { said[current] ?: it.sentence }?.takeIf { it >= 0 },
                 speed = speed,
                 sleepTimerEndsAt = sleep.endsAt,
                 voice = voice,
                 error = softError,
                 preparedItems = ready.size,
                 skim = req.skim,
-                translated = req.source != null,
+                translated = req.source?.translates == true,
                 text = if (req.source != null && item != null) shown[current] else null,
+                preparable = req.source == null,
             )
     }
 
@@ -736,7 +775,8 @@ internal class PlaybackEngine(
                 voice = voice,
                 preparedItems = ready.size,
                 skim = req.skim,
-                translated = req.source != null,
+                translated = req.source?.translates == true,
+                preparable = req.source == null,
             )
         onIdle()
     }
@@ -763,7 +803,8 @@ internal class PlaybackEngine(
                 error = error,
                 preparedItems = ready.size,
                 skim = req?.skim ?: false,
-                translated = req?.source != null,
+                translated = req?.source?.translates == true,
+                preparable = req?.source == null,
             )
         onIdle()
     }

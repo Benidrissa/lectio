@@ -54,6 +54,7 @@ private const val RETRY_GRACE_MILLIS = 1_500L
  * - Two source sentences that the translation made into one are said once, with the first; with the second when the voice starts
  *   or lands on it.
  * - A block that is written in the language of the translation already is said as it is written.
+ * - In skim mode, where an AI chose the sentences a paragraph puts forward, those are said and not the first one ([SkimPicks]).
  *
  * Known limit: a block flagged [io.github.benidrissa.lectio.model.TranslationFlag.PARTIAL] is read as it is shown on screen, so
  * some of its sentences may be said in the source language.
@@ -72,6 +73,8 @@ internal class TranslatedSpeech(
     private val settings: SettingsRepository,
     private val compute: CoroutineDispatcher,
     private val patienceMillis: Long = 120_000L,
+    /** In skim mode with sentences chosen by an AI: what the screen puts forward, to say those and not the first sentence. */
+    private val picks: SkimPicks? = null,
 ) : SpeechSource {
     private var session: TranslationSession? = null
     private var followed = -1
@@ -210,6 +213,18 @@ internal class TranslatedSpeech(
         // A translation that is one sentence for the whole block (the model could not be matched sentence by sentence) is said
         // whole, and so is an item that is not one sentence of its block (a heading; sentence -1).
         val oneSentence = shown.sentenceStarts.size <= 1
+
+        // The skim, where an AI chose the sentences of this paragraph: they are said in place of the first one, in the order of
+        // the text, and the highlight goes to the first of them.
+        val chosen = if (item.kind == SpeechKind.TEXT) picks?.of(source).orEmpty() else emptyList()
+        if (chosen.isNotEmpty()) {
+            val targets = chosen.map { if (oneSentence) 0 else tb.targetSentence(it) }.distinct()
+            val spoken = targets.joinToString(" ") { t -> preparedItems.filter { oneSentence || it.sentence == t }.joinToString(" ") { it.text } }
+            if (spoken.isNotBlank()) {
+                val text = if (oneSentence) shown.text.trim() else targets.joinToString(" ") { shown.sentence(it) }
+                return SpeechAnswer.Say(spoken, text, chosen.first())
+            }
+        }
 
         fun targetOf(of: SpeechItem): Int = if (oneSentence || of.sentence < 0) 0 else tb.targetSentence(of.sentence)
         val target = targetOf(item)

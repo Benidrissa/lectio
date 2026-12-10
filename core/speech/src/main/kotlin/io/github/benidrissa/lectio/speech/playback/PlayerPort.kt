@@ -55,6 +55,9 @@ internal interface PlayerPort {
     /** Goes to an item that is in the queue, at [positionMs] in it. */
     fun seekToItem(index: Int, positionMs: Long = 0L)
 
+    /** Takes out of the queue what comes after the item with this index. That item, and what it is doing, is not touched. */
+    fun truncateAfter(index: Int)
+
     /** Empties the queue and stops. */
     fun clear()
 

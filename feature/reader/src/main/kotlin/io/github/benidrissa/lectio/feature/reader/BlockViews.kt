@@ -244,8 +244,7 @@ internal class BlockEnv(
         if (!skim || keys.isEmpty() || !block.isProse) return emptyList()
         val picks = keys[block.index] ?: return emptyList()
         if (skeletonLevel(block) != SkimLevel.FIRST_SENTENCE) return emptyList()
-        val valid = picks.filter { it in block.sentenceStarts.indices && !spokenRange(block, it).collapsed }
-        return if (valid == FIRST_ONLY) emptyList() else valid
+        return chosenSentences(block, picks)
     }
 
     /** Where the dimmed part of the text starts, or null when nothing is dimmed. */

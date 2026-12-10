@@ -199,8 +199,16 @@ class PlayerLogicTest {
         assertTrue(long!!.length <= 701 && long.endsWith("…"))
     }
 
+    @Test fun whatThePlayerIsGivenIsShownBeforeTheSentenceOfTheDocument() {
+        // The skim, where an AI chose two sentences of the paragraph: both are said, and both are shown.
+        val chosen = AudioState(status = AudioStatus.PLAYING, block = 4, sentence = 1, preparable = false, text = "Une phrase choisie. Une autre.")
+        assertEquals("Une phrase choisie. Une autre.", shownSpokenText(chosen, article))
+        // An item said as the document writes it comes with no text: the sentence is looked up as it always was.
+        assertEquals(spokenText(article, 4, 1), shownSpokenText(chosen.copy(text = null), article))
+    }
+
     @Test fun withoutATranslationTheSentenceComesFromTheDocument() {
-        val plain = AudioState(status = AudioStatus.PLAYING, block = 4, sentence = 1, text = "ignored")
+        val plain = AudioState(status = AudioStatus.PLAYING, block = 4, sentence = 1)
         assertEquals(spokenText(article, 4, 1), shownSpokenText(plain, article))
         assertNull(shownSpokenText(plain, null))
     }
