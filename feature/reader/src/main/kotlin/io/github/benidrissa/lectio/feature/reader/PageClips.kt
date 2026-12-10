@@ -65,6 +65,16 @@ internal interface ClipSource {
      * it the colour of its text in any theme. Null when it cannot be drawn.
      */
     suspend fun ink(clip: PageClip, widthPx: Int, heightPx: Int): Bitmap?
+
+    /** The figure already drawn [widthPx] wide, in its own colours, if it is at hand: asked while composing, like [cached]. */
+    fun cachedPicture(clip: PageClip, widthPx: Int): Bitmap?
+
+    /**
+     * The piece [clip] as the page prints it, [widthPx] by [heightPx], on white paper. With [keep] the bitmap stays in a cache of the
+     * source, and nobody else may recycle it; without it the bitmap is a fresh one that the caller owns and frees (the viewer does).
+     * Null when it cannot be drawn.
+     */
+    suspend fun picture(clip: PageClip, widthPx: Int, heightPx: Int, keep: Boolean = true): Bitmap?
 }
 
 /**
@@ -78,6 +88,11 @@ internal class PdfClipSource(private val file: File) : ClipSource, AutoCloseable
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cache =
         object : LruCache<Key, Bitmap>(CACHE_KILOBYTES) {
+            override fun sizeOf(key: Key, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+        }
+    // Figures are large and few: they have a cache of their own, so that they never push out a page full of formulas.
+    private val pictures =
+        object : LruCache<Key, Bitmap>(PICTURE_CACHE_KILOBYTES) {
             override fun sizeOf(key: Key, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
         }
     private var descriptor: ParcelFileDescriptor? = null
@@ -100,7 +115,41 @@ internal class PdfClipSource(private val file: File) : ClipSource, AutoCloseable
         }
     }
 
+    override fun cachedPicture(clip: PageClip, widthPx: Int): Bitmap? = pictures.get(Key(clip, widthPx))
+
+    override suspend fun picture(clip: PageClip, widthPx: Int, heightPx: Int, keep: Boolean): Bitmap? {
+        if (widthPx <= 0 || heightPx <= 0 || clip.width <= 0f || clip.height <= 0f) return null
+        val key = Key(clip, widthPx)
+        if (keep) pictures.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            lock.withLock {
+                if (keep) {
+                    pictures.get(key) ?: render(clip, widthPx, heightPx)?.also { pictures.put(key, it) }
+                } else {
+                    render(clip, widthPx, heightPx)
+                }
+            }
+        }
+    }
+
     private fun draw(clip: PageClip, widthPx: Int, heightPx: Int): Bitmap? {
+        val bitmap = render(clip, widthPx, heightPx) ?: return null
+        try {
+            val pixels = IntArray(widthPx * heightPx)
+            bitmap.getPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
+            inkOf(pixels, widthPx, heightPx)
+            bitmap.setHasAlpha(true)
+            bitmap.setPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
+            return bitmap
+        } catch (e: Exception) {
+            return null
+        } catch (e: OutOfMemoryError) {
+            return null
+        }
+    }
+
+    /** The piece as the page prints it, on white. */
+    private fun render(clip: PageClip, widthPx: Int, heightPx: Int): Bitmap? {
         if (closed || failed) return null
         try {
             val pdf = renderer ?: open() ?: return null
@@ -124,11 +173,6 @@ internal class PdfClipSource(private val file: File) : ClipSource, AutoCloseable
                 postTranslate(-clip.x * scaleX, -clip.y * scaleY)
             }
             opened.render(bitmap, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            val pixels = IntArray(widthPx * heightPx)
-            bitmap.getPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
-            inkOf(pixels, widthPx, heightPx)
-            bitmap.setHasAlpha(true)
-            bitmap.setPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
             return bitmap
         } catch (e: Exception) {
             return null
@@ -185,6 +229,7 @@ internal class PdfClipSource(private val file: File) : ClipSource, AutoCloseable
                 }
                 descriptor = null
                 cache.evictAll()
+                pictures.evictAll()
             }
         }
     }
@@ -192,6 +237,9 @@ internal class PdfClipSource(private val file: File) : ClipSource, AutoCloseable
     private companion object {
         /** About a hundred formulas of a phone's width: the ones on screen and the ones just left. */
         const val CACHE_KILOBYTES = 24 * 1024
+
+        /** A few figures of a page or two, drawn at the size of the screen: about six of 4 million pixels. */
+        const val PICTURE_CACHE_KILOBYTES = 96 * 1024
     }
 }
 

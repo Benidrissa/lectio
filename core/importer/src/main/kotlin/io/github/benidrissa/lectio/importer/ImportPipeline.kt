@@ -13,7 +13,9 @@ import io.github.benidrissa.lectio.model.ImportStage
 import io.github.benidrissa.lectio.model.ImportWarning
 import io.github.benidrissa.lectio.model.NewDocument
 import io.github.benidrissa.lectio.model.ParsedDocument
+import io.github.benidrissa.lectio.model.PdfGap
 import io.github.benidrissa.lectio.model.PdfPage
+import io.github.benidrissa.lectio.model.PdfShapes
 import io.github.benidrissa.lectio.model.PdfTextLine
 import io.github.benidrissa.lectio.model.RawBlock
 import io.github.benidrissa.lectio.model.SniffedFormat
@@ -151,15 +153,24 @@ internal class ImportPipeline(
         var format = DocFormat.PDF
         val warnings = LinkedHashSet<ImportWarning>()
         if (extraction.truncated) warnings.add(ImportWarning.TRUNCATED)
-        // A text PDF with a few scanned pages keeps its text: OCR is for the documents that are scans from end to end.
-        if (extraction.scanPages.size * 2 > extraction.pages.size) {
-            val ocr = recognize(pdf, extraction, progress)
-            pages = ocr.pages
-            format = DocFormat.PDF_SCANNED
-            warnings.add(ImportWarning.OCR_USED)
-            if (ocr.meanConfidence < config.ocrLowConfidence) warnings.add(ImportWarning.OCR_LOW_QUALITY)
-            if (ocr.truncated) warnings.add(ImportWarning.TRUNCATED)
+        // A scan from end to end is read by the OCR engine, or the import fails. A document of text that holds pages which are
+        // only pictures of themselves (scanned pages bound into it) has those pages read too, so that they are not lost; when the
+        // engine cannot be had the import goes on all the same, and those pages are shown as pictures.
+        val scanned = extraction.scanPages.size * 2 > extraction.pages.size
+        var recognised: Set<Int> = emptySet()
+        if (extraction.scanPages.isNotEmpty()) {
+            val ocr = recognize(pdf, extraction, progress, required = scanned)
+            if (ocr != null) {
+                pages = ocr.pages
+                recognised = ocr.recognised
+                if (scanned) format = DocFormat.PDF_SCANNED
+                warnings.add(ImportWarning.OCR_USED)
+                // The warning speaks of the document: a few doubtful pages in a book of text do not make its text doubtful.
+                if (ocr.meanConfidence < config.ocrLowConfidence && ocr.recognised.size * 4 >= extraction.pages.size) warnings.add(ImportWarning.OCR_LOW_QUALITY)
+                if (ocr.truncated) warnings.add(ImportWarning.TRUNCATED)
+            }
         }
+        pages = lookAtPagePictures(pdf, pages, recognised, progress)
 
         progress.report(ImportStage.READING, null)
         val parsed = parsing { parsers.structurePdf(pages, title, author, extraction.outline) }
@@ -172,14 +183,20 @@ internal class ImportPipeline(
         )
     }
 
-    private class OcrOutcome(val pages: List<PdfPage>, val meanConfidence: Float, val truncated: Boolean)
+    private class OcrOutcome(val pages: List<PdfPage>, val meanConfidence: Float, val truncated: Boolean, val recognised: Set<Int>)
 
-    private class ScaledLine(val text: String, val x: Float, val y: Float, val width: Float, val height: Float, val confidence: Float)
+    /** A line as the OCR engine read it, in points. [edges] are the left and right edges of its words, two numbers a word; empty when unknown. */
+    private class ScaledLine(val text: String, val x: Float, val y: Float, val width: Float, val height: Float, val confidence: Float, val edges: FloatArray)
 
-    private class ScaledPage(val number: Int, val width: Float, val height: Float, val lines: List<ScaledLine>)
+    /** [drawn] is what the page prints besides its text, found in its picture (see [picturesOf]). */
+    private class ScaledPage(val number: Int, val width: Float, val height: Float, val lines: List<ScaledLine>, val drawn: PdfShapes)
 
-    /** Reads the scanned pages with the OCR engine. Pages that already have text are left as they are. */
-    private suspend fun recognize(pdf: File, extraction: PdfExtraction, progress: Progress): OcrOutcome {
+    /**
+     * Reads the scanned pages with the OCR engine. Pages that already have text are left as they are. When the scanned pages are
+     * only some pages of a document of text ([required] false), a missing engine or renderer is not a failure of the import: the
+     * answer is then null, and those pages stay what they are, pictures.
+     */
+    private suspend fun recognize(pdf: File, extraction: PdfExtraction, progress: Progress, required: Boolean): OcrOutcome? {
         val targets = extraction.scanPages.take(config.maxOcrPages)
         val truncated = extraction.scanPages.size > config.maxOcrPages
         progress.report(ImportStage.OCR, 0f)
@@ -188,22 +205,32 @@ internal class ImportPipeline(
             try {
                 ocrFactory.create()
             } catch (e: LinkageError) {
+                if (!required) return null
                 throw ImportFailure(ImportError.OCR_FAILED, messages.ocrUnavailable(), e)
             } catch (e: IOException) {
+                if (!required) return null
                 throw ImportFailure(ImportError.OCR_FAILED, messages.ocrData(), e)
             } catch (e: Exception) {
+                if (!required) return null
                 throw ImportFailure(ImportError.OCR_FAILED, messages.ocrUnavailable(), e)
             }
         val scaled = ArrayList<ScaledPage>(targets.size)
+        var unavailable = false
         engine.use { ocr ->
             val raster =
                 try {
                     rasterFactory.open(pdf)
                 } catch (e: Exception) {
-                    throw ImportFailure(ImportError.OCR_FAILED, messages.renderFailed(), e)
+                    if (required) throw ImportFailure(ImportError.OCR_FAILED, messages.renderFailed(), e)
+                    null
                 } catch (e: LinkageError) {
-                    throw ImportFailure(ImportError.OCR_FAILED, messages.renderFailed(), e)
+                    if (required) throw ImportFailure(ImportError.OCR_FAILED, messages.renderFailed(), e)
+                    null
                 }
+            if (raster == null) {
+                unavailable = true
+                return@use
+            }
             raster.use { pages ->
                 var failures = 0
                 for ((position, number) in targets.withIndex()) {
@@ -217,7 +244,8 @@ internal class ImportPipeline(
                             rendered.bitmap.recycle()
                         }
                     } catch (e: LinkageError) {
-                        throw ImportFailure(ImportError.OCR_FAILED, messages.ocrUnavailable(), e)
+                        if (required) throw ImportFailure(ImportError.OCR_FAILED, messages.ocrUnavailable(), e)
+                        unavailable = true
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ImportFailure) {
@@ -227,14 +255,23 @@ internal class ImportPipeline(
                     } catch (e: OutOfMemoryError) {
                         failures++
                     }
+                    if (unavailable) break
                     progress.report(ImportStage.OCR, (position + 1).toFloat() / targets.size)
                 }
-                if (scaled.isEmpty() && failures > 0) throw ImportFailure(ImportError.OCR_FAILED, messages.renderFailed())
+                if (required && scaled.isEmpty() && failures > 0) throw ImportFailure(ImportError.OCR_FAILED, messages.renderFailed())
             }
         }
+        if (!required && scaled.isEmpty()) return null
 
         val heights = scaled.flatMap { page -> page.lines.map { it.height } }.sorted()
         val median = if (heights.isEmpty()) 0f else heights[heights.size / 2]
+        // In a document of text, what the engine read must be of a piece with the rest: its usual line gets the size of the
+        // running text of the pages that have their own text. Left at its own scale, a page read by OCR would be taken for a
+        // page of titles (larger than the text) or of notes (smaller).
+        val read = scaled.mapTo(HashSet()) { it.number }
+        val textSize = sizeOfText(extraction.pages, read)
+        val usual = fontSizeFor(median, median)
+        val scale = if (textSize != null && median > 0f && usual > 0f) textSize / usual else 1f
         var weighted = 0.0
         var characters = 0L
         val replaced = HashMap<Int, PdfPage>()
@@ -243,34 +280,195 @@ internal class ImportPipeline(
                 page.lines.map { line ->
                     weighted += line.confidence.toDouble() * line.text.length
                     characters += line.text.length
-                    PdfTextLine(line.text, line.x, line.y, line.width, line.height, fontSizeFor(line.height, median))
+                    val own = fontSizeFor(line.height, median)
+                    val size = if (scale == 1f) own else (Math.round(own * scale * 2f) / 2f).coerceIn(4f, 200f)
+                    PdfTextLine(line.text, line.x, line.y, line.width, line.height, size, gaps = gapsOf(line, size))
                 }
-            replaced[page.number] = PdfPage(page.number, page.width, page.height, lines)
+            replaced[page.number] = PdfPage(page.number, page.width, page.height, lines, page.drawn)
         }
         val mean = if (characters == 0L) 0f else (weighted / characters).toFloat()
-        return OcrOutcome(extraction.pages.map { replaced[it.number] ?: it }, mean, truncated)
+        return OcrOutcome(extraction.pages.map { replaced[it.number] ?: it }, mean, truncated, replaced.keys)
     }
 
-    /** Pixel boxes back to points, text cleaned, and the stray marks the engine finds in a scan's margins left out. */
+    /**
+     * The size most of the text of the pages that have their own text is set in, to the half point; null when those pages hold too
+     * little text to say (a scan from end to end). Pages in [read] were read by OCR and say nothing.
+     */
+    private fun sizeOfText(pages: List<PdfPage>, read: Set<Int>): Float? {
+        val chars = HashMap<Int, Long>()
+        var total = 0L
+        for (page in pages) {
+            if (page.number in read) continue
+            for (line in page.lines) {
+                if (!line.fontSize.isFinite() || line.fontSize <= 0f) continue
+                chars.merge(Math.round(line.fontSize * 2f), line.text.length.toLong(), Long::plus)
+                total += line.text.length
+            }
+        }
+        if (total < MIN_TEXT_FOR_SIZE) return null
+        val best = chars.maxWithOrNull(compareBy<Map.Entry<Int, Long>> { it.value }.thenBy { it.key })?.key ?: return null
+        return (best / 2f).coerceIn(4f, 72f)
+    }
+
+    /**
+     * Pixel boxes back to points, text cleaned, and the stray marks the engine finds in a scan's margins left out. A line in which
+     * a blank several letters wide parts two runs of words is cut there: the engine read two columns (a label of a drawing and the
+     * paragraph beside it, two cells of a table) as one line. The picture of the page is then looked at for what it prints
+     * besides this text.
+     */
     private fun scalePage(number: Int, rendered: RenderedPage, lines: List<OcrLine>): ScaledPage {
         val factor = rendered.widthPoints / rendered.bitmap.width.coerceAtLeast(1)
         val kept = ArrayList<ScaledLine>(lines.size)
         for (line in lines) {
-            val text = LineText.clean(line.text)
-            val letters = text.count { it.isLetterOrDigit() }
-            if (letters == 0 || (line.confidence < 25f && letters < 4)) continue
-            kept.add(
-                ScaledLine(
-                    text,
-                    line.left * factor,
-                    line.top * factor,
-                    (line.right - line.left).coerceAtLeast(0) * factor,
-                    (line.bottom - line.top).coerceAtLeast(0) * factor,
-                    line.confidence,
-                ),
-            )
+            for (piece in piecesOf(line)) {
+                val text = LineText.clean(piece.text)
+                val letters = text.count { it.isLetterOrDigit() }
+                if (letters == 0 || (line.confidence < 25f && letters < 4)) continue
+                // The places of the words are of use only while they still match the words of the cleaned text, one for one.
+                val edges = if (piece.words.size == 2 * text.split(' ').size) FloatArray(piece.words.size) { piece.words[it] * factor } else NO_EDGES
+                kept.add(
+                    ScaledLine(
+                        text,
+                        piece.left * factor,
+                        line.top * factor,
+                        (piece.right - piece.left).coerceAtLeast(0) * factor,
+                        (line.bottom - line.top).coerceAtLeast(0) * factor,
+                        line.confidence,
+                        edges,
+                    ),
+                )
+            }
         }
-        return ScaledPage(number, rendered.widthPoints, rendered.heightPoints, kept)
+        return ScaledPage(number, rendered.widthPoints, rendered.heightPoints, kept, picturesOf(number, rendered, kept))
+    }
+
+    private class Piece(val text: String, val left: Int, val right: Int, val words: IntArray)
+
+    /** [line] whole, or cut where a blank of [COLUMN_BLANK] line heights and more stands between two of its words. */
+    private fun piecesOf(line: OcrLine): List<Piece> {
+        val tokens = line.text.trim().split(WHITESPACE).filter { it.isNotEmpty() }
+        val words = line.words
+        var usable = tokens.size >= 1 && words.size == 2 * tokens.size
+        // The words must run from left to right, as the text does.
+        if (usable) for (k in 1 until tokens.size) if (words[2 * k] < words[2 * k - 2]) usable = false
+        if (!usable) return listOf(Piece(line.text, line.left, line.right, OcrLine.NO_WORDS))
+        val blank = COLUMN_BLANK * maxOf(line.bottom - line.top, MIN_LINE_PIXELS)
+        val out = ArrayList<Piece>(1)
+        var from = 0
+        for (k in tokens.indices) {
+            val last = k == tokens.size - 1
+            if (!last && words[2 * (k + 1)] - words[2 * k + 1] < blank) continue
+            out.add(Piece(tokens.subList(from, k + 1).joinToString(" "), words[2 * from], words[2 * k + 1], words.copyOfRange(2 * from, 2 * k + 2)))
+            from = k + 1
+        }
+        // A line that stays whole keeps the box the engine gave it.
+        return if (out.size == 1) listOf(Piece(line.text, line.left, line.right, words)) else out
+    }
+
+    /** The wide blanks between the words of a line read by OCR: what the reader of a text PDF notes from the places of its characters. */
+    private fun gapsOf(line: ScaledLine, size: Float): List<PdfGap> {
+        val edges = line.edges
+        if (edges.size < 4) return emptyList()
+        var out: ArrayList<PdfGap>? = null
+        var at = 0
+        var word = 0
+        while (word < edges.size / 2 - 1) {
+            // The text goes on after the blank at the start of the next word.
+            at = line.text.indexOf(' ', at) + 1
+            if (at <= 0) return emptyList()
+            val left = edges[2 * word + 1]
+            val right = edges[2 * word + 2]
+            if (right - left >= GAP_EMS * size) (out ?: ArrayList<PdfGap>().also { out = it }).add(PdfGap(at, left, right))
+            word++
+        }
+        return out ?: emptyList()
+    }
+
+    /**
+     * What a scanned page prints besides its text: its plots, its photographs. The file says nothing of them (the page is one
+     * picture), so the picture itself is looked at, reduced to a few hundred pixels: that is enough to tell drawn matter from
+     * paper. Nothing found, or anything going wrong, leaves the page with the one picture it is.
+     */
+    private fun picturesOf(number: Int, rendered: RenderedPage, lines: List<ScaledLine>): PdfShapes {
+        val whole = PdfShapes.wholePage(rendered.widthPoints, rendered.heightPoints)
+        return try {
+            val heights = lines.map { it.height }.sorted()
+            val median = if (heights.isEmpty()) 0f else heights[heights.size / 2]
+            val page =
+                PdfPage(
+                    number,
+                    rendered.widthPoints,
+                    rendered.heightPoints,
+                    lines.map { PdfTextLine(it.text, it.x, it.y, it.width, it.height, fontSizeFor(it.height, median)) },
+                    whole,
+                )
+            lookAt(page, rendered.bitmap).shapes
+        } catch (e: Exception) {
+            whole
+        } catch (e: OutOfMemoryError) {
+            whole
+        }
+    }
+
+    /** [page] with what its picture [bitmap] shows besides its text. The bitmap is not kept, and not recycled here. */
+    private fun lookAt(page: PdfPage, bitmap: Bitmap): PdfPage {
+        val factor = minOf(1f, PICTURE_WIDTH / bitmap.width.coerceAtLeast(1))
+        val width = (bitmap.width * factor).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * factor).toInt().coerceAtLeast(1)
+        val small = if (width == bitmap.width && height == bitmap.height) bitmap else Bitmap.createScaledBitmap(bitmap, width, height, true)
+        try {
+            val pixels = IntArray(width * height)
+            small.getPixels(pixels, 0, width, 0, 0, width, height)
+            return parsers.findPictures(page, pixels, width, height)
+        } finally {
+            if (small !== bitmap) small.recycle()
+        }
+    }
+
+    /**
+     * Pages that have text and are, for the rest, one picture of themselves (a scanned book that came with a layer of text read by
+     * a machine): their figures are in that picture, sometimes nowhere else. Each such page is drawn small and looked at. Pages in
+     * [done] were looked at when they were read by OCR. Whatever goes wrong, the pages are returned as they were: the figures the
+     * file names are still found.
+     */
+    private suspend fun lookAtPagePictures(pdf: File, pages: List<PdfPage>, done: Set<Int>, progress: Progress): List<PdfPage> {
+        val targets = pages.indices.filter { i -> pages[i].number !in done && pages[i].lines.isNotEmpty() && pages[i].shapes.coversPage(pages[i].width, pages[i].height) }
+        if (targets.isEmpty()) return pages
+        val raster =
+            try {
+                rasterFactory.open(pdf)
+            } catch (e: Exception) {
+                return pages
+            } catch (e: LinkageError) {
+                return pages
+            }
+        val out = ArrayList(pages)
+        raster.use { drawer ->
+            for ((position, index) in targets.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val page = pages[index]
+                try {
+                    if (page.number - 1 < drawer.pageCount) {
+                        val rendered = drawer.render(page.number - 1) { width, _ -> PICTURE_WIDTH / width }
+                        try {
+                            out[index] = lookAt(page, rendered.bitmap)
+                        } finally {
+                            rendered.bitmap.recycle()
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // This page keeps what the file said of it.
+                } catch (e: OutOfMemoryError) {
+                    // The same.
+                } catch (e: LinkageError) {
+                    return out
+                }
+                progress.report(ImportStage.READING, (position + 1).toFloat() / targets.size)
+            }
+        }
+        return out
     }
 
     /**
@@ -409,6 +607,21 @@ internal class ImportPipeline(
         const val MAX_OCR_SIDE = 2600f
         const val COVER_WIDTH = 600f
         const val COVER_MAX_HEIGHT = 1000f
+
+        /** The width, in pixels, at which a page is looked at for its figures: two points of the page to a cell of the search. */
+        const val PICTURE_WIDTH = 640f
+
+        /** A blank this many line heights wide inside a line read by OCR parts two columns. */
+        const val COLUMN_BLANK = 2.5f
+        const val MIN_LINE_PIXELS = 8
+
+        /** The least text, in characters, from which the pages that have their own say what size the document is set in. */
+        const val MIN_TEXT_FOR_SIZE = 200L
+
+        /** As in a text PDF: a blank this wide, in sizes of the type, is more than the space between two words. */
+        const val GAP_EMS = 0.8f
+        val WHITESPACE = Regex("\\s+")
+        val NO_EDGES = FloatArray(0)
     }
 }
 

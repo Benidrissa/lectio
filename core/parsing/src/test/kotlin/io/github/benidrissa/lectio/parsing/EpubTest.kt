@@ -400,6 +400,95 @@ class EpubTest {
         assertEquals(BlockKind.QUOTE, doc.blocks[5].kind)
     }
 
+    // ---- pictures that are, or are not, figures ----
+
+    private fun withPictures(body: String, vararg names: String): EpubBuilder {
+        var builder = singleChapter(body)
+        for (name in names) builder = builder.addBytes("OEBPS/$name", EpubBuilder.PNG)
+        return builder
+    }
+
+    @Test
+    fun aFormulaKeptAsAPictureWithoutWordsIsShownNotDropped() {
+        // An editor stores each formula as a picture, with no alternative text: between two paragraphs and inside a sentence.
+        val doc =
+            parse(
+                withPictures(
+                    """<p>On appelle cela la standardisation :</p><p><img class="fm-editor-equation" src="eq1.png"/></p><p>Dans cette formule, <img class="fm-editor-equation" src="eq2.png" width="20" height="18"/> est la moyenne.</p><p>Avec des mots : <img class="equation" src="eq3.png" alt="x + 1"/> suffit.</p>""",
+                    "eq1.png", "eq2.png", "eq3.png",
+                ),
+                "formulas.epub",
+            )
+        assertEquals(listOf(BlockKind.PARAGRAPH, BlockKind.IMAGE, BlockKind.PARAGRAPH, BlockKind.IMAGE, BlockKind.PARAGRAPH, BlockKind.PARAGRAPH), doc.blocks.map { it.kind })
+        assertEquals("Dans cette formule,", doc.blocks[2].text)
+        assertEquals("est la moyenne.", doc.blocks[4].text)
+        // A formula that someone put into words stays in its sentence, as words.
+        assertEquals("Avec des mots : x + 1 suffit.", doc.blocks[5].text)
+        assertTrue(doc.of(BlockKind.IMAGE).all { File(images(), it.image!!).isFile })
+    }
+
+    @Test
+    fun aPictureSetInATitleBesideItsWordsIsAnOrnament() {
+        val doc =
+            parse(
+                withPictures(
+                    """<h2><a href="#x"><img alt="Images" src="arrow.png"/> <span>Observer avant de juger</span></a></h2><p>Le texte de la section.</p><h2><img src="title.png" alt="Le titre dessiné"/></h2><p>La suite.</p>""",
+                    "arrow.png", "title.png",
+                ),
+                "titles.epub",
+            )
+        assertEquals(listOf(BlockKind.HEADING, BlockKind.PARAGRAPH, BlockKind.IMAGE, BlockKind.PARAGRAPH), doc.blocks.map { it.kind })
+        assertEquals("Observer avant de juger", doc.blocks[0].text)
+        // A title that is nothing but a picture keeps it.
+        assertEquals("Le titre dessiné", doc.blocks[2].text)
+    }
+
+    @Test
+    fun anIllustrationSetInATitleIsKept() {
+        // Not an ornament: a picture of some weight, which the title happens to hold.
+        val doc =
+            parse(
+                singleChapter("""<h2>Le plan du site <img src="plan.png"/></h2><p>Le texte de la section.</p>""").addBytes("OEBPS/plan.png", EpubBuilder.PNG + ByteArray(6000)),
+                "plan.epub",
+            )
+        assertEquals(listOf(BlockKind.HEADING, BlockKind.IMAGE, BlockKind.PARAGRAPH), doc.blocks.map { it.kind })
+        assertEquals("Le plan du site", doc.blocks[0].text)
+    }
+
+    @Test
+    fun wordsThatDescribeNothingAreNotTextOfTheBook() {
+        // "image", "Figure": what a tool writes for a picture nobody described. Neither a sentence nor the name of a figure.
+        val doc =
+            parse(
+                withPictures(
+                    """<p>Avant <img class="icon" src="a.png" alt="image"/> après.</p><p><img src="b.png" alt="Figure"/></p><p><img src="c.png" alt="Courbe des ventes"/></p>""",
+                    "a.png", "b.png", "c.png",
+                ),
+                "alts.epub",
+            )
+        assertEquals(listOf(BlockKind.PARAGRAPH, BlockKind.IMAGE, BlockKind.IMAGE), doc.blocks.map { it.kind })
+        assertEquals("Avant après.", doc.blocks[0].text)
+        assertEquals("", doc.blocks[1].text)
+        assertEquals("Courbe des ventes", doc.blocks[2].text)
+    }
+
+    @Test
+    fun thePicturesOfATableFollowItAndItsRepeatedMarksDoNot() {
+        // A curve in a cell is a figure of the book; the dot printed five times to draw a rating is the table's own print.
+        val dots = (1..5).joinToString("") { """<img src="dot.png"/>""" }
+        val doc =
+            parse(
+                withPictures(
+                    """<p>Avant le tableau.</p><table><tr><th>Loi</th><th>Courbe</th><th>Note</th></tr><tr><td>Normale</td><td><img src="curve.png" alt="Courbe en cloche"/></td><td>$dots</td></tr><tr><td>Uniforme</td><td><img src="flat.png"/></td><td>$dots</td></tr></table><p>Après le tableau.</p>""",
+                    "curve.png", "flat.png", "dot.png",
+                ),
+                "table.epub",
+            )
+        assertEquals(listOf(BlockKind.PARAGRAPH, BlockKind.TABLE, BlockKind.IMAGE, BlockKind.IMAGE, BlockKind.PARAGRAPH), doc.blocks.map { it.kind })
+        assertEquals("Courbe en cloche", doc.blocks[2].text)
+        assertTrue(doc.blocks[1].text.contains("Normale"))
+    }
+
     @Test
     fun svgWrappedPicturesAreCopiedToo() {
         val opf =

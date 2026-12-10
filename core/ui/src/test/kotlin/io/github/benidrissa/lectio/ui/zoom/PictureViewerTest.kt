@@ -61,7 +61,7 @@ class PictureViewerTest {
     private fun show(path: String, caption: String? = "Figure 3. Les trois étapes de la méthode.", release: (Bitmap) -> Unit = {}) {
         compose.setContent {
             LectioTheme(ThemeMode.LIGHT) {
-                PictureViewerContent(path, "Image", caption, onClose = { closed++ }, modifier = Modifier, release = release)
+                PictureViewerContent(path, "Image", caption, onClose = { closed++ }, modifier = Modifier, release = release) { width -> decodePictureForViewer(path, width) }
             }
         }
     }
@@ -249,7 +249,7 @@ class PictureViewerTest {
         val path = picture(1200, 800)
         compose.setContent {
             LectioTheme(ThemeMode.LIGHT) {
-                if (visible) PictureViewerContent(path, "Image", null, onClose = {}, modifier = Modifier, release = { released += it })
+                if (visible) PictureViewerContent(path, "Image", null, onClose = {}, modifier = Modifier, release = { released += it }) { width -> decodePictureForViewer(path, width) }
             }
         }
         awaitPicture()
@@ -262,6 +262,42 @@ class PictureViewerTest {
         assertEquals(1200, bitmap.width)
         assertEquals(800, bitmap.height)
         assertTrue(bitmap.width.toLong() * bitmap.height <= PictureLimits.MAX_PIXELS)
+    }
+
+    @Test
+    fun `a picture made by a loader is shown with the width of the view and freed when the viewer goes`() {
+        val released = mutableListOf<Bitmap>()
+        val widths = mutableListOf<Int>()
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            LectioTheme(ThemeMode.LIGHT) {
+                if (visible) {
+                    PictureViewerContent("figure-1", "Image", "Légende", onClose = {}, modifier = Modifier, release = { released += it }) { width ->
+                        widths += width
+                        Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888)
+                    }
+                }
+            }
+        }
+        awaitPicture()
+        compose.onNodeWithTag(PictureViewerTags.IMAGE).assertIsDisplayed()
+        assertTrue("the loader is told the width of the view", widths.isNotEmpty() && widths.all { it > 0 })
+        assertTrue(released.isEmpty())
+        visible = false
+        compose.waitForIdle()
+        assertEquals(1, released.size)
+        assertEquals(600, released.single().width)
+    }
+
+    @Test
+    fun `a loader that has nothing to show gives the quiet message`() {
+        compose.setContent {
+            LectioTheme(ThemeMode.LIGHT) {
+                PictureViewer("figure-2", "Image", null, onClose = {}) { null }
+            }
+        }
+        awaitError()
+        compose.onNodeWithTag(PictureViewerTags.ERROR).assertIsDisplayed()
     }
 
     @Test

@@ -13,6 +13,8 @@ internal class WalkOptions(
     val imageFor: (Element) -> String?,
     /** The `href` to keep on a link span, or null when the link is not worth keeping (internal anchors, scripts). */
     val linkFor: (String) -> String?,
+    /** The size of the file of an `img`, in bytes, when it is known without fetching it (a book that holds its pictures). */
+    val bytesOf: (Element) -> Long? = { null },
 )
 
 internal class TakenRun(val text: String, val spans: List<TextSpan>, val linkChars: Int)
@@ -311,16 +313,42 @@ internal class BlockWalker(private val options: WalkOptions) {
     // --- pictures, formulas, tables, code ---
 
     private fun image(el: Element, ctx: Ctx, run: InlineRun) {
-        val alt = TextUtil.collapse(el.attr("alt"))
-        if (isSmallImage(el)) {
+        val alt = altOf(el.attr("alt"))
+        val formula = FORMULA_IMAGE_CLASS.containsMatchIn(el.attr("class").lowercase())
+        // A formula kept as a picture with no words to stand for it is shown as the picture it is: left out, the sentence would
+        // read "the value of is positive" and the equation between two paragraphs would vanish.
+        if (isSmallImage(el) && !(formula && alt.isEmpty())) {
             // A drop-cap, a glyph or an inline formula picture: its alternative text belongs to the sentence.
             if (alt.isNotEmpty() && ctx.kind != BlockKind.HEADING) run.text(alt)
             return
         }
+        // A picture set in a title beside its words (an arrow, a pictogram) is an ornament of the title, not a figure: known by
+        // its file, a few hundred bytes. An illustration set in a title is a picture like any other.
+        if (ctx.kind == BlockKind.HEADING && !formula && titleHasWords(el) && (options.bytesOf(el) ?: Long.MAX_VALUE) <= ORNAMENT_BYTES) return
         flush(run, ctx)
         registerAnchor(el)
         val name = options.imageFor(el) ?: return
         blocks.add(RawBlock(BlockKind.IMAGE, alt, image = name))
+    }
+
+    /**
+     * The words that stand for a picture, when someone wrote some. "image", "Figure", "Images": what a tool puts there when nobody
+     * described the picture says nothing, and is not text of the book.
+     */
+    private fun altOf(raw: String): String {
+        val alt = TextUtil.collapse(raw)
+        return if (TextUtil.fold(alt).trim('.', ' ', ':') in GENERIC_ALT) "" else alt
+    }
+
+    /** True when the title [el] stands in has words of its own besides the picture. */
+    private fun titleHasWords(el: Element): Boolean {
+        var p = el.parent()
+        while (p != null) {
+            val tag = p.normalName()
+            if (tag.length == 2 && tag[0] == 'h' && tag[1] in '1'..'6') return !TextUtil.isBlankText(p.text())
+            p = p.parent()
+        }
+        return false
     }
 
     private fun svg(el: Element, ctx: Ctx, run: InlineRun) {
@@ -332,7 +360,7 @@ internal class BlockWalker(private val options: WalkOptions) {
                 flushed = true
             }
             val name = options.imageFor(candidate) ?: continue
-            val alt = TextUtil.collapse(candidate.attr("alt").ifEmpty { el.attr("aria-label") })
+            val alt = altOf(candidate.attr("alt").ifEmpty { el.attr("aria-label") })
             blocks.add(RawBlock(BlockKind.IMAGE, alt, image = name))
         }
         registerAnchor(el)
@@ -438,6 +466,18 @@ internal class BlockWalker(private val options: WalkOptions) {
         val lines =
             rowsOf(el).map { row -> cellsOf(row).joinToString("\t") { TextUtil.collapse(it.text()) } }.filter { line -> line.any { it != '\t' && !TextUtil.isBlankText(it.toString()) } }
         if (lines.isNotEmpty()) blocks.add(RawBlock(BlockKind.TABLE, lines.joinToString("\n")))
+        // The pictures of its cells (a curve beside its row, a diagram in a cell) cannot stand in a table of text: they follow
+        // it, in their order. Not the small mark repeated down a column (a rating drawn as dots): that is the table's own print.
+        val pictures = el.getElementsByTag("img").filter { nearestTable(it) === el && !isSmallImage(it) }
+        if (pictures.isEmpty()) return
+        val uses = pictures.groupingBy { it.attr("src") }.eachCount()
+        var kept = 0
+        for (picture in pictures) {
+            if ((uses[picture.attr("src")] ?: 0) > MAX_SAME_PICTURE || kept >= MAX_TABLE_PICTURES) continue
+            val name = options.imageFor(picture) ?: continue
+            blocks.add(RawBlock(BlockKind.IMAGE, altOf(picture.attr("alt")), image = name))
+            kept++
+        }
     }
 
     private fun rowsOf(table: Element): List<Element> = table.getElementsByTag("tr").filter { nearestTable(it) === table }
@@ -488,6 +528,19 @@ internal class BlockWalker(private val options: WalkOptions) {
         private val SKIPPED_TYPES = setOf("toc", "landmarks", "page-list", "doc-toc", "doc-pagelist", "pagebreak", "doc-pagebreak", "lot", "loi", "lov", "navigation")
         private val BACKLINK_LABELS = setOf("↩", "⏎", "↑", "^", "↵", "↖", "Retour", "retour", "Back", "back", "Return", "[retour]", "[back]")
         private val INLINE_IMAGE_CLASS = Regex("""(^|[\s_-])(inline|emoji|icon|glyph|math|formula|equation|symbol|dropcap|drop-cap|smiley|char)([\s_-]|$)""")
+
+        /** The file of an ornament weighs no more than this: an arrow, a bullet, a small pictogram. */
+        private const val ORNAMENT_BYTES = 4096L
+
+        /** The class of a picture that holds a formula. */
+        private val FORMULA_IMAGE_CLASS = Regex("""(^|[\s_-])(math|formula|equation)([\s_-]|$)""")
+
+        /** What stands for a picture when nobody described it. */
+        private val GENERIC_ALT = setOf("image", "images", "img", "figure", "fig", "picture", "pic", "photo", "graphic", "illustration", "logo", "icon", "icone", "untitled")
+
+        /** A picture printed more often than this in one table is a mark of the table; the most pictures taken out of one table. */
+        private const val MAX_SAME_PICTURE = 2
+        private const val MAX_TABLE_PICTURES = 24
 
         private fun types(el: Element): Set<String> {
             val raw = (el.attr("epub:type") + " " + el.attr("role")).trim().lowercase()

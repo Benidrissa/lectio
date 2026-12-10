@@ -9,6 +9,8 @@ import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.ImportProgress
 import io.github.benidrissa.lectio.model.ImportStage
 import io.github.benidrissa.lectio.model.ImportWarning
+import io.github.benidrissa.lectio.model.PdfPage
+import io.github.benidrissa.lectio.model.PdfShapes
 import io.github.benidrissa.lectio.model.SourceKind
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -221,15 +223,180 @@ class PdfImportTest {
     }
 
     @Test
-    fun aTextPdfWithAFewScannedPagesKeepsItsTextAndSkipsOcr() {
+    fun aTextPdfWithAFewScannedPagesHasThemReadTooAndStaysADocumentOfText() {
         val file = mixed("tttttttsts")
         val ocr = FakeOcr(recognised)
-        val harness = Harness(context, raster = FakeRaster(pages = 10), ocr = ocr)
+        val raster = FakeRaster(pages = 10)
+        val harness = Harness(context, raster = raster, ocr = ocr)
+        val info = harness.run(harness.importer.importUri(uri(file))).done()
+        assertEquals(DocFormat.PDF, info.format)
+        assertTrue(info.warnings.contains(ImportWarning.OCR_USED))
+        assertFalse(info.warnings.contains(ImportWarning.OCR_LOW_QUALITY))
+        assertEquals(1, ocr.created)
+        assertEquals("the engine is closed", 1, ocr.closed)
+        // Only the two scanned pages (8 and 10) are drawn for recognition, then page 1 for the cover.
+        assertEquals(listOf(7, 9, 0), raster.rendered.toList())
+        val pages = harness.parsers.pdfCalls.single().pages
+        assertEquals(10, pages.size)
+        assertEquals("Page de texte numéro 1 avec assez de caractères.", pages[0].lines.single().text)
+        assertEquals("Texte reconnu de la page 1", pages[7].lines[0].text)
+        assertEquals("Page de texte numéro 9 avec assez de caractères.", pages[8].lines.single().text)
+        assertEquals("Texte reconnu de la page 2", pages[9].lines[0].text)
+        // What the engine read is of a piece with the rest: its lines take the size of the text of the other pages, 11 points
+        // here, whatever the height of their boxes says (about 13).
+        assertEquals(11f, pages[0].lines.single().fontSize, 0.3f)
+        assertTrue(pages[7].lines.all { it.fontSize == 11f })
+        assertTrue(pages[9].lines.all { it.fontSize == 11f })
+    }
+
+    @Test
+    fun aFewDoubtfulPagesInADocumentOfTextDoNotMakeItsTextDoubtful() {
+        val file = mixed("tttttttttsttttttt")
+        val blurred = fakeOcr { page -> listOf(OcrLine("Texte flou de la page $page", 100, 200, 500, 240, 40f)) }
+        val harness = Harness(context, raster = FakeRaster(pages = 17), ocr = blurred)
+        val info = harness.run(harness.importer.importUri(uri(file))).done()
+        assertTrue(info.warnings.contains(ImportWarning.OCR_USED))
+        assertFalse(info.warnings.contains(ImportWarning.OCR_LOW_QUALITY))
+    }
+
+    @Test
+    fun withoutTheEngineAFewScannedPagesDoNotStopTheImportAndStayPictures() {
+        val file = mixed("tttttttsts")
+        val harness = Harness(context, raster = FakeRaster(pages = 10))
         val info = harness.run(harness.importer.importUri(uri(file))).done()
         assertEquals(DocFormat.PDF, info.format)
         assertFalse(info.warnings.contains(ImportWarning.OCR_USED))
-        assertEquals(0, ocr.created)
-        assertEquals(10, harness.parsers.pdfCalls.single().pages.size)
+        val pages = harness.parsers.pdfCalls.single().pages
+        assertEquals(10, pages.size)
+        // The scanned page has no text, and still says what it draws: that is what lets it be shown as a picture.
+        assertTrue(pages[7].lines.isEmpty())
+        assertEquals(1, pages[7].shapes.size)
+        assertEquals(PdfShapes.PICTURE, pages[7].shapes.kinds[0])
+        assertTrue(harness.leftovers().isEmpty())
+    }
+
+    @Test
+    fun aRendererThatCannotOpenThePdfDoesNotStopADocumentOfTextEither() {
+        val file = mixed("tttttttsts")
+        val ocr = FakeOcr(recognised)
+        val harness = Harness(context, raster = FakeRaster(pages = 10, failOpen = true), ocr = ocr)
+        val info = harness.run(harness.importer.importUri(uri(file))).done()
+        assertEquals(DocFormat.PDF, info.format)
+        assertFalse(info.warnings.contains(ImportWarning.OCR_USED))
+        assertEquals("the engine is closed", 1, ocr.closed)
+        assertTrue(ocr.recognized.isEmpty())
+    }
+
+    @Test
+    fun aLineReadAcrossTwoColumnsIsCutAtTheBlankAndTheWideBlanksOfALineAreNoted() {
+        val file = TestPdfs.scan(context, temp.newFile("columns.pdf"), pages = 2)
+        // The engine gave "Total 42", printed far to the right, on one line with the sentence beside it, and where the words stand.
+        val columns =
+            fakeOcr { _ ->
+                listOf(
+                    OcrLine("Une ligne du texte Total 42", 100, 200, 1500, 240, 90f, intArrayOf(100, 180, 200, 300, 320, 380, 400, 520, 1200, 1320, 1340, 1500)),
+                    OcrLine("Des mots un peu espacés ici", 100, 260, 700, 300, 90f, intArrayOf(100, 180, 200, 300, 340, 380, 400, 470, 490, 620, 640, 700)),
+                    // Places that do not match the words say nothing: the line is taken whole.
+                    OcrLine("Une ligne sans places sûres", 100, 320, 700, 360, 90f, intArrayOf(100, 180, 900, 1000)),
+                )
+            }
+        val raster = FakeRaster(pages = 2)
+        val harness = Harness(context, raster = raster, ocr = columns)
+        harness.run(harness.importer.importUri(uri(file))).done()
+        val factor = 612f / (612 * raster.scales.first()).roundToInt()
+        val lines = harness.parsers.pdfCalls.single().pages[0].lines
+        assertEquals(listOf("Une ligne du texte", "Total 42", "Des mots un peu espacés ici", "Une ligne sans places sûres"), lines.map { it.text })
+        // Each piece has the box of its own words, on the line they share.
+        assertEquals(100f * factor, lines[0].x, 0.01f)
+        assertEquals(420f * factor, lines[0].width, 0.01f)
+        assertEquals(1200f * factor, lines[1].x, 0.01f)
+        assertEquals(300f * factor, lines[1].width, 0.01f)
+        assertEquals(lines[0].y, lines[1].y, 0.001f)
+        assertTrue(lines[0].gaps.isEmpty() && lines[1].gaps.isEmpty())
+        // A blank wider than a space between words, and not wide enough to part two columns, is noted where the text goes on.
+        val gap = lines[2].gaps.single()
+        assertEquals("Des mots ".length, gap.at)
+        assertEquals(300f * factor, gap.left, 0.01f)
+        assertEquals(340f * factor, gap.right, 0.01f)
+        assertEquals(100f * factor, lines[3].x, 0.01f)
+        assertEquals(600f * factor, lines[3].width, 0.01f)
+        assertTrue(lines[3].gaps.isEmpty())
+    }
+
+    @Test
+    fun aScannedPageIsLookedAtForWhatItPrintsBesidesItsText() {
+        val file = TestPdfs.scan(context, temp.newFile("figures.pdf"), pages = 2)
+        val parsers = FakeParsers()
+        // The picture of the page shows a plot under its text: one more picture on the page.
+        parsers.pictures = { page, _, _, _ ->
+            val old = page.shapes
+            PdfPage(page.number, page.width, page.height, page.lines, PdfShapes(old.boxes + floatArrayOf(100f, 300f, 200f, 150f), old.tones + byteArrayOf(100), old.kinds + byteArrayOf(PdfShapes.PICTURE)))
+        }
+        val raster = FakeRaster(pages = 2)
+        val harness = Harness(context, parsers = parsers, raster = raster, ocr = FakeOcr(recognised))
+        harness.run(harness.importer.importUri(uri(file))).done()
+
+        // Each page is looked at once, from the picture drawn for the recognition, reduced to a few hundred pixels.
+        assertEquals(listOf(0, 1, 0), raster.rendered.toList())
+        assertEquals(2, parsers.pictureCalls.size)
+        val call = parsers.pictureCalls[0]
+        assertTrue("width ${call.width}", call.width in 639..640)
+        assertEquals(call.width * call.height, call.pixels)
+        // What is looked at is the page with the text just read and the one picture it is.
+        assertEquals(listOf("Texte reconnu de la page 1", "Seconde ligne reconnue ici"), call.page.lines.map { it.text })
+        assertTrue(call.page.shapes.coversPage(612f, 792f))
+
+        val page = parsers.pdfCalls.single().pages[0]
+        assertEquals(2, page.shapes.size)
+        assertTrue(page.shapes.coversPage(612f, 792f))
+        assertEquals(100f, page.shapes.x(1), 0.01f)
+        assertEquals(150f, page.shapes.height(1), 0.01f)
+        assertEquals("Texte reconnu de la page 1", page.lines[0].text)
+    }
+
+    @Test
+    fun aPageOfTextThatIsAPictureOfItselfIsDrawnSmallAndLookedAtToo() {
+        // A scanned book that came with a layer of text: every page has its text and one picture that covers it.
+        val file =
+            TestPdfs.create(context, temp.newFile("layered.pdf")) { document ->
+                TestPdfs.page(document, listOf(Line("Une page numérisée avec sa couche de texte bien lisible.", TestPdfs.body, 11f, 72f, 700f)), wholePage = true)
+                TestPdfs.page(document, listOf(Line("Une page née numérique, sans image de la page entière.", TestPdfs.body, 11f, 72f, 700f)), picture = true)
+                TestPdfs.page(document, listOf(Line("Une autre page numérisée avec sa couche de texte.", TestPdfs.body, 11f, 72f, 700f)), wholePage = true)
+            }
+        val parsers = FakeParsers()
+        val raster = FakeRaster(pages = 3)
+        val ocr = FakeOcr(recognised)
+        val harness = Harness(context, parsers = parsers, raster = raster, ocr = ocr)
+        val info = harness.run(harness.importer.importUri(uri(file))).done()
+
+        assertEquals(DocFormat.PDF, info.format)
+        assertEquals("no page needs the engine", 0, ocr.created)
+        // Pages 1 and 3 are drawn about 640 pixels wide; page 2 says by itself what it draws. Then the cover.
+        assertEquals(listOf(0, 2, 0), raster.rendered.toList())
+        assertEquals(640f / 612f, raster.scales[0], 0.001f)
+        assertEquals(listOf(1, 3), parsers.pictureCalls.map { it.page.number })
+        assertTrue(parsers.pictureCalls.all { it.width in 639..640 && it.page.lines.size == 1 })
+        assertEquals(3, parsers.pdfCalls.single().pages.size)
+    }
+
+    @Test
+    fun lookingAtThePicturesNeverStopsAnImport() {
+        val file =
+            TestPdfs.create(context, temp.newFile("layered-broken.pdf")) { document ->
+                TestPdfs.page(document, listOf(Line("Une page numérisée avec sa couche de texte bien lisible.", TestPdfs.body, 11f, 72f, 700f)), wholePage = true)
+            }
+        val parsers = FakeParsers()
+        parsers.pictures = { _, _, _, _ -> throw IllegalStateException("cannot look") }
+        val harness = Harness(context, parsers = parsers, raster = FakeRaster(pages = 1))
+        val info = harness.run(harness.importer.importUri(uri(file))).done()
+        assertEquals(DocFormat.PDF, info.format)
+        assertEquals(1, parsers.pdfCalls.single().pages.single().lines.size)
+
+        // And when the pages cannot be drawn at all, nothing is looked at.
+        val blind = FakeParsers()
+        val second = Harness(context, parsers = blind, raster = FakeRaster(pages = 1, failOpen = true))
+        second.run(second.importer.importUri(uri(file))).done()
+        assertTrue(blind.pictureCalls.isEmpty())
     }
 
     @Test

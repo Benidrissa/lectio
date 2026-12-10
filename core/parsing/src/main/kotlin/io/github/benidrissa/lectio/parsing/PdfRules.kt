@@ -16,7 +16,8 @@ internal object PdfRules {
 
     fun isWatermark(text: String): Boolean = text.length < 120 && arxivMark.containsMatchIn(text)
 
-    private val folioWithTitle = Regex("^(?:\\d{1,4}\\s*\\|\\s*\\S.{0,90}|.{1,90}\\S\\s*\\|\\s*\\d{1,4})$")
+    // In a book that a machine read from a scan, the bar comes out as "1", "l" or "I", set apart by spaces.
+    private val folioWithTitle = Regex("^(?:\\d{1,4}\\s*\\|\\s*\\S.{0,90}|.{1,90}\\S\\s*\\|\\s*\\d{1,4}|\\d{1,4}\\s+[1lI]\\s+\\p{Lu}.{0,90}|\\p{Lu}.{0,90}\\S\\s+[1lI]\\s+\\d{1,4})$")
 
     /**
      * A page number joined to a title by a bar, the running foot of many technical books ("Sleep and Memory | 25",
@@ -65,10 +66,14 @@ internal object PdfRules {
     private val caption =
         Regex(
             "^(?:figure|fig\\.?|table|tableau|tab\\.?|graphique|graph|sch[eé]ma|illustration|diagramme|algorithm|algorithme|photo|listing|chart|scheme|" +
-                "encadr[eé]|box|planche|carte|map|exhibit|image|exemple|example)\\s*(\\d+(?:[.\\-–]\\d+)*[a-zA-Z]?|[A-Z][.\\-]\\d+|[IVX]{1,5})(?![\\p{L}\\d])",
+                // The blank after the word is often one that does not break ("Schéma 3"); an appendix numbers its figures "A1".
+                "encadr[eé]|box|planche|carte|map|exhibit|image|exemple|example)[\\s\\u00A0\\u202F]*(\\d+(?:[.\\-–]\\d+)*[a-zA-Z]?|[A-Z][.\\-]?\\d+(?:[.\\-–]\\d+)*|[IVX]{1,5})(?![\\p{L}\\d])",
             RegexOption.IGNORE_CASE,
         )
     private val captionLeadWords = setOf("exemple", "example")
+
+    /** Labels that open a block of text rather than name a picture or a table: what follows them is read as text. */
+    private val boxWords = setOf("exemple", "example", "box", "encadré", "encadre", "listing", "algorithm", "algorithme")
 
     /** The caption label at the start of [text] and whether a separator (":" "." "|" "-") follows the number; null when none. */
     fun captionStart(text: String): CaptionStart? {
@@ -85,10 +90,11 @@ internal object PdfRules {
         // A Roman-numeral label needs capitals ("Table IV", not "Image i").
         val number = m.groupValues[1]
         if (number.none { it.isDigit() } && number.any { it.isLowerCase() }) return null
-        return CaptionStart(label, separator)
+        return CaptionStart(label, separator, word !in boxWords)
     }
 
-    class CaptionStart(val label: String, val separator: Boolean)
+    /** [names] is true when the label names a figure or a table ("Figure 3", "Tableau 2"), and not a box of text ("Encadré 1"). */
+    class CaptionStart(val label: String, val separator: Boolean, val names: Boolean = true)
 
     // --- headings ---
 

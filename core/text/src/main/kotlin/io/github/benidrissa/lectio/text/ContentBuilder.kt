@@ -17,8 +17,8 @@ import io.github.benidrissa.lectio.model.countWords
  */
 object ContentBuilder {
     fun build(raw: List<RawBlock>, language: String): DocumentContent {
-        // An image with neither a file nor a caption has nothing to show; every other block needs text.
-        val kept = raw.filter { if (it.kind == BlockKind.IMAGE) !it.image.isNullOrBlank() || it.text.isNotBlank() else it.text.isNotBlank() }
+        // An image with neither a file, nor a piece of a page, nor a caption has nothing to show; every other block needs text.
+        val kept = raw.filter { if (it.kind == BlockKind.IMAGE) !it.image.isNullOrBlank() || it.clip != null || it.text.isNotBlank() else it.text.isNotBlank() }
         val blocks = ArrayList<Block>(kept.size)
         val sections = ArrayList<Section>()
 
@@ -75,6 +75,7 @@ object ContentBuilder {
                     image = rawBlock.image,
                     page = rawBlock.page,
                     spans = if (trimmedAtFront == 0 && rawBlock.spans.all { it.start >= 0 && it.end <= text.length && it.start < it.end }) rawBlock.spans else shiftSpans(rawBlock, trimmedAtFront, text.length),
+                    clip = if (rawBlock.kind == BlockKind.IMAGE) rawBlock.clip else null,
                 ),
             )
         }

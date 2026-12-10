@@ -503,6 +503,11 @@ internal object EpubReader {
                         target?.let { copyImage(it) }
                     },
                     linkFor = { href -> if (href.startsWith("http://") || href.startsWith("https://") || href.startsWith("mailto:")) href else null },
+                    bytesOf = { el ->
+                        val src = el.attr("src").ifEmpty { el.attr("xlink:href") }.ifEmpty { el.attr("href") }
+                        val target = if (src.startsWith("data:")) null else resolve(dir, src)
+                        target?.let { find(it) }?.let { byName[it] }?.size?.takeIf { it >= 0 }
+                    },
                 )
             val walker = BlockWalker(options)
             val body = doc.allElements.firstOrNull { it.normalName() == "body" } ?: doc

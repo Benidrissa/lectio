@@ -16,7 +16,16 @@ internal class OcrLine(
     val right: Int,
     val bottom: Int,
     val confidence: Float,
-)
+    /**
+     * The left and right edges of its words, in pixels: two numbers for each word, in the order of the text. Empty when the
+     * engine does not say where the words are: the line is then taken whole.
+     */
+    val words: IntArray = NO_WORDS,
+) {
+    companion object {
+        val NO_WORDS = IntArray(0)
+    }
+}
 
 /** The text recogniser, hidden so that the import pipeline can be tested with a fake. One engine serves every page of a document. */
 internal interface OcrEngine : Closeable {
@@ -78,10 +87,52 @@ internal class TesseractOcrEngine(dataRoot: File, languages: String) : OcrEngine
             } finally {
                 iterator.delete()
             }
+            return withWords(lines)
         } finally {
             api.clear()
         }
-        return lines
+    }
+
+    /**
+     * The same lines, each with the places of its words. The engine sometimes reads as one line what the page prints in two
+     * columns (a label of a drawing and the paragraph beside it): the blank between their words is what tells. A second walk over
+     * the result, word by word; each word goes to the line whose box holds its centre. Whatever goes wrong here, the lines are
+     * returned as they were.
+     */
+    private fun withWords(lines: List<OcrLine>): List<OcrLine> {
+        if (lines.isEmpty()) return lines
+        return try {
+            val edges = arrayOfNulls<ArrayList<Int>>(lines.size)
+            val iterator = api.getResultIterator() ?: return lines
+            try {
+                iterator.begin()
+                do {
+                    val box = iterator.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD) ?: continue
+                    val text = iterator.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                    if (text.isNullOrBlank()) continue
+                    val x = (box.left + box.right) / 2
+                    val y = (box.top + box.bottom) / 2
+                    var best = -1
+                    for ((k, line) in lines.withIndex()) {
+                        if (x < line.left || x > line.right || y < line.top || y > line.bottom) continue
+                        if (best < 0 || line.bottom - line.top < lines[best].bottom - lines[best].top) best = k
+                    }
+                    if (best >= 0) {
+                        val list = edges[best] ?: ArrayList<Int>().also { edges[best] = it }
+                        list.add(box.left)
+                        list.add(box.right)
+                    }
+                } while (iterator.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+            } finally {
+                iterator.delete()
+            }
+            lines.mapIndexed { k, line ->
+                val found = edges[k]
+                if (found == null) line else OcrLine(line.text, line.left, line.top, line.right, line.bottom, line.confidence, found.toIntArray())
+            }
+        } catch (e: Exception) {
+            lines
+        }
     }
 
     override fun close() {

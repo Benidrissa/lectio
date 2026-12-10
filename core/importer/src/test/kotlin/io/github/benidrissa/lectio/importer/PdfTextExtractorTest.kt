@@ -170,22 +170,169 @@ class PdfTextExtractorTest {
         // The baseline of the line, measured from its top: where the words stand.
         assertEquals(792f - 700f, line.y + line.baseline, 0.6f)
 
-        // The tinted box is not ink and is not kept; the letter and the rule are.
+        // Three shapes, in the order they are drawn: the tinted box, the letter, the rule.
         val shapes = page.shapes
-        assertEquals(2, shapes.size)
+        assertEquals(3, shapes.size)
+        assertFalse(shapes.crowded)
+        // The tinted box is kept as what it is, a light shape: no formula is made of it, and a drawing may be.
+        assertEquals(PdfShapes.BOX, shapes.kinds[0])
+        assertEquals(92, shapes.tones[0].toInt())
+        assertEquals(60f, shapes.x(0), 0.01f)
+        assertEquals(400f, shapes.width(0), 0.01f)
+        assertEquals(30f, shapes.height(0), 0.01f)
         // The letter: an outline in black ink, in the blank of the line and on its baseline.
-        assertEquals(PdfShapes.PATH, shapes.kinds[0])
-        assertEquals(0, shapes.tones[0].toInt())
-        assertEquals(140f, shapes.x(0), 0.01f)
-        assertEquals(8f, shapes.width(0), 0.01f)
-        assertEquals(792f - 700f, shapes.y(0) + shapes.height(0), 0.01f)
-        assertTrue(shapes.x(0) > gap.left && shapes.x(0) + shapes.width(0) < gap.right)
+        assertEquals(PdfShapes.PATH, shapes.kinds[1])
+        assertEquals(0, shapes.tones[1].toInt())
+        assertEquals(140f, shapes.x(1), 0.01f)
+        assertEquals(8f, shapes.width(1), 0.01f)
+        assertEquals(792f - 700f, shapes.y(1) + shapes.height(1), 0.01f)
+        assertTrue(shapes.x(1) > gap.left && shapes.x(1) + shapes.width(1) < gap.right)
         // The rule: dark, straight, and without thickness. It is drawn after the state that held the black was given back.
-        assertEquals(PdfShapes.BOX, shapes.kinds[1])
-        assertTrue(shapes.tones[1] in 1..30)
-        assertEquals(72f, shapes.x(1), 0.01f)
-        assertEquals(300f, shapes.width(1), 0.01f)
-        assertEquals(0f, shapes.height(1), 0.01f)
+        assertEquals(PdfShapes.BOX, shapes.kinds[2])
+        assertTrue(shapes.tones[2] in 1..30)
+        assertEquals(72f, shapes.x(2), 0.01f)
+        assertEquals(300f, shapes.width(2), 0.01f)
+        assertEquals(0f, shapes.height(2), 0.01f)
+        // A white ground is nothing drawn: it is not kept (see the next test).
+    }
+
+    /**
+     * A figure is, in the file, a picture or strokes drawn at its place. Each picture is noted with its box and with the number
+     * under which the file keeps it, so that a logo drawn on every page is told from the figures; and only what shows of it is
+     * noted, when it is drawn through a window or inside a frame.
+     */
+    @Test
+    fun picturesAreNotedWithTheirPlaceTheirNumberAndOnlyWhatShowsOfThem() {
+        val file =
+            TestPdfs.create(context, temp.newFile("pictures.pdf")) { document ->
+                val logo = TestPdfs.grayPicture(document)
+                val figure = TestPdfs.grayPicture(document)
+                val first = PDPage(PDRectangle.LETTER)
+                document.addPage(first)
+                PDPageContentStream(document, first).use { stream ->
+                    stream.beginText()
+                    stream.setFont(TestPdfs.body, 11f)
+                    stream.newLineAtOffset(72f, 720f)
+                    stream.showText("Une page avec deux images et un fond blanc.")
+                    stream.endText()
+                    // A white ground under everything: not a shape.
+                    stream.setNonStrokingColor(1f)
+                    stream.addRect(0f, 0f, 612f, 792f)
+                    stream.fill()
+                    stream.drawImage(logo, 500f, 740f, 40f, 20f)
+                    // The figure, 200 by 120, shown through a window of 100 by 50.
+                    stream.saveGraphicsState()
+                    stream.addRect(150f, 520f, 100f, 50f)
+                    stream.clip()
+                    stream.drawImage(figure, 100f, 500f, 200f, 120f)
+                    stream.restoreGraphicsState()
+                    // The window is gone with its state: the same figure, whole.
+                    stream.drawImage(figure, 100f, 300f, 200f, 120f)
+                }
+                // A page with no text at all: the logo again, and nothing else.
+                val second = PDPage(PDRectangle.LETTER)
+                document.addPage(second)
+                PDPageContentStream(document, second).use { stream -> stream.drawImage(logo, 500f, 740f, 40f, 20f) }
+            }
+        val pages = extract(file).pages
+        val shapes = pages[0].shapes
+        assertEquals(3, shapes.size)
+        assertTrue((0 until 3).all { shapes.kinds[it] == PdfShapes.PICTURE })
+        // The logo, at the top right.
+        assertEquals(500f, shapes.x(0), 0.01f)
+        assertEquals(792f - 760f, shapes.y(0), 0.01f)
+        assertEquals(40f, shapes.width(0), 0.01f)
+        assertEquals(20f, shapes.height(0), 0.01f)
+        // The figure through its window: the window, not the picture.
+        assertEquals(150f, shapes.x(1), 0.01f)
+        assertEquals(792f - 570f, shapes.y(1), 0.01f)
+        assertEquals(100f, shapes.width(1), 0.01f)
+        assertEquals(50f, shapes.height(1), 0.01f)
+        // The figure whole.
+        assertEquals(100f, shapes.x(2), 0.01f)
+        assertEquals(792f - 420f, shapes.y(2), 0.01f)
+        assertEquals(200f, shapes.width(2), 0.01f)
+        assertEquals(120f, shapes.height(2), 0.01f)
+        // The numbers: the two drawings of the figure are one picture, the logo another, and the logo is the same on both pages.
+        val numbers = shapes.pictures
+        assertEquals(3, numbers.size)
+        assertTrue(numbers.all { it != 0 })
+        assertEquals(numbers[1], numbers[2])
+        assertTrue(numbers[0] != numbers[1])
+        // The page without text keeps what it draws: it may be nothing but a figure.
+        assertTrue(pages[1].lines.isEmpty())
+        assertEquals(1, pages[1].shapes.size)
+        assertEquals(numbers[0], pages[1].shapes.pictures.single())
+        assertFalse(pages[0].shapes.coversPage(612f, 792f))
+    }
+
+    @Test
+    fun aDrawingPlacedInAFrameShowsOnlyWhatTheFrameLetsThrough() {
+        val file =
+            TestPdfs.create(context, temp.newFile("form.pdf")) { document ->
+                val page = PDPage(PDRectangle.LETTER)
+                document.addPage(page)
+                // A drawing kept as an object of its own, 200 by 200, of which its frame shows a corner of 50 by 50.
+                val form = com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject(document)
+                form.bBox = PDRectangle(0f, 0f, 50f, 50f)
+                form.resources = com.tom_roush.pdfbox.pdmodel.PDResources()
+                form.stream.createOutputStream().use { it.write("0 0 0 rg 0 0 200 200 re f".toByteArray()) }
+                PDPageContentStream(document, page).use { stream ->
+                    stream.beginText()
+                    stream.setFont(TestPdfs.body, 11f)
+                    stream.newLineAtOffset(72f, 720f)
+                    stream.showText("Un dessin dans son cadre.")
+                    stream.endText()
+                    stream.saveGraphicsState()
+                    stream.transform(Matrix.getTranslateInstance(100f, 400f))
+                    stream.drawForm(form)
+                    stream.restoreGraphicsState()
+                    // After the drawing, the page is whole again.
+                    stream.setNonStrokingColor(0f)
+                    stream.addRect(300f, 300f, 200f, 200f)
+                    stream.fill()
+                }
+            }
+        val shapes = extract(file).pages.single().shapes
+        assertEquals(2, shapes.size)
+        assertEquals(100f, shapes.x(0), 0.01f)
+        assertEquals(792f - 450f, shapes.y(0), 0.01f)
+        assertEquals(50f, shapes.width(0), 0.01f)
+        assertEquals(50f, shapes.height(0), 0.01f)
+        assertEquals(300f, shapes.x(1), 0.01f)
+        assertEquals(200f, shapes.width(1), 0.01f)
+        assertEquals(200f, shapes.height(1), 0.01f)
+    }
+
+    @Test
+    fun aPageOfThousandsOfStrokesIsCrowdedAndStillSaysWhereItDraws() {
+        val file =
+            TestPdfs.create(context, temp.newFile("crowded.pdf")) { document ->
+                val page = PDPage(PDRectangle.LETTER)
+                document.addPage(page)
+                PDPageContentStream(document, page).use { stream ->
+                    stream.beginText()
+                    stream.setFont(TestPdfs.body, 11f)
+                    stream.newLineAtOffset(72f, 740f)
+                    stream.showText("Une carte de milliers de points.")
+                    stream.endText()
+                    stream.setNonStrokingColor(0f)
+                    // 6 200 dots in a block from (100, 100) to (500, 500).
+                    for (i in 0 until 6200) {
+                        stream.addRect(100f + (i % 100) * 4f, 100f + (i / 100) * 6.45f, 2f, 2f)
+                        stream.fill()
+                    }
+                }
+            }
+        val shapes = extract(file).pages.single().shapes
+        assertTrue(shapes.crowded)
+        // The first 6 000 are kept one by one; the rest come as one box, which says where the drawing goes on.
+        assertEquals(6001, shapes.size)
+        val last = shapes.size - 1
+        assertEquals(100f, shapes.x(last), 0.01f)
+        assertEquals(398f, shapes.width(last), 0.01f)
+        assertTrue(shapes.tones[last] > 62)
+        assertTrue(shapes.y(last) + shapes.height(last) <= 792f - 100f - 59f * 6.45f + 0.5f)
     }
 
     @Test

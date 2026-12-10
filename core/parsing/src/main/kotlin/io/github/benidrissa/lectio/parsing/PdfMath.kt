@@ -73,7 +73,8 @@ internal object PdfMath {
 
     fun find(page: PdfPage): Found {
         val shapes = page.shapes
-        if (shapes.size == 0 || page.lines.isEmpty()) return NOTHING
+        // A page that is one big drawing: its thousands of strokes say nothing about formulas.
+        if (shapes.size == 0 || shapes.crowded || page.lines.isEmpty()) return NOTHING
         if (!(page.width > 0f) || !(page.height > 0f)) return NOTHING
         val em = textSize(page.lines)
 
@@ -90,6 +91,8 @@ internal object PdfMath {
             val box = Box(shapes.x(i), shapes.y(i), shapes.x(i) + w, shapes.y(i) + h)
             if (box.right < 0f || box.bottom < 0f || box.left > page.width || box.top > page.height) continue
             val kind = shapes.kinds[i]
+            // Ink seen in the picture of a scanned page is no shape of the file: nothing can be said of its form.
+            if (kind == PdfShapes.INK) continue
             if (kind == PdfShapes.PICTURE) {
                 if (w >= 4f * em && h >= 3f * em) {
                     parts.add(box)

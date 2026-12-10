@@ -87,6 +87,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import io.github.benidrissa.lectio.model.isPageFigure
 
 /**
  * The reader: the text of a document with the skim mode, the marks of the pre-questions, the voice's highlight, search, a table of
@@ -762,6 +763,7 @@ private fun ReaderLoaded(
         // The picture of a block, over the text (not a dialog): back closes it, in the scrolling and in the paged layout alike.
         state.viewer?.let { blocks.getOrNull(it) }?.let { picture ->
             val path = picture.image?.let(viewModel::imagePath)
+            val clip = picture.clip.takeIf { picture.isPageFigure }
             if (path != null) {
                 PictureViewer(
                     path = path,
@@ -769,6 +771,16 @@ private fun ReaderLoaded(
                     caption = pictureCaption(blocks, picture),
                     onClose = viewModel::closeViewer,
                 )
+            } else if (clip != null && clipSource != null) {
+                PictureViewer(
+                    key = picture.index,
+                    title = stringResource(R.string.reader_viewer_title),
+                    caption = pictureCaption(blocks, picture),
+                    onClose = viewModel::closeViewer,
+                ) { areaWidthPx ->
+                    val (width, height) = viewerPixels(clip, areaWidthPx)
+                    clipSource.picture(clip, width, height, keep = false)
+                }
             }
         }
 
@@ -820,10 +832,53 @@ private suspend fun PointerInputScope.watchUserScroll(viewModel: ReaderViewModel
     }
 }
 
-/** What a picture says about itself: its own text, or the caption that follows it. */
-internal fun pictureCaption(blocks: List<io.github.benidrissa.lectio.model.Block>, picture: io.github.benidrissa.lectio.model.Block): String? =
-    picture.text.takeIf { it.isNotBlank() }
-        ?: blocks.getOrNull(picture.index + 1)?.takeIf { it.kind == io.github.benidrissa.lectio.model.BlockKind.CAPTION && it.text.isNotBlank() }?.text
+/**
+ * What a picture says about itself: its own text, or its caption. The caption follows the picture, or precedes it in a book that
+ * prints its captions above: pictures and captions then alternate, and the row they form says which goes with which. A row that
+ * starts with a picture pairs each picture with the caption after it; one that starts with a caption and ends with a picture
+ * pairs each picture with the caption before it. A picture never borrows the caption of its neighbour.
+ */
+internal fun pictureCaption(blocks: List<io.github.benidrissa.lectio.model.Block>, picture: io.github.benidrissa.lectio.model.Block): String? {
+    picture.text.takeIf { it.isNotBlank() }?.let { return it }
+    val image = io.github.benidrissa.lectio.model.BlockKind.IMAGE
+    val caption = io.github.benidrissa.lectio.model.BlockKind.CAPTION
+    fun kindAt(index: Int) = blocks.getOrNull(index)?.kind
+    fun captionAt(index: Int) = blocks.getOrNull(index)?.takeIf { it.kind == caption && it.text.isNotBlank() }?.text
+    fun alternates(a: Int, b: Int): Boolean {
+        val x = kindAt(a)
+        val y = kindAt(b)
+        return (x == image || x == caption) && (y == image || y == caption) && x != y
+    }
+    var first = picture.index
+    while (first > 0 && alternates(first - 1, first)) first--
+    var last = picture.index
+    while (last < blocks.size - 1 && alternates(last, last + 1)) last++
+    return when {
+        kindAt(first) == image -> captionAt(picture.index + 1)
+        kindAt(last) == image -> captionAt(picture.index - 1)
+        // A caption on each side and nothing more to go by: the one that follows is the usual one.
+        else -> captionAt(picture.index + 1) ?: captionAt(picture.index - 1)
+    }
+}
+
+/**
+ * The pixels to draw [clip] for the viewer: about twice the width of its area, so that zooming shows detail, with the proportions of
+ * the clip and no more than about 12 million pixels.
+ */
+internal fun viewerPixels(clip: io.github.benidrissa.lectio.model.PageClip, areaWidthPx: Int): Pair<Int, Int> {
+    if (clip.width <= 0f || clip.height <= 0f) return 1 to 1
+    var width = (areaWidthPx.coerceAtLeast(1) * 2f)
+    var height = width * clip.height / clip.width
+    val reduction = maxOf(1f, kotlin.math.sqrt(width * height / VIEWER_MAX_PIXELS), maxOf(width, height) / VIEWER_MAX_SIDE)
+    width /= reduction
+    height /= reduction
+    return width.roundToInt().coerceAtLeast(1) to height.roundToInt().coerceAtLeast(1)
+}
+
+private const val VIEWER_MAX_PIXELS = 12_000_000f
+
+/** No side longer than this: a very long strip would pass what a screen can draw as one picture. */
+private const val VIEWER_MAX_SIDE = 8192f
 
 /**
  * The block at the top of the screen, exposed as a semantics property that screen readers do not know. It lets tests and tools read

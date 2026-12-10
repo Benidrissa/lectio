@@ -162,6 +162,10 @@ class PageClipsTest {
             asked.add(Asked(clip, widthPx, heightPx))
             return Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         }
+
+        override fun cachedPicture(clip: PageClip, widthPx: Int): Bitmap? = null
+
+        override suspend fun picture(clip: PageClip, widthPx: Int, heightPx: Int, keep: Boolean): Bitmap? = null
     }
 
     private fun env(clips: ClipSource?) =
