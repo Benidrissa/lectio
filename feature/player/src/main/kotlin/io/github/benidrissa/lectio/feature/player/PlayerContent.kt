@@ -173,8 +173,9 @@ internal fun AudioPlayerContent(
             SpeedCard(state, controller)
             SleepCard(state, controller, now)
             VoiceCard(state, onOpenVoices)
-            // A translation is made as the listening advances and never for a whole document: there is nothing to prepare ahead.
-            if (!state.translated) PrepareCard(state, controller, voiceFactor)
+            // What is said is given as the listening advances (a translation, never made for a whole document; the sentences an AI
+            // chooses for the skim): there is nothing to prepare ahead.
+            if (state.preparable) PrepareCard(state, controller, voiceFactor)
         }
         EvidenceCard(evidence, onOpenSources)
     }

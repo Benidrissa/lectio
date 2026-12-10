@@ -13,6 +13,7 @@ import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.model.LlmUsage
+import io.github.benidrissa.lectio.model.SpeechAnswer
 import io.github.benidrissa.lectio.model.keyTextMark
 import io.github.benidrissa.lectio.testing.FakeGraph
 import kotlinx.coroutines.CompletableDeferred
@@ -27,7 +28,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,6 +113,139 @@ class ReaderKeySentencesViewModelTest {
     }
 
     private val cost = (1_000 * 4.0 + 400 * 20.0) / 1_000_000
+
+    // ---- the voice of the skim says what is put forward ------------------------------------------------------------------
+
+    private fun Harness.startVoice() {
+        kotlinx.coroutines.runBlocking { graph.voices.select("system:fr-fr-x-vlf-local") }
+        vm.onAudioClicked()
+        run()
+    }
+
+    private fun Harness.choose(reply: String) {
+        vm.openKeySentences()
+        run()
+        ask(reply)
+    }
+
+    /** What the voice would say for the paragraph [block] if it prepared it now. */
+    private suspend fun Harness.said(block: Int): SpeechAnswer {
+        val request = graph.audio.request!!
+        val index = request.items.indexOfFirst { it.block == block }
+        return request.source!!.textFor(index, request.items[index])
+    }
+
+    @Test
+    fun theVoiceOfTheSkimSaysTheSentencesTheAiChoseAndNotTheFirstOnes() =
+        vmTest {
+            val h = Harness(this)
+            h.choose("1: 2\n2: 1\n3: 3\n4: 1,2")
+            h.startVoice()
+            val request = h.graph.audio.request!!
+            assertTrue(request.skim)
+            assertFalse(request.source!!.translates)
+            assertFalse(h.graph.audio.state.value.translated)
+            assertFalse(h.graph.audio.state.value.preparable)
+            // The request is the skeleton it always was: the heading, then one item for each paragraph.
+            assertEquals(listOf(0, 1, 2, 3, 4, 5), request.items.take(6).map { it.block })
+            // Block 1: the second sentence was chosen. It is said in place of the first, and the highlight goes to it.
+            assertEquals(SpeechAnswer.Say("Deuxième phrase du bloc 1.", "Deuxième phrase du bloc 1.", 1), h.said(1))
+            assertEquals(SpeechAnswer.Say("Troisième phrase du bloc 3.", "Troisième phrase du bloc 3.", 2), h.said(3))
+            // Two sentences chosen: both, in the order of the text.
+            assertEquals(SpeechAnswer.Say("Première phrase du bloc 4. Deuxième phrase du bloc 4.", "Première phrase du bloc 4. Deuxième phrase du bloc 4.", 0), h.said(4))
+            // Block 2 keeps its first sentence, block 5 got no answer, and a heading is no paragraph: said as they always were.
+            assertEquals(SpeechAnswer.AsIs, h.said(2))
+            assertEquals(SpeechAnswer.AsIs, h.said(5))
+            assertEquals(SpeechAnswer.AsIs, h.said(0))
+        }
+
+    @Test
+    fun withoutAnyChoiceTheVoiceOfTheSkimIsTheOneItWas() =
+        vmTest {
+            val h = Harness(this)
+            h.startVoice()
+            val request = h.graph.audio.request!!
+            assertTrue(request.skim)
+            assertNull(request.source)
+            assertTrue(h.graph.audio.state.value.preparable)
+        }
+
+    @Test
+    fun choicesThatArriveWhileTheVoiceIsOnAreSaidWithoutStartingItAgain() =
+        vmTest {
+            val h = Harness(this)
+            h.choose("1: 2")
+            h.startVoice()
+            val request = h.graph.audio.request!!
+            assertEquals(SpeechAnswer.AsIs, h.said(11))
+            // The next page is asked about while the voice reads the first.
+            h.vm.onViewport(10, 14)
+            h.run()
+            h.ask("1: 3")
+            assertEquals(listOf(2), h.keys.picks[11])
+            assertSame(request, h.graph.audio.request)
+            assertEquals(1, h.graph.audio.refreshes)
+            assertEquals(SpeechAnswer.Say("Troisième phrase du bloc 11.", "Troisième phrase du bloc 11.", 2), h.said(11))
+        }
+
+    @Test
+    fun aVoiceStartedBeforeAnyChoiceStartsAgainToFollowTheFirstOnes() =
+        vmTest {
+            val h = Harness(this)
+            h.startVoice()
+            val first = h.graph.audio.request!!
+            assertNull(first.source)
+            h.choose("1: 2")
+            val second = h.graph.audio.request!!
+            assertNotSame(first, second)
+            assertEquals(SpeechAnswer.Say("Deuxième phrase du bloc 1.", "Deuxième phrase du bloc 1.", 1), h.said(1))
+        }
+
+    @Test
+    fun puttingTheFirstSentencesBackMakesTheVoiceSayThemAgain() =
+        vmTest {
+            val h = Harness(this)
+            h.choose("1: 2")
+            h.startVoice()
+            val request = h.graph.audio.request!!
+            assertTrue(h.said(1) is SpeechAnswer.Say)
+            h.vm.showKeySentences(false)
+            h.run()
+            assertSame(request, h.graph.audio.request)
+            assertEquals(1, h.graph.audio.refreshes)
+            assertEquals(SpeechAnswer.AsIs, h.said(1))
+            h.vm.showKeySentences(true)
+            h.run()
+            assertEquals(2, h.graph.audio.refreshes)
+            assertTrue(h.said(1) is SpeechAnswer.Say)
+        }
+
+    @Test
+    fun aTouchOnTheChosenSentenceBringsTheVoiceToItsParagraph() =
+        vmTest {
+            val h = Harness(this)
+            h.choose("1: 2\n3: 3")
+            h.startVoice()
+            // The third sentence of block 3 is the one put forward: a touch on it is a touch on what the voice says for that block.
+            h.vm.onSentenceTap(3, 2)
+            h.run()
+            assertEquals(3, h.graph.audio.state.value.block)
+        }
+
+    @Test
+    fun turningTheSkimOffGivesTheVoiceTheWholeTextAgain() =
+        vmTest {
+            val h = Harness(this)
+            h.choose("1: 2")
+            h.startVoice()
+            assertNotNull(h.graph.audio.request!!.source)
+            h.vm.toggleSkim()
+            h.run()
+            val whole = h.graph.audio.request!!
+            assertFalse(whole.skim)
+            assertNull(whole.source)
+            assertTrue(h.graph.audio.state.value.preparable)
+        }
 
     @Test
     fun openingTheSheetSaysWhatWouldBeSentAndSendsNothing() =

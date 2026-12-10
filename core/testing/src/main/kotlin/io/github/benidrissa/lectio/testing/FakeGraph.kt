@@ -519,7 +519,8 @@ class FakeAudio : AudioController {
                 sentence = item?.sentence,
                 speed = _state.value.speed,
                 skim = request.skim,
-                translated = request.source != null,
+                translated = request.source?.translates == true,
+                preparable = request.source == null,
             )
     }
 
@@ -552,6 +553,13 @@ class FakeAudio : AudioController {
     override fun setSleepTimer(minutes: Int?) = _state.update { it.copy(sleepTimerEndsAt = minutes?.let { m -> 1_700_000_000_000 + m * 60_000L }) }
 
     override fun prepareAll() = _state.update { it.copy(preparedItems = it.total) }
+
+    /** How many times the reader said that what the request's source gives had changed. */
+    var refreshes = 0
+
+    override fun refreshAhead() {
+        refreshes++
+    }
 }
 
 class FakeVoices : VoiceRepository {

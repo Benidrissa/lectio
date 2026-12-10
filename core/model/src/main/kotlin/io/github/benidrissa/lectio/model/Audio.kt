@@ -20,8 +20,15 @@ data class SpeechItem(val block: Int, val sentence: Int, val text: String, val k
 
 /** What a [SpeechSource] answers for one item of a request. */
 sealed interface SpeechAnswer {
-    /** Say [spoken]. [shown] is the same sentence as it is written, for the screen that shows what the voice says. */
-    data class Say(val spoken: String, val shown: String = spoken) : SpeechAnswer
+    /**
+     * Say [spoken]. [shown] is the same text as it is written, for the screen that shows what the voice says. [sentence] is the
+     * sentence of the item's block that is being said, when it is not the one the item names (the skim, where an AI chose another
+     * sentence than the first): the highlight goes there.
+     */
+    data class Say(val spoken: String, val shown: String = spoken, val sentence: Int? = null) : SpeechAnswer
+
+    /** Say the item as the request holds it: the source has nothing else to give for it. */
+    data object AsIs : SpeechAnswer
 
     /** Nothing to say for this item: its text went with an earlier one (two sentences that a translation made into one). */
     data object Skip : SpeechAnswer
@@ -35,13 +42,18 @@ sealed interface SpeechAnswer {
 
 /**
  * Gives the text of the items of a request one at a time, shortly before each is said, when it is not known at the start: a
- * translation that is made as the listening advances. The items keep the block and sentence numbers of the document, so the
- * highlight, a touch on a sentence and the position work as they do without it; only what is said changes.
+ * translation that is made as the listening advances, or the sentences that the skim puts forward, which an AI may still be
+ * choosing. The items keep the block and sentence numbers of the document, so the highlight, a touch on a sentence and the
+ * position work as they do without it; only what is said changes.
  *
  * The player asks for one item at a time, in order from where it plays, and no more than about a minute ahead of the listener. It
- * never asks for the whole request ([AudioController.prepareAll] does nothing then).
+ * never asks for the whole request ([AudioController.prepareAll] does nothing then). When what the source would give has changed
+ * for sentences that are made but not said yet, [AudioController.refreshAhead] has them asked for again.
  */
 interface SpeechSource {
+    /** True when what it gives is a translation of the document: the screen then shows [AudioState.text], never the document's own sentence. */
+    val translates: Boolean get() = true
+
     /**
      * The text of item [index] of the request, [item] being that item. May take as long as the text takes to exist: the player
      * shows [AudioStatus.BUFFERING] if the listener gets there first. Must end by itself, with [SpeechAnswer.Stop] when the text
@@ -62,7 +74,7 @@ data class AudioRequest(
     val startIndex: Int = 0,
     /** True for the audio skim: only the skeleton is in [items]. */
     val skim: Boolean = false,
-    /** When set, the text of each item is asked from it instead of being taken from [items]: the voice reads a translation. */
+    /** When set, the text of each item is asked from it instead of being taken from [items] (see [SpeechSource]). */
     val source: SpeechSource? = null,
 )
 
@@ -101,12 +113,17 @@ data class AudioState(
     val preparedItems: Int = 0,
     val skim: Boolean = false,
     /**
-     * True when the voice reads a translation made as the listening advances ([AudioRequest.source]): what it says is in [text],
-     * not in the document, and the whole request cannot be prepared ahead.
+     * True when the voice reads a translation made as the listening advances ([SpeechSource.translates]): what it says is in
+     * [text], not in the document.
      */
     val translated: Boolean = false,
-    /** With [translated], the sentence being spoken as it is written. Null between items, and always null without [translated]. */
+    /**
+     * What is being spoken as it is written, when the request's source gave it: always with [translated] (null between items),
+     * and for the sentences an AI chose in the skim. Null when the item is said as the document writes it.
+     */
     val text: String? = null,
+    /** False when the text is given as the listening advances ([AudioRequest.source]): the whole request cannot be made ahead. */
+    val preparable: Boolean = true,
 ) {
     val isActive: Boolean get() = status != AudioStatus.IDLE && status != AudioStatus.ENDED && status != AudioStatus.ERROR
 }
@@ -148,6 +165,12 @@ interface AudioController {
 
     /** Generates the whole request ahead and caches it, for phones that cannot speak faster than real time. */
     fun prepareAll()
+
+    /**
+     * What the request's source would give has changed: the sentences that are made but not said yet are asked for again. The
+     * sentence being spoken is not touched. Nothing happens for a request without a source.
+     */
+    fun refreshAhead() {}
 }
 
 enum class VoiceEngine {

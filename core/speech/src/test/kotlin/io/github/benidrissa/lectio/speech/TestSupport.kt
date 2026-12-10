@@ -164,6 +164,12 @@ internal class FakePlayerPort : PlayerPort {
         updatePlaying()
     }
 
+    override fun truncateAfter(index: Int) {
+        log += "truncate $index"
+        val p = queue.indexOfFirst { it.index == index }
+        if (p >= 0 && p < queue.lastIndex) queue = queue.take(p + 1).toMutableList()
+    }
+
     override fun clear() {
         log += "clear"
         queue = mutableListOf()

@@ -127,6 +127,9 @@ internal data class KeySentencesUi(
 
     /** The choices as the text draws them now. */
     val drawn: Map<Int, List<Int>> get() = if (shown) picks else emptyMap()
+
+    /** An AI chooses, or has chosen, sentences in this document: what the skim puts forward may not be the first sentences. */
+    val choosing: Boolean get() = auto || picks.isNotEmpty()
 }
 
 /** What to do once the engine is ready: show a display, or open the peek that a long press asked for. Both null: just carry on. */

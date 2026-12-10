@@ -9,6 +9,8 @@ import io.github.benidrissa.lectio.model.DocumentTranslation
 import io.github.benidrissa.lectio.model.LookupRequest
 import io.github.benidrissa.lectio.model.Section
 import io.github.benidrissa.lectio.model.SectionRole
+import io.github.benidrissa.lectio.model.Skeleton
+import io.github.benidrissa.lectio.model.SkimLevel
 import io.github.benidrissa.lectio.model.SpeechAnswer
 import io.github.benidrissa.lectio.model.SpeechItem
 import io.github.benidrissa.lectio.model.SpeechKind
@@ -156,6 +158,7 @@ class TranslatedSpeechTest {
         cloudReady: Boolean = false,
         patience: Long = 120_000L,
         items: List<SpeechItem> = this@TranslatedSpeechTest.items,
+        picks: SkimPicks? = null,
     ): Rig {
         val graph = FakeGraph()
         if (noteSeen) graph.settings.state.value = graph.settings.state.value.copy(hintsSeen = graph.settings.state.value.hintsSeen + AppSettings.HINT_TRANSLATION_NOTE)
@@ -163,7 +166,7 @@ class TranslatedSpeechTest {
         val speech =
             TranslatedSpeech(
                 "doc", TranslationDirection.EN_TO_FR, content, items, emptyList(), translator, graph.coach, graph.settings,
-                StandardTestDispatcher(testScheduler), patience,
+                StandardTestDispatcher(testScheduler), patience, picks,
             )
         return Rig(translator, speech)
     }
@@ -236,6 +239,28 @@ class TranslatedSpeechTest {
             openWith(r, 1, mine(1, "Un deux et trois quatre. Cinq six.", listOf(0, 25), listOf(0, 0, 1)))
             assertEquals(SpeechAnswer.Say("Un deux et trois quatre.", "Un deux et trois quatre."), r.speech.textFor(1, skim[1]))
             assertEquals(SpeechAnswer.Say("Cinq six.", "Cinq six."), r.speech.textFor(2, skim[2]))
+        }
+
+    @Test
+    fun inSkimModeTheSentencesAnAiChoseAreSaidInTheTranslationToo() =
+        runTest {
+            // The request of a skim: one item for each paragraph, its first sentence.
+            val skim = listOf(items[0], items[1], items[4], items[5])
+            val picks = SkimPicks(Skeleton(listOf(SkimLevel.FULL, SkimLevel.FIRST_SENTENCE, SkimLevel.FIRST_SENTENCE, SkimLevel.FIRST_SENTENCE)))
+            picks.drawn = mapOf(1 to listOf(2))
+            val r = rig(items = skim, picks = picks)
+            val session = openWith(r, 1, mine(1, "Un deux. Trois quatre. Cinq six.", listOf(0, 9, 23), listOf(0, 1, 2)))
+            session.view.blocks[2] = mine(2, "Sept huit.", listOf(0), listOf(0))
+            session.publish()
+            // The third sentence of the source was chosen: its translation is said, and the highlight keeps the number of the source.
+            assertEquals(SpeechAnswer.Say("Cinq six.", "Cinq six.", 2), r.speech.textFor(1, skim[1]))
+            // Nothing chosen in the next paragraph: its first sentence, as before.
+            assertEquals(SpeechAnswer.Say("Sept huit.", "Sept huit."), r.speech.textFor(2, skim[2]))
+            // Two sentences chosen, which the translation made into one: it is said once.
+            picks.drawn = mapOf(1 to listOf(1, 0))
+            session.view.blocks[1] = mine(1, "Un deux et trois quatre. Cinq six.", listOf(0, 25), listOf(0, 0, 1))
+            session.publish()
+            assertEquals(SpeechAnswer.Say("Un deux et trois quatre.", "Un deux et trois quatre.", 0), r.speech.textFor(1, skim[1]))
         }
 
     @Test

@@ -233,6 +233,13 @@ internal class Media3Port(private val host: PlayerHost) : PlayerPort {
         p.seekTo(position, positionMs)
     }
 
+    override fun truncateAfter(index: Int) {
+        if (!host.hasPlayer) return
+        val p = player
+        val position = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == index.toString() } ?: return
+        if (position + 1 < p.mediaItemCount) p.removeMediaItems(position + 1, p.mediaItemCount)
+    }
+
     override fun clear() {
         if (!host.hasPlayer) return
         val p = player

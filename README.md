@@ -35,7 +35,8 @@ portent sur des textes informatifs.
 **Survol** *(preuve modérée, pour les idées principales)* — la première phrase de chaque paragraphe est mise en avant, le reste
 est atténué ; un toucher affiche un paragraphe en entier. Une barre montre les parties déjà parcourues, un minuteur répartit
 votre temps sur tout le document. À l'essai, avec l'IA cloud : « Repères IA » fait choisir par le modèle la phrase qui porte
-l'idée de chaque paragraphe, à la place de la première ; il lit pour cela la page entière. Sur demande pour la page où vous
+l'idée de chaque paragraphe, à la place de la première ; il lit pour cela la page entière. Le survol audio lit alors ces
+phrases-là, celles que l'écran met en avant. Sur demande pour la page où vous
 êtes, ou de lui-même au fil de la lecture si vous l'allumez (votre page, puis la suivante préparée d'avance, jamais le
 document entier). Les choix sont gardés avec le document et ne se
 paient qu'une fois ; le panneau donne le coût et la durée, s'arrête à chaque dollar dépensé pour un document, et un

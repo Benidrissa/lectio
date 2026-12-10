@@ -463,7 +463,7 @@ class PlayerSheetTest {
 
     @Test fun aTranslationIsNeverPreparedForTheWholeDocument() {
         val graph = FakeGraph()
-        graph.audio.set(playing().copy(total = 20, preparedItems = 5, translated = true, text = "Une phrase."))
+        graph.audio.set(playing().copy(total = 20, preparedItems = 5, translated = true, text = "Une phrase.", preparable = false))
         render(graph)
         assertTrue(!tagged(PREPARE_TAG))
         compose.onNodeWithText(str(R.string.player_prepare_why)).assertDoesNotExist()

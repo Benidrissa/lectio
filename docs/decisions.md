@@ -624,7 +624,21 @@ est en cours, ou que le mode automatique attend.
 **Honnêteté.** Ces repères aident à s'orienter. Rien ne montre qu'ils aident à retenir : le bénéfice connu du survol tient à
 la couverture de tout le texte (voir 15), et le panneau le rappelle.
 
-**Limites connues.** La voix du survol et le budget de temps suivent encore les premières phrases. Seul le cloud répond ; le
+**La voix du survol lit ce qui est mis en avant.** La première version des repères laissait la voix lire la première phrase
+de chaque paragraphe, même là où l'écran en mettait une autre en avant : on entendait la phrase atténuée, pas celle en gras.
+La voix dit maintenant, dans chaque paragraphe dont le survol garde une phrase, celle que l'écran met en avant : la phrase
+choisie par l'IA quand il y en a une (les deux, dans l'ordre du texte, quand elle en a choisi deux), sinon la première. La
+règle est la même que celle de l'affichage (`chosenSentences`), et le surlignage de la voix va sur la phrase dite. Les choix
+arrivent au fil de la lecture : la voix les lit au moment où elle prépare chaque paragraphe, et quand ils changent pendant
+l'écoute (une réponse de l'IA arrive, ou le lecteur remet les premières phrases pour comparer), ce qui est préparé mais pas
+encore dit est refait ; la phrase en cours n'est pas coupée. Une voix lancée avant tout repère repart une fois pour les suivre.
+Cela vaut aussi quand la voix lit la traduction (voir 20). Tant qu'une IA choisit les phrases, « Préparer tout l'audio »
+n'est pas proposé pour le survol : les choix des pages suivantes ne sont pas encore connus.
+
+**Limites connues.** Le budget de temps suit encore les premières phrases. La voix ne demande rien à l'IA elle-même : écran
+éteint, les pages qui n'ont pas encore de repères sont lues par leurs premières phrases, et la voix s'aligne à la phrase
+suivante quand les repères arrivent ; un repère qui arrive pendant que son paragraphe est dit ne change pas la phrase en
+cours. Quand deux phrases sont choisies, la voix les dit l'une après l'autre et le surlignage reste sur la première. Seul le cloud répond ; le
 modèle du téléphone n'a pas été mesuré sur cette tâche. Quand une réponse arrive pendant que la page est lue, la phrase mise
 en avant change sous les yeux ; l'avance prise sert à l'éviter, sans le garantir à la première page ni après un saut. Seule
 la page suivante est préparée : un lecteur qui survole une page plus vite que le modèle ne répond la rattrape. Le modèle ne
