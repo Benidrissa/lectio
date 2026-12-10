@@ -92,6 +92,8 @@
     <!-- Pictures -->
     <string name="reader_image_default">Illustration du document</string>
     <string name="reader_image_missing">Image indisponible</string>
+    <string name="reader_table_original">Voir l\'original</string>
+    <string name="reader_table_original_description">Voir l\'original de ce tableau, tel qu\'il est imprimé sur la page</string>
 
     <!-- Display sheet -->
     <string name="reader_display_title">Affichage</string>

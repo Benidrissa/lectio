@@ -157,7 +157,8 @@ internal object KeyWire {
     private const val BEFORE_OPEN = "<avant>"
     private const val BEFORE_CLOSE = "</avant>"
     private val FRAME = Regex("""<\s*/?\s*(page|avant)\s*>""", RegexOption.IGNORE_CASE)
-    private val SPACES = Regex("""\s+""")
+    // A line break inside a cell of a table (U+2028) is not a space for \s: it must not glue two words together.
+    private val SPACES = Regex("""[\s\u2028]+""")
 
     /** Where text was left out. The same sign stands in a block's text for a formula the page draws. */
     private const val CUT = "[…]"

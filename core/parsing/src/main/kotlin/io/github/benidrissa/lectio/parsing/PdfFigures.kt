@@ -62,6 +62,11 @@ internal object PdfFigures {
         val bodyLines: Int = 0,
         /** The page is a picture of itself (a scan). */
         val scanned: Boolean = false,
+        /**
+         * The tables of the page (by their place in the list given to [all]) that a caption calls a figure: they are left to the
+         * search for figures, and are not tables of the text.
+         */
+        val figureTables: Set<Int> = emptySet(),
     )
 
     const val NEXT = 1
@@ -129,17 +134,44 @@ internal object PdfFigures {
      * back page after page (the same picture, or a drawing at the same place) is an ornament of the layout and is left out, unless
      * a caption names it.
      */
-    fun all(pages: List<PdfPage>): List<Found> {
+    fun all(pages: List<PdfPage>, tables: List<List<PdfTables.Table>> = emptyList()): List<Found> {
+        fun tablesOf(index: Int): List<PdfTables.Table> = tables.getOrNull(index).orEmpty()
         if (pages.none { it.shapes.size > 0 }) return pages.map { empty(it) }
         val body = bodySize(pages)
         val pitch = pitchOf(pages, body)
         val votes = Votes()
-        val first = pages.map { find(it, Doc(body, pitch = pitch), votes) }
+        // What the search for figures shows without the tables stays as it is: a grid drawn inside a figure that the book names
+        // ("Figure 2.7", "Schéma 3.1"), or inside a drawing a good deal larger than itself, is a part of that drawing, not a
+        // table of the text. The pages that hold such grids are searched once without them, to know those figures. A table
+        // that a label names is a table wherever it stands.
+        val drawings =
+            pages.mapIndexed { index, page ->
+                val grids = tablesOf(index)
+                if (grids.all { it.labelled || it.figure }) return@mapIndexed emptySet<Int>()
+                val alone = find(page, Doc(body, pitch = pitch), null).figures
+                if (alone.isEmpty()) return@mapIndexed emptySet<Int>()
+                grids.indices.filter { k ->
+                    val grid = grids[k].clip
+                    val area = grid.width * grid.height
+                    !grids[k].labelled && area > 0f &&
+                        alone.any { f ->
+                            val w = min(f.clip.x + f.clip.width, grid.x + grid.width) - max(f.clip.x, grid.x)
+                            val h = min(f.clip.y + f.clip.height, grid.y + grid.height) - max(f.clip.y, grid.y)
+                            if (w <= 0f || h <= 0f || w * h < PART_OF_DRAWING * area) return@any false
+                            // (A grid that would itself be shown as a picture gains nothing over the figure that holds it.)
+                            (f.captioned && namesDrawing(page.lines[f.caption[0]].text)) ||
+                                (w * h >= INSIDE_DRAWING * area && (grids[k].picture || f.clip.width * f.clip.height >= LARGER_DRAWING * area))
+                        }
+                }.toSet()
+            }
+
+        fun search(index: Int, page: PdfPage, doc: Doc, votes: Votes?, whole: Boolean = false) = find(page, doc, votes, whole, tablesOf(index), drawings[index])
+        val first = pages.mapIndexed { index, page -> search(index, page, Doc(body, pitch = pitch), votes) }
         val figures = votes.habit(table = false)
         val tables = votes.habit(table = true)
         val style = votes.style()
         val doc = Doc(body, figures, tables, pitch, style)
-        val found = (if (figures != null || tables != null || style != null) pages.map { find(it, doc, null) } else first).toMutableList()
+        val found = (if (figures != null || tables != null || style != null) pages.mapIndexed { index, page -> search(index, page, doc, null) } else first).toMutableList()
         // "Figure 3 (following page)": the figure fills the page the caption points to. On a scanned book that page is shown
         // whole, when it holds no running text of its own.
         for (index in found.indices) {
@@ -158,7 +190,7 @@ internal object PdfFigures {
                 val there = found[target]
                 if (!there.scanned || there.bodyLines > MAX_TEXT_OF_FIGURE_PAGE || wholePage(there, pages[target])) continue
                 if (there.figures.any { it.captioned }) continue
-                found[target] = find(pages[target], doc, null, whole = true)
+                found[target] = search(target, pages[target], doc, null, whole = true)
             }
         }
         return dropRepeated(pages, titlesOfPlates(pages, found))
@@ -166,12 +198,35 @@ internal object PdfFigures {
 
     private fun empty(page: PdfPage) = Found(emptyList(), BooleanArray(page.lines.size))
 
+    /** True when [text] opens like the caption of a figure ("Figure 2.7", "Schéma 3"), and not like the label of a table. */
+    fun namesFigure(text: String): Boolean = text.isNotBlank() && labelOf(text, false)?.table == false
+
+    /**
+     * True when [text] opens like the caption of a drawing ("Figure 2.7", "Schéma 3"): not the label of a table, nor that of a
+     * box of text ("Encadré 5.3", "Box 2"), which may well hold a table. ("Exhibit 4" names a chart as often as a table: a drawing.)
+     */
+    fun namesDrawing(text: String): Boolean {
+        if (!namesFigure(text)) return false
+        val word = LABEL.find(text)?.groupValues?.get(1)?.lowercase() ?: return true
+        return word !in BOX_WORDS
+    }
+
+    private val BOX_WORDS = setOf("encadré", "encadre", "box", "listing", "algorithme", "algorithm")
+
+    /**
+     * A grid of which this share lies in a figure is a part of it when the book names that figure; so is a grid that lies all but
+     * whole in a drawing larger than itself.
+     */
+    private const val PART_OF_DRAWING = 0.5f
+    private const val INSIDE_DRAWING = 0.9f
+    private const val LARGER_DRAWING = 1.15f
+
     /** True when the page is shown as one figure that covers it. */
     private fun wholePage(found: Found, page: PdfPage): Boolean =
         found.figures.size == 1 && found.figures[0].clip.width >= 0.8f * page.width && found.figures[0].clip.height >= 0.7f * page.height
 
     /** The size most of the characters of the document are set in. */
-    private fun bodySize(pages: List<PdfPage>): Float {
+    fun bodySize(pages: List<PdfPage>): Float {
         val chars = HashMap<Int, Long>()
         for (p in pages) for (l in p.lines) {
             if (!l.fontSize.isFinite() || l.fontSize <= 0f) continue
@@ -210,7 +265,7 @@ internal object PdfFigures {
                 taken[k] = false
                 last = k
             }
-            if (last < 0) here else Found(listOf(Figure(plate.clip, last, plate.caption, plate.side, plate.pictures, plate.small)), taken, here.captions, here.refers, here.bodyLines, here.scanned)
+            if (last < 0) here else Found(listOf(Figure(plate.clip, last, plate.caption, plate.side, plate.pictures, plate.small)), taken, here.captions, here.refers, here.bodyLines, here.scanned, here.figureTables)
         }
 
     /** The letters and digits of [text], in lower case: what two prints of the same title share. */
@@ -289,7 +344,7 @@ internal object PdfFigures {
                     val repeatedPlace = placed(f, pages[index]) && (byPlace[place(f)] ?: 0) >= REPEATS
                     !repeatedPicture && !repeatedPlace
                 }
-            if (kept.size == page.figures.size) page else Found(kept, takenBy(pages[index], kept, page), page.captions, page.refers, page.bodyLines, page.scanned)
+            if (kept.size == page.figures.size) page else Found(kept, takenBy(pages[index], kept, page), page.captions, page.refers, page.bodyLines, page.scanned, page.figureTables)
         }
     }
 
@@ -493,6 +548,12 @@ internal object PdfFigures {
         /** The page shows no paper at all: it is printed from edge to edge. */
         var covered = false
 
+        /** The tables of the page, found before the figures: a figure stops at them. */
+        val tables = ArrayList<Box>()
+
+        /** Those of the tables given that a caption calls a figure. */
+        var figureTables: Set<Int> = emptySet()
+
         fun live(): List<Region> = regions.filter { !it.dead }
     }
 
@@ -500,7 +561,7 @@ internal object PdfFigures {
      * The figures of [page]. [doc] is what is known of the document; while its habits are being learnt, [votes] counts the sides
      * of the captions that leave no doubt.
      */
-    private fun find(page: PdfPage, doc: Doc, votes: Votes?, whole: Boolean = false): Found {
+    private fun find(page: PdfPage, doc: Doc, votes: Votes?, whole: Boolean = false, tables: List<PdfTables.Table> = emptyList(), drawings: Set<Int> = emptySet()): Found {
         val pageWidth = page.width
         val pageHeight = page.height
         val shapes = page.shapes
@@ -508,8 +569,31 @@ internal object PdfFigures {
         val scene = Scene(page, doc, doc.body.coerceIn(5f, 24f))
         val em = scene.em
         val lines = scene.lines
+        // A table found on the page is neither text nor drawing here: its lines and its grid are its own.
+        val inTable = HashSet<Int>()
+        val figureTables = HashSet<Int>()
+        for ((k, t) in tables.withIndex()) {
+            // A grid that the book itself calls a figure ("Figure 2.7" right under it or over it) is shown as the book prints it.
+            val named =
+                !t.labelled && page.lines.any { l ->
+                    val label = if (l.text.isBlank()) null else labelOf(l.text, false)
+                    if (label == null || label.table || !namesDrawing(l.text)) return@any false
+                    val reach = CAPTION_GAP_EMS * max(em, l.fontSize.takeIf { it.isFinite() && it > 0f } ?: em)
+                    val along = min(l.x + l.width, t.clip.x + t.clip.width) - max(l.x, t.clip.x) > 0f
+                    val under = l.y - (t.clip.y + t.clip.height)
+                    val over = t.clip.y - (l.y + l.height)
+                    along && ((under >= -0.6f * em && under <= reach) || (over >= -0.6f * em && over <= reach))
+                }
+            if (named || k in drawings || t.figure) {
+                figureTables.add(k)
+                continue
+            }
+            for (i in t.lines) inTable.add(i)
+            scene.tables.add(Box(t.clip.x, t.clip.y, t.clip.x + t.clip.width, t.clip.y + t.clip.height))
+        }
+        scene.figureTables = figureTables
         for ((i, l) in page.lines.withIndex()) {
-            if (!l.x.isFinite() || !l.y.isFinite() || l.text.isBlank()) continue
+            if (!l.x.isFinite() || !l.y.isFinite() || l.text.isBlank() || i in inTable) continue
             lines.add(Line(i, l))
         }
         markProse(lines, doc.pitch)
@@ -528,6 +612,7 @@ internal object PdfFigures {
             if (!w.isFinite() || !h.isFinite() || w < 0f || h < 0f) continue
             val box = Box(shapes.x(i), shapes.y(i), shapes.x(i) + w, shapes.y(i) + h)
             if (box.right <= 0f || box.bottom <= 0f || box.left >= pageWidth || box.top >= pageHeight) continue
+            if (scene.tables.any { it.holds(box.centerX, box.centerY, 1f) }) continue
             val whole = w >= WHOLE_PAGE * pageWidth && h >= WHOLE_PAGE * pageHeight
             if (kind == PdfShapes.PICTURE) {
                 if (whole) {
@@ -1618,6 +1703,12 @@ internal object PdfFigures {
                 if (above && r.box.bottom <= edge + 0.5f * em && r.box.bottom > limit) limit = r.box.bottom
                 if (!above && r.box.top >= edge - 0.5f * em && r.box.top < limit) limit = r.box.top
             }
+            // A table of the page ends it as well.
+            for (t in scene.tables) {
+                if (min(t.right, right) - max(t.left, left) <= 0f) continue
+                if (above && t.bottom <= edge + 0.5f * em && t.bottom > limit) limit = t.bottom
+                if (!above && t.top >= edge - 0.5f * em && t.top < limit) limit = t.top
+            }
             top = if (above) limit else edge
             bottom = if (above) edge else limit
             sideLeft = marginLeft
@@ -1942,7 +2033,7 @@ internal object PdfFigures {
         val bodyLines = lines.count { it.body }
         val taken = BooleanArray(page.lines.size)
         for (line in lines) if (line.taken) taken[line.index] = true
-        if (shown.isEmpty()) return Found(emptyList(), taken, lone, refers, bodyLines, scene.scanned)
+        if (shown.isEmpty()) return Found(emptyList(), taken, lone, refers, bodyLines, scene.scanned, scene.figureTables)
         val figures = ArrayList<Figure>(shown.size)
         for (item in shown) {
             val r = item.region
@@ -1953,7 +2044,7 @@ internal object PdfFigures {
             val small = !r.plate && r.caption.isEmpty() && !(r.core.width >= MIN_WIDTH_EMS * em && r.core.height >= MIN_HEIGHT_EMS * em)
             figures.add(Figure(clip, slot(unit, lines, page.height), IntArray(r.caption.size) { r.caption[it].index }, r.side.takeIf { r.caption.isNotEmpty() }, r.pictures.toIntArray(), small))
         }
-        return Found(figures.sortedWith(compareBy<Figure>({ it.after }, { it.clip.y })), taken, lone, refers, bodyLines, scene.scanned)
+        return Found(figures.sortedWith(compareBy<Figure>({ it.after }, { it.clip.y })), taken, lone, refers, bodyLines, scene.scanned, scene.figureTables)
     }
 
     /**

@@ -50,6 +50,13 @@ class CheckTest {
     }
 
     @Test
+    fun `a line break inside a cell, and an empty first cell, are not a structure problem`() {
+        val source = "\tPrix\u2028au kilo\tStock\nPommes de la récolte\t2,40\t12"
+        assertEquals(emptySet<Problem>(), check(source, "\tPrice\u2028per kilo\tStock\nApples from the harvest\t2.40\t12", kind = BlockKind.TABLE))
+        assertTrue(Problem.STRUCTURE in check(source, "Price\u2028per kilo\tStock\nApples from the harvest\t2.40\t12", kind = BlockKind.TABLE))
+    }
+
+    @Test
     fun `a table keeps its tabs and line breaks`() {
         assertEquals(emptySet<Problem>(), check("a\tb\nc\td", "x\ty\nz\tw", kind = BlockKind.TABLE))
         assertTrue(Problem.STRUCTURE in check("a\tb\nc\td", "x y\nz w", kind = BlockKind.TABLE))

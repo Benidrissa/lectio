@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.translate
 
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CELL_BREAK
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.TranslationDirection
 
@@ -69,7 +70,7 @@ internal object Wire {
             BlockKind.QUOTE -> "quote"
             BlockKind.CAPTION -> "caption"
             BlockKind.FOOTNOTE -> "footnote"
-            BlockKind.TABLE -> "table, keep tabs and line breaks"
+            BlockKind.TABLE -> "table, keep tabs and line breaks, and keep $CELL_MARK where it stands inside a cell"
             BlockKind.IMAGE -> "figure description"
             else -> null
         }
@@ -120,7 +121,7 @@ internal object Wire {
                 if (label != null) append(OPEN).append("block ").append(block.local).append(": ").append(label).append(CLOSE).append('\n')
                 block.sentences.forEachIndexed { i, sentence ->
                     append(OPEN).append(block.local).append('.').append(block.firstSentence + i + 1).append(CLOSE).append(' ')
-                    append(clean(sentence.trim())).append('\n')
+                    append(if (block.kind == BlockKind.TABLE) tableOut(sentence) else clean(sentence.trim())).append('\n')
                 }
                 for (note in block.after) append(OPEN).append("block: ").append(note).append(CLOSE).append('\n')
             }
@@ -135,6 +136,12 @@ internal object Wire {
         }
 
     private val lineBreaks = Regex("""\s*\n\s*""")
+
+    /** The mark that stands for a line break inside a cell of a table: a model may fold or drop the raw separator, but it keeps a visible sign. */
+    const val CELL_MARK = '\u23CE'
+
+    /** A table as it is sent: the line breaks inside a cell are the mark, and the tabs (an empty first cell starts the text) are kept. */
+    private fun tableOut(text: String): String = clean(text.trimEnd().trimStart('\n', '\r')).replace(CELL_BREAK, CELL_MARK)
 
     private fun oneLine(text: String): String = text.replace(lineBreaks, " ").trim()
 
@@ -152,6 +159,8 @@ internal object Wire {
 
     /** A numbered marker in the middle of a line: the model put two segments on one line. */
     private val inlineMarker = Regex("""(?<=\S)[ \t]+(?=⟦\s*\d{1,3}\s*[.:]\s*\d{1,4}(?:\s*[-–—]\s*\d{1,4})?\s*⟧)""")
+
+    private val cellMark = Regex("[ ]*[$CELL_MARK$CELL_BREAK][ ]*")
 
     /** What is left of a marker inside a piece of text: never shown. */
     private val strayMarker = Regex("""⟦[^⟧\n]{0,24}⟧""")
@@ -238,7 +247,11 @@ internal object Wire {
                 if (from < block.firstSentence || to > numbered) continue
                 if ((from..to).any { taken[it - block.firstSentence] }) continue
                 for (s in from..to) taken[s - block.firstSentence] = true
-                val text = textOf(piece, block.kind)
+                var text = textOf(piece, block.kind)
+                // A model that reads the first cell of a table as nothing may drop the tab that says it is empty: the corner stays a cell.
+                if (block.kind == BlockKind.TABLE && text.isNotBlank() && block.sentences.firstOrNull()?.startsWith('\t') == true && !text.startsWith('\t')) {
+                    text = "\t$text"
+                }
                 if (text.isBlank()) {
                     val last = units.lastOrNull()
                     when {
@@ -268,7 +281,12 @@ internal object Wire {
         if (kind == BlockKind.TABLE) {
             // The tabs of a row that ends (or starts) in an empty cell are cells: only spaces and the carriage return are cut from a line.
             // The text as a whole is trimmed as the source's is (ContentBuilder), so that both have the same tabs.
-            return piece.lines.joinToString("\n") { it.replace(strayMarker, "").trimEnd(' ', '\r') }.trim()
+            // A model that spaces the mark out ("a ⏎ b") or writes the raw separator still gives the cell its line break.
+            // The end is trimmed whole, tabs too, as the source's is; the start keeps its tabs (an empty first cell).
+            return piece.lines.joinToString("\n") { it.replace(strayMarker, "").trimEnd(' ', '\r') }
+                .replace(cellMark, CELL_BREAK.toString())
+                .trimStart(' ', '\n', '\r')
+                .trimEnd()
         }
         val lines = piece.lines.map { it.replace(strayMarker, "").trimEnd() }
         // The first paragraph of the piece is the translation; what follows a blank line is a remark. A model that puts the text on the

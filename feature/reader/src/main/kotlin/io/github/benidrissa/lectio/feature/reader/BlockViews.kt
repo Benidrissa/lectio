@@ -93,6 +93,7 @@ import io.github.benidrissa.lectio.model.TranslatedBlock
 import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.model.TranslationView
 import io.github.benidrissa.lectio.model.asBlock
+import io.github.benidrissa.lectio.model.CELL_BREAK
 import io.github.benidrissa.lectio.model.clips
 import io.github.benidrissa.lectio.model.isClipFormula
 import io.github.benidrissa.lectio.model.isPageFigure
@@ -870,7 +871,8 @@ private fun TableBlock(block: Block, env: BlockEnv) {
     val widths =
         remember(rows, textStyle.fontSize, density, env.zoom) {
             List(columns) { column ->
-                val longest = rows.maxOf { it[column].text.length }.coerceIn(3, 30)
+                // The longest line of a cell, not the whole text of a cell that is printed on several lines.
+                val longest = rows.maxOf { row -> row[column].text.split(CELL_BREAK).maxOf { it.length } }.coerceIn(3, 30)
                 // The cell's width follows its text, which grows with the zoom; only its upper bound grows above 100 %. A floor that grew
                 // too would make a column of two digits wider than the screen at 400 %.
                 with(density) { (longest * 0.56f * textStyle.fontSize.value).sp.toDp() + 20.dp }
@@ -878,38 +880,64 @@ private fun TableBlock(block: Block, env: BlockEnv) {
             }
         }
     val outline = MaterialTheme.colorScheme.outlineVariant
-    Column(
-        Modifier
-            .padding(vertical = 8.dp)
-            .horizontalScroll(rememberScrollState())
-            .border(1.dp, outline),
-    ) {
-        rows.forEachIndexed { rowIndex, row ->
-            val header = rowIndex == 0 && rows.size > 1
-            Row(
-                Modifier
-                    .height(IntrinsicSize.Min)
-                    .semantics(mergeDescendants = true) { },
-            ) {
-                row.forEachIndexed { column, cell ->
-                    Box(
-                        Modifier
-                            .width(widths[column])
-                            .fillMaxHeight()
-                            .then(if (header) Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)) else Modifier)
-                            .border(0.5.dp, outline)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        val ranges = cellRanges(cell, env.search, block.index)
-                        BasicText(
-                            text = highlightedCell(cell.text, ranges.first, ranges.second, env.palette),
-                            style = textStyle.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = if (header) FontWeight.Bold else null),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+    val headerRows = headerRowsOf(block.level, rows.size)
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Column(
+            Modifier
+                .horizontalScroll(rememberScrollState())
+                .border(1.dp, outline),
+        ) {
+            rows.forEachIndexed { rowIndex, row ->
+                val header = rowIndex < headerRows
+                Row(
+                    Modifier
+                        .height(IntrinsicSize.Min)
+                        .semantics(mergeDescendants = true) { },
+                ) {
+                    row.forEachIndexed { column, cell ->
+                        Box(
+                            Modifier
+                                .width(widths[column])
+                                .fillMaxHeight()
+                                .then(if (header) Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)) else Modifier)
+                                .border(0.5.dp, outline)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            val ranges = cellRanges(cell, env.search, block.index)
+                            BasicText(
+                                // One character for one, so that the ranges of the search still fall on the right letters.
+                                text = highlightedCell(cell.text.replace(CELL_BREAK, '\n'), ranges.first, ranges.second, env.palette),
+                                style = textStyle.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = if (header) FontWeight.Bold else null),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
         }
+        // Without the original PDF at hand the viewer would have nothing to draw, so the way to it is not offered.
+        if (block.clip != null && env.clips != null) SeeOriginalButton(block.index, env)
+    }
+}
+
+/**
+ * Under a table rebuilt from a page of a PDF (which can be wrong): opens the piece of the page it came from, in the viewer that
+ * the figures use.
+ */
+@Composable
+private fun SeeOriginalButton(index: Int, env: BlockEnv) {
+    val description = stringResource(R.string.reader_table_original_description)
+    TextButton(
+        onClick = { env.onOpenImage(index) },
+        modifier =
+            Modifier
+                .heightIn(min = MarkTarget)
+                .semantics { contentDescription = description }
+                .testTag("reader_table_original_$index"),
+    ) {
+        Icon(Icons.Filled.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.reader_table_original), style = MaterialTheme.typography.labelMedium)
     }
 }
 

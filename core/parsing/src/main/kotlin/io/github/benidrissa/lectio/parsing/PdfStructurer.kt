@@ -321,9 +321,21 @@ internal class PdfStructurer(
                 continue
             }
             if (l.isTable) {
-                closeMain()
                 tableCount++
-                out.add(PBlock(BlockKind.TABLE, l.tableText.orEmpty(), l.pageNo))
+                val table = PBlock(BlockKind.TABLE, l.tableText.orEmpty(), l.pageNo, figure = l.tableClip)
+                // A table found from its grid floats on its page as a figure does: set in the middle of a sentence (at the head of
+                // the page where the sentence goes on), it comes after that sentence.
+                val open = mainPara
+                val midSentence =
+                    l.tableClip != null && open != null && !inReferences && (open.kind == BlockKind.PARAGRAPH || open.kind == BlockKind.LIST_ITEM) && open.count >= 1 &&
+                        !TextUtil.endsWithTerminal(open.last.text) && open.last.words >= 4
+                if (open != null && midSentence) {
+                    deferred.add(table)
+                    open.floated = l.bottom
+                } else {
+                    closeMain()
+                    out.add(table)
+                }
                 i++
                 continue
             }

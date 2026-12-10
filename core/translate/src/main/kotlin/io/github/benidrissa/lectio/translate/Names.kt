@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.translate
 
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CELL_BREAK
 import io.github.benidrissa.lectio.text.Words
 
 /**
@@ -33,7 +34,8 @@ internal object Names {
         // A few quoted words are a name or a title; a quoted sentence is a sentence, and it is to be translated like the others.
         val inQuotes = quoted.findAll(text).filter { m -> Words.spans(m.value).size <= QUOTED_NAME_WORDS }.sumOf { m -> m.value.count { it.isLetter() } }
         if (inQuotes.toDouble() / letters >= 0.5) return true
-        val tokens = text.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        // The line break of a cell of a table is not a space for \s: two lines of a cell must not be glued into one token.
+        val tokens = text.replace(CELL_BREAK, ' ').split(Regex("""\s+""")).filter { it.isNotEmpty() }
         if (tokens.size >= 2 && tokens.count { codeLike.matches(it) }.toDouble() / tokens.size >= 0.5) return true
         val spans = Words.spans(text)
         if (spans.isEmpty()) return false

@@ -29,6 +29,9 @@ internal class Ln(
 
     /** Set on a line that stands for a whole table: rows separated by newlines, cells by tabs. */
     var tableText: String? = null
+
+    /** For a table found from the grid the page draws: the piece of the page it is printed on. */
+    var tableClip: PageClip? = null
     var footnote = false
     var footnoteStart = false
 
@@ -87,22 +90,59 @@ internal class PdfStats(val bodySize: Float, val pitch: Float) {
 internal object PdfLayout {
     fun prepare(pagesIn: List<PdfPage>): List<Pg> {
         val out = ArrayList<Pg>(pagesIn.size)
+        // The tables of every page, from the grids the pages draw; then the figures, which leave the tables alone.
+        val tablesByPage = PdfTables.all(pagesIn, PdfFigures.bodySize(pagesIn))
         // The figures of every page: the pieces of the pages that are shown as they are printed, with the lines printed in them.
-        val figuresByPage = PdfFigures.all(pagesIn)
+        val figuresByPage = PdfFigures.all(pagesIn, tablesByPage)
         pagesIn.forEachIndexed { idx, page ->
             val lines = ArrayList<Ln>(page.lines.size)
             val figures = figuresByPage[idx]
+            // A grid that a caption calls a figure is left to the figures. When one shows it, the words of its cells are in that
+            // picture; when none does, they are read as text, as they were before tables were sought.
+            val shownAsFigure = HashSet<Int>()
+            for (k in figures.figureTables) {
+                val grid = tablesByPage[idx].getOrNull(k) ?: continue
+                val shown =
+                    figures.figures.any { f ->
+                        val w = minOf(f.clip.x + f.clip.width, grid.clip.x + grid.clip.width) - maxOf(f.clip.x, grid.clip.x)
+                        val h = minOf(f.clip.y + f.clip.height, grid.clip.y + grid.clip.height) - maxOf(f.clip.y, grid.clip.y)
+                        w > 0f && h > 0f && w * h >= 0.8f * grid.clip.width * grid.clip.height
+                    }
+                if (shown) shownAsFigure.add(k)
+            }
+            val tables = tablesByPage[idx].filterIndexed { k, _ -> k !in figures.figureTables }
+            val tableAt = HashMap<Int, ArrayList<PdfTables.Table>>()
+            val inTable = HashSet<Int>()
+            for (t in tables) {
+                // (A table without text of its own stands after the last line printed above it, which may be the last of the page.)
+                tableAt.getOrPut(t.after.coerceIn(0, page.lines.size)) { ArrayList() }.add(t)
+                for (i in t.lines) inTable.add(i)
+            }
+            if (shownAsFigure.isNotEmpty()) {
+                val captions = HashSet<Int>()
+                for (f in figures.figures) for (i in f.caption) captions.add(i)
+                for (c in figures.captions) for (i in c) captions.add(i)
+                // (Only the lines that stand in a picture: what a figure leaves out of its piece of the page stays text.)
+                for (k in shownAsFigure) for (i in tablesByPage[idx][k].lines) {
+                    val l = page.lines.getOrNull(i) ?: continue
+                    val cx = l.x + l.width / 2f
+                    val cy = l.y + l.height / 2f
+                    val inPicture = figures.figures.any { f -> cx >= f.clip.x && cx <= f.clip.x + f.clip.width && cy >= f.clip.y && cy <= f.clip.y + f.clip.height }
+                    if (i !in captions && inPicture) inTable.add(i)
+                }
+            }
             // Formulas that the page draws as shapes: those inside a line take their place in its text, the others get a line.
             // What a figure holds is the figure's: a curve or a symbol of a diagram is not a formula of the text.
             val math = PdfMath.find(page)
             fun inFigure(clip: PageClip): Boolean {
                 val cx = clip.x + clip.width / 2f
                 val cy = clip.y + clip.height / 2f
-                return figures.figures.any { f -> cx >= f.clip.x && cx <= f.clip.x + f.clip.width && cy >= f.clip.y && cy <= f.clip.y + f.clip.height }
+                return figures.figures.any { f -> cx >= f.clip.x && cx <= f.clip.x + f.clip.width && cy >= f.clip.y && cy <= f.clip.y + f.clip.height } ||
+                    tables.any { t -> cx >= t.clip.x && cx <= t.clip.x + t.clip.width && cy >= t.clip.y && cy <= t.clip.y + t.clip.height }
             }
             val inlineByLine = HashMap<Int, ArrayList<PdfMath.Inline>>()
             for (piece in math.inline) if (!inFigure(piece.clip)) inlineByLine.getOrPut(piece.line) { ArrayList() }.add(piece)
-            val displays = if (figures.figures.isEmpty()) math.display else math.display.filter { !inFigure(it.clip) }
+            val displays = if (figures.figures.isEmpty() && tables.isEmpty()) math.display else math.display.filter { !inFigure(it.clip) }
 
             fun lineOf(rawIndex: Int): Ln? {
                 val raw = page.lines[rawIndex]
@@ -174,6 +214,12 @@ internal object PdfLayout {
             }
             addDrawn(-1)
             for (rawIndex in page.lines.indices) {
+                tableAt[rawIndex]?.forEach { lines.add(tableLine(idx, page, it, math)) }
+                if (rawIndex in inTable) {
+                    // The text of a table is in the table.
+                    addDrawn(rawIndex)
+                    continue
+                }
                 val lone = figures.captions.firstOrNull { it.isNotEmpty() && it[0] == rawIndex }
                 if (lone != null) {
                     // A caption without a figure on this page: its lines are read together, as a caption, where it starts.
@@ -190,6 +236,7 @@ internal object PdfLayout {
                 }
                 addDrawn(rawIndex)
             }
+            tableAt[page.lines.size]?.forEach { lines.add(tableLine(idx, page, it, math)) }
             addDrawn(Int.MAX_VALUE)
             val height = if (page.height.isFinite() && page.height > 0f) page.height else (lines.maxOfOrNull { it.bottom } ?: 0f) + 36f
             val width = if (page.width.isFinite() && page.width > 0f) page.width else (lines.maxOfOrNull { it.right } ?: 0f) + 36f
@@ -198,6 +245,46 @@ internal object PdfLayout {
         dropMonoOfTypedDocuments(out)
         dropRepeatedDrawings(out)
         return out
+    }
+
+    /**
+     * The line that stands for a table found from its grid: its rows as text, with the piece of the page it is printed on; or
+     * that piece alone, as a figure, when the table is shown as it is printed.
+     */
+    private fun tableLine(idx: Int, page: PdfPage, table: PdfTables.Table, math: PdfMath.Found): Ln {
+        // The piece of the page holds all that the table takes out of the text: its lines, and the formulas drawn in it (a line
+        // whose middle is in the grid may reach over its edge; a formula of several lines may start above it).
+        var left = table.clip.x
+        var top = table.clip.y
+        var right = table.clip.x + table.clip.width
+        var bottom = table.clip.y + table.clip.height
+
+        fun take(x: Float, y: Float, w: Float, h: Float) {
+            if (!x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite() || w < 0f || h < 0f) return
+            left = minOf(left, x)
+            top = minOf(top, y)
+            right = maxOf(right, x + w)
+            bottom = maxOf(bottom, y + h)
+        }
+        for (i in table.lines) page.lines.getOrNull(i)?.let { take(it.x, it.y - 1f, it.width, it.height + 2f) }
+        val inside = { c: PageClip -> c.x + c.width / 2f in table.clip.x..(table.clip.x + table.clip.width) && c.y + c.height / 2f in table.clip.y..(table.clip.y + table.clip.height) }
+        for (piece in math.inline) if (inside(piece.clip)) take(piece.clip.x, piece.clip.y, piece.clip.width, piece.clip.height)
+        for (piece in math.display) if (inside(piece.clip)) take(piece.clip.x, piece.clip.y, piece.clip.width, piece.clip.height)
+        left = left.coerceAtLeast(0f)
+        top = top.coerceAtLeast(0f)
+        if (page.width > 0f) right = minOf(right, page.width)
+        if (page.height > 0f) bottom = minOf(bottom, page.height)
+        val clip = PageClip(table.clip.page, left, top, right - left, bottom - top, table.clip.textSize)
+        if (table.picture) {
+            val ln = Ln(idx, page.number, TextUtil.CLIP.toString(), clip.x, clip.y, clip.width, clip.height, clip.textSize, false, false)
+            ln.figure = clip
+            return ln
+        }
+        val text = table.rows.joinToString("\n") { row -> row.joinToString("\t") }
+        val ln = Ln(idx, page.number, text.replace('\n', ' ').replace('\t', ' ').take(60), clip.x, clip.y, clip.width, clip.height, clip.textSize, false, false)
+        ln.tableText = text
+        ln.tableClip = clip
+        return ln
     }
 
     /**
@@ -285,6 +372,9 @@ internal object PdfLayout {
             var allKeys: List<Pair<Ln, String>>? = null
             for (ln in zone) {
                 if (ln.text.length > 100) continue
+                // A table, a figure or the label of one printed at the top of a page is no running head, even when it opens with
+                // the words of a title ("Table 6.5 Progress" in the section "Progress").
+                if (ln.isTable || ln.figure != null || ln.captionOnly || PdfRules.captionStart(ln.text) != null) continue
                 val key = titleKey(ln.text)
                 if (key.length < 4) continue
                 var near = false
@@ -316,7 +406,8 @@ internal object PdfLayout {
                 for (ln in group) {
                     // The label of a figure or of a table printed at the top of a page ("FIGURE 6.9") has the same shape on every
                     // page that has one, and is no running head for that.
-                    if (ln.figure != null || ln.captionOnly || PdfRules.captionStart(ln.text) != null) continue
+                    // Nor is a table: its text is its rows, and two tables that start alike are two tables.
+                    if (ln.figure != null || ln.captionOnly || ln.isTable || PdfRules.captionStart(ln.text) != null) continue
                     // "42" at the top of a page is the number of the page, unless it is what a program printed: a line of a listing.
                     val folio = PdfRules.isPageNumber(ln.text) && !(ln.mono && besideListing(ln, pg.lines))
                     if (folio || PdfRules.isWatermark(ln.text)) {
@@ -670,7 +761,7 @@ internal object PdfLayout {
             val tolerance = max(2f, 0.4f * min(l.h, l.size * 1.3f))
             val row = current
             // A figure is never a cell of a row, nor a piece of a line: it stands alone.
-            if (row != null && l.figure == null && !l.captionOnly && row.cells[0].figure == null && !row.cells[0].captionOnly && abs(l.y - anchorY) <= tolerance) {
+            if (row != null && l.figure == null && !l.captionOnly && !l.isTable && row.cells[0].figure == null && !row.cells[0].captionOnly && !row.cells[0].isTable && abs(l.y - anchorY) <= tolerance) {
                 row.cells.add(l)
             } else {
                 val fresh = Row(arrayListOf(l))
@@ -718,7 +809,7 @@ internal object PdfLayout {
      * Rows of a listing are not rows of a table, however neatly their comments line up: a row all in the listing font does not
      * count. A table whose first column holds names of functions in that font is still a table.
      */
-    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 && !it.display && it.figure == null && !it.captionOnly } && row.cells.any { !it.mono }
+    private fun qualifies(row: Row): Boolean = row.cells.size >= 2 && row.cells.all { it.text.length <= 45 && !it.display && it.figure == null && !it.captionOnly && !it.isTable } && row.cells.any { !it.mono }
 
     private fun aligned(rows: List<Row>, from: Int, to: Int): Boolean {
         val first = ArrayList<Float>()

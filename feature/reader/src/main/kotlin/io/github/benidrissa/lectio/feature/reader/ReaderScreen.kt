@@ -763,7 +763,9 @@ private fun ReaderLoaded(
         // The picture of a block, over the text (not a dialog): back closes it, in the scrolling and in the paged layout alike.
         state.viewer?.let { blocks.getOrNull(it) }?.let { picture ->
             val path = picture.image?.let(viewModel::imagePath)
-            val clip = picture.clip.takeIf { picture.isPageFigure }
+            // A table rebuilt from a page of a PDF opens the same way, as the piece of the page it came from, under no caption.
+            val isTable = picture.kind == io.github.benidrissa.lectio.model.BlockKind.TABLE
+            val clip = picture.clip.takeIf { picture.isPageFigure || isTable }
             if (path != null) {
                 PictureViewer(
                     path = path,
@@ -775,7 +777,7 @@ private fun ReaderLoaded(
                 PictureViewer(
                     key = picture.index,
                     title = stringResource(R.string.reader_viewer_title),
-                    caption = pictureCaption(blocks, picture),
+                    caption = if (isTable) null else pictureCaption(blocks, picture),
                     onClose = viewModel::closeViewer,
                 ) { areaWidthPx ->
                     val (width, height) = viewerPixels(clip, areaWidthPx)
