@@ -278,6 +278,17 @@ internal fun parseTable(text: String): List<List<TableCell>> {
     return rows.map { row -> row + List(columns - row.size) { TableCell("", -1) } }
 }
 
+/**
+ * How many rows at the top of a table name its columns. [level] is the block's own: 0 = the file does not say, so the first row is
+ * the header when there are two rows or more; n >= 1 = the first n rows, though never all of them; -1 = no header row.
+ */
+internal fun headerRowsOf(level: Int, rows: Int): Int =
+    when {
+        level < 0 -> 0
+        level == 0 -> if (rows > 1) 1 else 0
+        else -> level.coerceAtMost((rows - 1).coerceAtLeast(0))
+    }
+
 /** Only these kinds of address are opened from a link: the book may hold relative links that mean nothing outside it. */
 internal fun isOpenableLink(href: String?): Boolean {
     if (href.isNullOrBlank()) return false

@@ -36,7 +36,8 @@ object ContentBuilder {
         for (rawBlock in kept) {
             val index = blocks.size
             // The first line of a listing keeps its indentation: in code, the indentation is part of the meaning.
-            val text = if (rawBlock.kind == BlockKind.CODE) rawBlock.text.trimEnd().trimStart('\n', '\r') else rawBlock.text.trim()
+            // The first row of a table keeps its tabs: an empty first cell (the corner of a grid) is a cell all the same.
+            val text = if (rawBlock.kind == BlockKind.CODE || rawBlock.kind == BlockKind.TABLE) rawBlock.text.trimEnd().trimStart('\n', '\r') else rawBlock.text.trim()
             // The spans were measured on the text as the parser gave it: they move with what trimming took off the front.
             val trimmedAtFront = rawBlock.text.trimEnd().length - text.length
             val level =
@@ -75,7 +76,7 @@ object ContentBuilder {
                     image = rawBlock.image,
                     page = rawBlock.page,
                     spans = if (trimmedAtFront == 0 && rawBlock.spans.all { it.start >= 0 && it.end <= text.length && it.start < it.end }) rawBlock.spans else shiftSpans(rawBlock, trimmedAtFront, text.length),
-                    clip = if (rawBlock.kind == BlockKind.IMAGE) rawBlock.clip else null,
+                    clip = if (rawBlock.kind == BlockKind.IMAGE || rawBlock.kind == BlockKind.TABLE) rawBlock.clip else null,
                 ),
             )
         }

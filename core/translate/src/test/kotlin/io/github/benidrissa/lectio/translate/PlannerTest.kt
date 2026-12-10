@@ -134,4 +134,18 @@ class PlannerTest {
         assertTrue("an item, knowing its sisters", following(3)!!.startsWith("Le résultat de la mesure numéro 6"))
         assertNull(following(4)) // nothing follows the last block
     }
+
+    @Test
+    fun `a table is one segment and keeps the tab of its empty first cell`() {
+        val content = frDoc(RawBlock(BlockKind.TABLE, "\tJanvier\tFévrier\nRécolte\t4\t5"))
+        assertEquals(listOf("\tJanvier\tFévrier\nRécolte\t4\t5"), Planner.sentencesOf(content.blocks[0]))
+    }
+
+    @Test
+    fun `the start of a table that follows is sent without the raw line break of a cell`() {
+        val content = frDoc(heading("Récolte", 2), RawBlock(BlockKind.TABLE, "Prix\u2028au kilo\tStock\nPommes\t12"))
+        val batch = Batch(listOf(ReqBlock(1, 0, BlockKind.HEADING, 2, 0, Planner.sentencesOf(content.blocks[0]))))
+        val following = Planner.context(content, info(content = content), batch, Budget.CLOUD, { null }, emptyList()).following
+        assertEquals("Prix au kilo\tStock\nPommes\t12", following)
+    }
 }

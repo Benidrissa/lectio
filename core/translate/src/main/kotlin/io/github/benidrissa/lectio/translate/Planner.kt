@@ -3,6 +3,7 @@ package io.github.benidrissa.lectio.translate
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CELL_BREAK
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.SpanKind
@@ -63,7 +64,8 @@ internal object Planner {
     private const val MAX_CODE_TERM_WORDS = 4
 
     fun sentencesOf(block: Block): List<String> =
-        if (block.sentenceStarts.isEmpty()) listOf(block.text.trim()).filter { it.isNotEmpty() } else block.sentenceStarts.indices.map { block.sentence(it) }
+        // A table is one segment, as the document holds it: trimming would eat the tab of an empty first cell (Block.sentence does).
+        if (block.kind == BlockKind.TABLE) listOf(block.text.trimEnd().trimStart('\n', '\r')).filter { it.isNotEmpty() } else if (block.sentenceStarts.isEmpty()) listOf(block.text.trim()).filter { it.isNotEmpty() } else block.sentenceStarts.indices.map { block.sentence(it) }
 
     /** The block as it is asked for: whole, or only the stretches [missing] of it. The note about what follows goes with the last piece. */
     private fun pieces(block: Block, after: List<String>, missing: List<IntRange>?): List<ReqBlock> {
@@ -252,16 +254,19 @@ internal object Planner {
 
     // ---- context ---------------------------------------------------------------------------------------------------------
 
-    private val spaces = Regex("""\s+""")
+    // The line break inside a cell of a table (U+2028) is not a space for \s: it must neither reach the model raw nor glue two words.
+    private val spaces = Regex("""[\s\u2028]+""")
 
     private fun lastWords(text: String, n: Int): String {
-        val words = text.trim().split(spaces)
-        return if (words.size <= n) text.trim() else "… " + words.takeLast(n).joinToString(" ")
+        val whole = text.replace(CELL_BREAK, ' ').trim()
+        val words = whole.split(spaces)
+        return if (words.size <= n) whole else "… " + words.takeLast(n).joinToString(" ")
     }
 
     private fun firstWords(text: String, n: Int): String {
-        val words = text.trim().split(spaces)
-        return if (words.size <= n) text.trim() else words.take(n).joinToString(" ") + " …"
+        val whole = text.replace(CELL_BREAK, ' ').trim()
+        val words = whole.split(spaces)
+        return if (words.size <= n) whole else words.take(n).joinToString(" ") + " …"
     }
 
     /** "3 Methods › 3.2 Sample": the headings above the first block, outermost first, at most three. */

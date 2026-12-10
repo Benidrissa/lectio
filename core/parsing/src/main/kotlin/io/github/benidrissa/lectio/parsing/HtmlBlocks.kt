@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.parsing
 
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CELL_BREAK
 import io.github.benidrissa.lectio.model.RawBlock
 import io.github.benidrissa.lectio.model.SpanKind
 import io.github.benidrissa.lectio.model.TextSpan
@@ -463,9 +464,8 @@ internal class BlockWalker(private val options: WalkOptions) {
             val text = TextUtil.collapse(caption.text())
             if (text.isNotEmpty()) blocks.add(RawBlock(BlockKind.CAPTION, text))
         }
-        val lines =
-            rowsOf(el).map { row -> cellsOf(row).joinToString("\t") { TextUtil.collapse(it.text()) } }.filter { line -> line.any { it != '\t' && !TextUtil.isBlankText(it.toString()) } }
-        if (lines.isNotEmpty()) blocks.add(RawBlock(BlockKind.TABLE, lines.joinToString("\n")))
+        val grid = tableGrid(el)
+        if (grid != null) blocks.add(RawBlock(BlockKind.TABLE, grid.text, level = grid.headerRows))
         // The pictures of its cells (a curve beside its row, a diagram in a cell) cannot stand in a table of text: they follow
         // it, in their order. Not the small mark repeated down a column (a rating drawn as dots): that is the table's own print.
         val pictures = el.getElementsByTag("img").filter { nearestTable(it) === el && !isSmallImage(it) }
@@ -478,6 +478,159 @@ internal class BlockWalker(private val options: WalkOptions) {
             blocks.add(RawBlock(BlockKind.IMAGE, altOf(picture.attr("alt")), image = name))
             kept++
         }
+    }
+
+    /** A table as the model holds it: the text of its rows and cells, and how many rows at the top name the columns. */
+    private class Grid(val text: String, val headerRows: Int)
+
+    /** One row of the grid under construction: its cells, and what says it is a header. */
+    private class GridRow(val cells: Array<String?>, val inHead: Boolean, val allTh: Boolean, val allBold: Boolean)
+
+    /**
+     * Lays the cells of a table on a rectangular grid. A cell goes to the first free column of its row; a merged cell keeps its text
+     * in its top left corner and leaves the rest of its area empty. Spans that are not numbers, or that run beyond their group of rows, are cut.
+     */
+    private fun tableGrid(table: Element): Grid? {
+        val rows = rowsOf(table)
+        val n = rows.size
+        if (n == 0) return null
+        if (n > MAX_TABLE_ROWS || rows.any { cellsOf(it).size > MAX_TABLE_COLUMNS }) {
+            // A table of thousands of rows, or wider than the grid, is laid out without its merged cells: nothing of it is cut,
+            // and the grid would cost more memory than it is worth.
+            val lines = rows.map { row -> cellsOf(row).joinToString("\t") { TextUtil.collapse(it.text()) } }.filter { line -> line.any { it != '\t' && !TextUtil.isBlankText(it.toString()) } }
+            return if (lines.isEmpty()) null else Grid(lines.joinToString("\n"), 0)
+        }
+        val cells = Array(n) { arrayOfNulls<String>(MAX_TABLE_COLUMNS) }
+        val th = Array(n) { BooleanArray(MAX_TABLE_COLUMNS) }
+        val bold = Array(n) { BooleanArray(MAX_TABLE_COLUMNS) }
+        val filled = Array(n) { BooleanArray(MAX_TABLE_COLUMNS) }
+        for ((r, row) in rows.withIndex()) {
+            var col = 0
+            // A cell spans rows of its own group only (the head, one body, the foot): a span of the head stops where the body starts.
+            val group = row.parent()
+            var remaining = 1
+            while (r + remaining < n && rows[r + remaining].parent() === group) remaining++
+            for (cell in cellsOf(row)) {
+                while (col < MAX_TABLE_COLUMNS && cells[r][col] != null) col++
+                if (col >= MAX_TABLE_COLUMNS) break
+                val colspan = minOf(spanOf(cell, "colspan", 1), MAX_TABLE_COLUMNS - col)
+                val rowspan = spanOf(cell, "rowspan", remaining).coerceAtMost(remaining)
+                val text = cellLines(cell).joinToString(CELL_BREAK.toString())
+                for (rr in r until r + rowspan) {
+                    for (cc in col until col + colspan) {
+                        // A cell never takes a place another one has taken: the first to claim it keeps it.
+                        if (cells[rr][cc] != null) continue
+                        cells[rr][cc] = ""
+                    }
+                }
+                cells[r][col] = text
+                filled[r][col] = text.isNotEmpty()
+                th[r][col] = cell.normalName() == "th"
+                bold[r][col] = text.isNotEmpty() && isWhollyBold(cell)
+                col += colspan
+            }
+        }
+        val kept = (0 until n).filter { r -> (0 until MAX_TABLE_COLUMNS).any { filled[r][it] } }
+        if (kept.isEmpty()) return null
+        val width = (0 until MAX_TABLE_COLUMNS).lastOrNull { c -> kept.any { filled[it][c] } }?.plus(1) ?: return null
+        val gridRows =
+            kept.map { r ->
+                val used = (0 until width).filter { filled[r][it] }
+                GridRow(
+                    Array(width) { cells[r][it] ?: "" },
+                    inHead = rows[r].parent()?.normalName() == "thead",
+                    allTh = used.all { th[r][it] },
+                    allBold = used.all { bold[r][it] },
+                )
+            }
+        val text = gridRows.joinToString("\n") { it.cells.joinToString("\t") }
+        return Grid(text, headerRowsOf(gridRows))
+    }
+
+    /** How many rows at the top name the columns, or -1 when nothing says so; never every row of the table. */
+    private fun headerRowsOf(rows: List<GridRow>): Int {
+        var count = rows.takeWhile { it.inHead }.size
+        if (count == 0) count = rows.takeWhile { it.allTh }.size
+        if (count == 0 && rows.first().allBold) count = 1
+        count = minOf(count, rows.size - 1)
+        return if (count >= 1) count else -1
+    }
+
+    private fun spanOf(cell: Element, name: String, whenZero: Int): Int {
+        val value = cell.attr(name).trim().toIntOrNull() ?: return 1
+        return if (value == 0) whenZero.takeIf { name == "rowspan" } ?: 1 else if (value < 0) 1 else value
+    }
+
+    /** Every piece of text of the cell sits inside a bold element of that cell. */
+    private fun isWhollyBold(cell: Element): Boolean {
+        fun check(node: org.jsoup.nodes.Node, inBold: Boolean): Boolean {
+            return when (node) {
+                is TextNode -> inBold || TextUtil.isBlankText(node.wholeText)
+                is Element ->
+                    node.normalName() in SKIP_TAGS ||
+                        node.childNodes().all { check(it, inBold || node.normalName() == "b" || node.normalName() == "strong") }
+                else -> true
+            }
+        }
+        return cell.childNodes().all { check(it, false) }
+    }
+
+    /** The lines of a cell: a line break or a block part them; empty lines are dropped and a list item of a bulleted list starts with a bullet. */
+    private fun cellLines(cell: Element): List<String> {
+        val lines = ArrayList<String>()
+        val line = StringBuilder()
+
+        fun endLine() {
+            val text = TextUtil.collapse(line.toString())
+            if (text.isNotEmpty()) lines.add(text)
+            line.setLength(0)
+        }
+
+        fun walk(node: org.jsoup.nodes.Node, depth: Int) {
+            if (depth >= MAX_DEPTH) return
+            when (node) {
+                is TextNode -> line.append(node.wholeText)
+                is Element -> {
+                    val tag = node.normalName()
+                    when {
+                        tag in SKIP_TAGS || isHidden(node) -> Unit
+                        tag == "br" -> endLine()
+                        // Its cells are parted by a space: the text of two neighbouring cells would otherwise run together. Each of
+                        // its own cells is read like this one, with the tables it holds in turn: nothing is taken twice.
+                        tag == "table" -> {
+                            line.append(' ')
+                            for (inner in node.select("td, th")) {
+                                if (nearestTable(inner) !== node || hiddenUnder(inner, node)) continue
+                                inner.childNodes().forEach { walk(it, depth + 1) }
+                                line.append(' ')
+                            }
+                        }
+                        tag in CELL_LINE_BLOCKS -> {
+                            endLine()
+                            if (tag == "li" && node.parent()?.normalName() == "ul") line.append("\u2022 ")
+                            node.childNodes().forEach { walk(it, depth + 1) }
+                            endLine()
+                        }
+                        else -> node.childNodes().forEach { walk(it, depth + 1) }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        cell.childNodes().forEach { walk(it, 0) }
+        endLine()
+        // A bullet with nothing after it is no line.
+        return lines.filter { it != "\u2022" }
+    }
+
+    /** The element, or one of those that hold it below [top], is hidden. */
+    private fun hiddenUnder(el: Element, top: Element): Boolean {
+        var p: Element? = el
+        while (p != null && p !== top) {
+            if (isHidden(p)) return true
+            p = p.parent()
+        }
+        return false
     }
 
     private fun rowsOf(table: Element): List<Element> = table.getElementsByTag("tr").filter { nearestTable(it) === table }
@@ -521,6 +674,12 @@ internal class BlockWalker(private val options: WalkOptions) {
                 "address", "details", "summary", "hgroup", "fieldset", "legend", "form", "body", "html", "center", "menu", "dir", "caption", "thead", "tbody",
                 "tfoot", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "nav", "noframes", "frameset", "frame", "dialog",
             )
+        private val CELL_LINE_BLOCKS =
+            setOf("p", "div", "li", "ul", "ol", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "section", "article", "figure", "figcaption", "address")
+
+        /** The widest table taken in; what lies beyond is cut. Past [MAX_TABLE_ROWS] rows, merged cells are not laid out. */
+        private const val MAX_TABLE_COLUMNS = 64
+        private const val MAX_TABLE_ROWS = 4000
         private val CELL_BLOCKS = setOf("p", "div", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "pre")
         private val FOOTNOTE_TYPES = setOf("footnote", "endnote", "rearnote", "footnotes", "endnotes", "rearnotes", "note", "doc-footnote", "doc-endnote", "doc-footnotes", "doc-endnotes")
         private val NOTEREF_TYPES = setOf("noteref", "doc-noteref")

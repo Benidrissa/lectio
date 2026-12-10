@@ -629,7 +629,7 @@ quand la page l'imprime au-dessus. Une figure posée au milieu d'une phrase vien
 
 **Ce qui n'est pas une figure.** Ce qui revient de page en page (un logo, un pictogramme d'encadré, un onglet) est un
 ornement ; un cadre ou un fond teinté qui contient des paragraphes est un encadré de la mise en page ; une image sous le texte
-courant est le fond d'un encadré ; un tableau tracé au trait reste du texte, sauf si une légende l'appelle figure.
+courant est le fond d'un encadré ; un tableau tracé au trait est un tableau (voir 27), sauf si une légende l'appelle figure.
 
 **Les livres numérisés.** Une page numérisée est une seule image, avec ou sans texte lu par une machine. L'import la regarde
 (`PagePictures`) : le papier est le ton le plus courant, l'encre ce qui s'en écarte, l'encre du texte est retirée ligne par
@@ -679,7 +679,87 @@ fautes de lecture de la machine, et une page tournée perd sa légende. Les tabl
 voix ne décrit pas une figure. Rien de tout cela n'a encore tourné sur un téléphone : le rendu des figures par le lecteur est
 couvert par des tests, pas par un essai sur l'appareil.
 
-## 27. Ce que cette version ne fait pas
+## 27. Tableaux : la grille que la page dessine, rendue en lignes et en colonnes
+
+Un PDF ne dit pas non plus où sont ses tableaux. Chaque rangée arrive comme une ligne de texte avec de larges blancs, et
+l'import en faisait un paragraphe, un élément de liste ou un titre : sur sept manuels examinés, aucun tableau de PDF n'arrivait
+au lecteur comme un tableau, et des rangées se perdaient. Dans les EPUB, les tableaux existaient déjà, mais sur les 1 124
+tableaux de deux livres, les cellules fusionnées en largeur étaient ignorées dans 205 (les en-têtes tombaient sur la mauvaise
+colonne), celles fusionnées en hauteur dans 24, la première rangée était montrée en en-tête à tort dans 143, et les retours à
+la ligne dans une cellule étaient écrasés.
+
+**Ce qui est fait pour les PDF.** `PdfTables` cherche les tableaux dans ce que la page dessine, avant les figures : les cases
+(un fond ou un contour par cellule), des filets qui se croisent, des filets en travers du texte qui ont les mêmes extrémités
+(même tracés en morceaux), un panneau teinté sous un bandeau d'en-tête. Le texte d'une rangée est coupé à ses blancs, et chaque
+morceau va dans la case où il est imprimé. Les colonnes sont celles des traits, ou à défaut les bandes de blanc qui descendent
+le long des rangées ; les rangées sont celles des traits, ou à défaut les lignes imprimées. Une cellule sur plusieurs lignes
+reste une cellule, et garde ses retours à la ligne (`CELL_BREAK`) ; le texte d'une cellule fusionnée va dans sa première
+case ; les noms de colonnes imprimés juste au-dessus de la grille sont la première rangée. Le bloc tableau porte le rectangle
+de la page (`clip`), et le lecteur propose « Voir l'original » sous un tableau reconstruit : le morceau de la page s'ouvre dans
+la visionneuse des figures.
+
+**Quand le tableau est montré tel qu'il est imprimé.** Si ses cases contiennent ce que le texte ne dit pas (des formules
+tracées, des images), si le texte ne tient pas dans la grille, si la grille contient un dessin (un organigramme dans ses
+couloirs, des traits en biais), ou si, faute de traits entre les rangées, on ne peut pas dire où une rangée finit (des
+cellules sur plusieurs lignes dans toutes les colonnes), le morceau de la page est montré comme une figure. Une image de
+tableau n'est jamais fausse ; un tableau mal reconstruit l'est.
+
+**Ce qui n'est pas un tableau.** Ce que le livre appelle une figure : une grille dont la légende (« Schéma 4.1 », « Figure 3 »)
+est imprimée dans son cadre, tout contre elle, ou juste au-dessus ou au-dessous sans texte courant entre les deux, est laissée
+à la recherche des figures, et quand aucune figure ne la montre ses mots sont lus comme avant. De même une grille située
+dans une figure que cette recherche montre déjà : une figure de la version précédente ne doit pas devenir moins bonne.
+L'étiquette d'un encadré (« Encadré 5.3 ») n'est pas une légende de figure : un tableau dans un encadré reste un tableau. Du
+texte courant sur deux colonnes dans un encadré ; une liste numérotée posée sur deux colonnes ; deux boîtes côte à côte dans un schéma ; des cartes de plusieurs lignes ; une liste dont les puces
+sont dans une colonne ; ce que la mise en page dessine dans les marges de page en page (des onglets) ou d'un bord à l'autre
+de la page (le bandeau d'une ouverture de chapitre) ; les filets de la mise en page, d'une autre encre que ceux du tableau.
+Un encadré qui contient du texte puis un tableau donne le tableau seul ; un bandeau posé contre la grille (le titre d'un
+chapitre) n'en est pas une rangée. Un tableau qu'une étiquette nomme (« Tableau 2.1 ») est un tableau où qu'il soit ; sans
+étiquette ni grille tracée, il en faut plus pour en être un (trois rangées, des cellules courtes, une seule colonne de
+phrases). Une page qui n'est qu'une image (numérisée) n'a pas de grille à lire.
+
+**Les EPUB et les pages web.** Les cellules fusionnées sont développées en une grille rectangulaire, le texte dans la première
+case ; une fusion en hauteur s'arrête à la fin de son groupe de rangées (l'en-tête, un corps, le pied), comme dans un
+navigateur. Le nombre de rangées d'en-tête vient du fichier (`thead`, rangées de `th`, première rangée toute en gras) ; un tableau
+sans en-tête n'en reçoit plus. Les retours à la ligne, les paragraphes et les listes d'une cellule restent des lignes de la
+cellule ; un tableau posé dans une cellule y est lu de la même façon, ses cases séparées par un blanc.
+
+**Dans le lecteur et autour.** Les rangées d'en-tête suivent le fichier (`level` du bloc : le nombre de rangées, -1 pour
+aucune, 0 quand le fichier ne dit rien, et la première rangée est alors l'en-tête comme avant) ; la largeur d'une colonne suit
+sa plus longue ligne. La traduction envoie le tableau avec ses cases et les reçoit de même (un signe tient la place des
+retours à la ligne d'une cellule) ; un tableau n'est pas lu à voix haute, il est annoncé.
+
+**Les livres numérisés.** La page est une image : le fichier n'y trace aucune grille. Rien ne change pour eux : un tableau
+qu'une légende nomme y est montré en image, comme le fait la recherche des figures (voir 26).
+
+**Ce qui a été mesuré.** Trois relectures indépendantes, par des relecteurs qui regardent les pages rendues de huit manuels,
+à trois états du code. Première (105 pages, 109 tableaux imprimés) : 52 % justes (reconstruits sans faute, ou montrés
+fidèlement en image), 22 % reconstruits avec un défaut, 23 % manqués, 11 faux tableaux. Deuxième (137 pages, dont 38 jamais
+regardées) : 70 %, 12 %, 17 %, 5 faux tableaux. Troisième (122 pages, 130 tableaux) : 76 % (69 reconstruits justes, 30 en
+image), 10 % avec un défaut, 12 % manqués, 3 faux tableaux, dont deux corrigés depuis (une ouverture de chapitre, un plan
+posé sur deux colonnes) ; le troisième, une liste à cocher numérotée, reste un tableau à deux colonnes. Les manuels aux grilles tracées sont bons
+(un manuel aux cases tracées : 25 sur 26 ; un livre aux tableaux à filets : 23 sur 26) ; le point faible reste le manuel dont les tableaux
+n'ont ni trait ni fond, où la moitié sont manqués ou montrés en image.
+
+Deux contrôles automatiques complètent ces relectures, et sont repassés après chaque correctif. Le premier compare, ligne
+par ligne, ce que l'import garde du texte avant et après ce changement, sur quinze fenêtres de sept manuels (51 000 lignes) :
+aucune ligne gardée avant n'est perdue, et environ 120 lignes que l'import perdait sont retrouvées. Les textes manquants que
+les relecteurs ont signalés manquaient déjà avant : ils ne viennent pas des tableaux. Le second compare les figures : sur 524
+pages, elles sont identiques à la version précédente sauf sur 35, où un tableau ou une grille est désormais montré en image
+ou reconstruit ; les relecteurs ont jugé ces pages meilleures ou égales. Ce second contrôle a révélé, en cours de route, que
+des schémas d'un guide très illustré étaient coupés par des grilles prises pour des tableaux ; la règle qui en est sortie est
+qu'une grille située dans une figure que la recherche des figures montre sans les tableaux reste à cette figure.
+
+**Ce qui est connu et pas fait.** Le modèle n'a pas de cellules fusionnées : leur texte est dans la première case, les autres
+sont vides. Un tableau qui continue sur la page suivante donne deux tableaux. Un tableau sans aucun trait ni fond (des
+colonnes de nombres sous un simple soulignement) reste du texte. Sans traits entre les rangées, une cellule qui continue sur
+la ligne suivante peut être lue comme une rangée de plus ; quand le doute est visible, le tableau est montré en image. Une
+rangée qui nomme un groupe, sans trait vertical, peut couper un tableau en plusieurs. Deux nombres trop serrés sont lus comme
+une seule case. Quand le fichier mêle les lignes de deux cases d'en-tête, leurs mots peuvent venir dans le désordre. Les
+exposants et les indices des cellules sont du texte ordinaire. Un tableau prend place là où le fichier range son texte, ce
+qui n'est pas toujours là où la page l'imprime. Une liste numérotée dans des cases (une liste à cocher) peut encore être prise
+pour un tableau à deux colonnes.
+
+## 28. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

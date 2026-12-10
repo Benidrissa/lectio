@@ -190,7 +190,7 @@ class KeySentencesTest {
                     Block(index = 7, kind = BlockKind.IMAGE, text = "Un schéma", sentenceStarts = listOf(0)),
                     Block(index = 8, kind = BlockKind.CAPTION, text = "Figure 2. Les trois mémoires.", sentenceStarts = listOf(0)),
                     paragraph(9, "Ce paragraphe a déjà été demandé.", "Il n'est plus à choisir."),
-                    Block(index = 10, kind = BlockKind.TABLE, text = "forme\tdurée\nsensorielle\tbrève", sentenceStarts = listOf(0)),
+                    Block(index = 10, kind = BlockKind.TABLE, text = "forme\tdurée\nsensorielle\tbrève\u2028(secondes)", sentenceStarts = listOf(0)),
                     Block(index = 11, kind = BlockKind.FORMULA, text = "[…]", sentenceStarts = listOf(0)),
                     paragraph(12, long),
                 ),
@@ -217,7 +217,7 @@ class KeySentencesTest {
 
             Ce paragraphe a déjà été demandé. Il n'est plus à choisir.
 
-            forme durée sensorielle brève
+            forme durée sensorielle brève (secondes)
 
             ${long.take(1_200).trimEnd()} […]
             </page>

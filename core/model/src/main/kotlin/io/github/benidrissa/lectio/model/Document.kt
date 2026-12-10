@@ -73,6 +73,12 @@ const val CLIP_MARK: String = "[…]"
 /** Stands for a clip while a file is being read, before the text is final: the Unicode "object replacement character". Never stored. */
 const val CLIP_CHAR: Char = '\uFFFC'
 
+/**
+ * Between two lines of one cell of a table ([BlockKind.TABLE]): the Unicode "line separator". The rows of a table are parted by
+ * line feeds and its cells by tabs, so a break inside a cell needs a character of its own.
+ */
+const val CELL_BREAK: Char = '\u2028'
+
 /** The clips of a block, in the order of its text. */
 val Block.clips: List<TextSpan>
     get() = if (spans.isEmpty()) emptyList() else spans.filter { it.kind == SpanKind.CLIP && it.clip != null && it.start >= 0 && it.end <= text.length && it.start < it.end }
@@ -90,11 +96,17 @@ val Block.isClipFormula: Boolean
 data class Block(
     val index: Int,
     val kind: BlockKind,
-    /** Plain text. Empty for an image without alternative text. For a table, rows are lines and cells are separated by tabs. */
+    /**
+     * Plain text. Empty for an image without alternative text. For a table, rows are lines and cells are separated by tabs; a
+     * cell printed on several lines holds [CELL_BREAK] between them.
+     */
     val text: String,
     /** Offsets in [text] where each sentence starts, in order. The first is 0 whenever [text] is not blank. */
     val sentenceStarts: List<Int> = emptyList(),
-    /** Heading level 1..6 for a heading, nesting depth (0 based) for a list item, 0 otherwise. */
+    /**
+     * Heading level 1..6 for a heading, nesting depth (0 based) for a list item, 0 otherwise. For a table: how many rows at its
+     * top name its columns; -1 when it has none; 0 when the file does not say (the first row is then taken for the names).
+     */
     val level: Int = 0,
     /** Index into [DocumentContent.sections]. */
     val section: Int = 0,
@@ -126,7 +138,8 @@ fun Block.sentenceBounds(i: Int): Pair<Int, Int> {
 
 fun Block.sentence(i: Int): String {
     val (start, end) = sentenceBounds(i)
-    return text.substring(start, end).trim()
+    // (The text of a table may open with a tab, its first cell being empty: that tab is a cell, not a blank to take off.)
+    return if (kind == BlockKind.TABLE) text.substring(start, end).trimEnd() else text.substring(start, end).trim()
 }
 
 /** The index of the sentence holding character [offset], or -1 for a block without sentences. */

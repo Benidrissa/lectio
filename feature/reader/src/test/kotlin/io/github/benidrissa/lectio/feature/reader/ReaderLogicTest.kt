@@ -282,6 +282,37 @@ class ReaderLogicTest {
     }
 
     @Test
+    fun aCellOnSeveralLinesKeepsItsBreakAndItsOffset() {
+        val text = "Fruit\tPrix\nPommes\u2028rouges\t2,50\nPoires\t3"
+        val rows = parseTable(text)
+        assertEquals("Pommes\u2028rouges", rows[1][0].text)
+        assertEquals(text.indexOf("Pommes"), rows[1][0].start)
+        assertEquals(text.indexOf("2,50"), rows[1][1].start)
+        assertEquals(text.indexOf("Poires"), rows[2][0].start)
+    }
+
+    @Test
+    fun anEmptyCornerIsAnEmptyCellAndTheOthersKeepTheirColumn() {
+        val text = "\tMars\tAvril\nRécolte\t12\t15"
+        val rows = parseTable(text)
+        assertEquals(listOf("", "Mars", "Avril"), rows[0].map { it.text })
+        assertEquals(-1, rows[0][0].start)
+        assertEquals(text.indexOf("Mars"), rows[0][1].start)
+        assertEquals(listOf("Récolte", "12", "15"), rows[1].map { it.text })
+        assertEquals(text.indexOf("15"), rows[1][2].start)
+    }
+
+    @Test
+    fun theHeaderRowsFollowTheLevelOfTheTable() {
+        assertEquals(1, headerRowsOf(0, 3))
+        assertEquals(0, headerRowsOf(0, 1))
+        assertEquals(2, headerRowsOf(2, 4))
+        assertEquals(1, headerRowsOf(3, 2))
+        assertEquals(0, headerRowsOf(1, 1))
+        assertEquals(0, headerRowsOf(-1, 5))
+    }
+
+    @Test
     fun onlyWebMailAndPhoneLinksAreOpened() {
         assertTrue(isOpenableLink("https://exemple.org/page"))
         assertTrue(isOpenableLink(" HTTP://exemple.org"))

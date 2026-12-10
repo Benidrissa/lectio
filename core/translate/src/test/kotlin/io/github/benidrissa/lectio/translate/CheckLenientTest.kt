@@ -169,4 +169,10 @@ class CheckLenientTest {
         val named = "Pierre a dit que Marie et lui sont allés voir le résultat de la mesure dans la ville de Paris hier."
         assertTrue(Problem.ECHO in check(named, named))
     }
+
+    @Test
+    fun `two lines of a cell are not glued into one token`() {
+        // "a_b" is code-like and the rest is not: glued with the lines that follow it, it would make half of the tokens code-like.
+        assertFalse(Names.mostly("a_b\u2028le prix moyen\u2028de la récolte\tau kilo", BlockKind.TABLE))
+    }
 }

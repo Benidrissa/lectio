@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.translate
 
 import io.github.benidrissa.lectio.model.BlockKind
+import io.github.benidrissa.lectio.model.CELL_BREAK
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.EnglishVariant
 import io.github.benidrissa.lectio.model.LlmEffort
@@ -241,6 +242,25 @@ Note: I kept the numbering.
         // A trailing space of a line is still cut, and the tabs stay.
         val spaced = Wire.resolve(table, Wire.parse("⟦1.1⟧ Total\t12\t \nAverage\t4\t\nGap\t1\t2"), false)[0]
         assertEquals("Total\t12\t\nAverage\t4\t\nGap\t1\t2", spaced.units.single().text)
+    }
+
+    @Test
+    fun `a table is sent with its leading tab and a visible mark for the line breaks of a cell, and comes back with them`() {
+        val source = "\tPrix\u2028au kilo\tStock\nPommes\t2,40\t12"
+        val message = Wire.render(TranslationDirection.FR_TO_EN, context(), listOf(block(1, 3, BlockKind.TABLE, source)), "x1")
+        assertTrue(message.contains("⟦1.1⟧ \tPrix\u23CEau kilo\tStock\nPommes\t2,40\t12"))
+        assertFalse(message.contains(CELL_BREAK))
+        val reply = "⟦1.1⟧ \tPrice \u23CE per kilo\tStock\nApples\t2.40\t12"
+        val answer = Wire.resolve(listOf(block(1, 3, BlockKind.TABLE, source)), Wire.parse(reply), false)[0]
+        assertEquals("\tPrice\u2028per kilo\tStock\nApples\t2.40\t12", answer.units.single().text)
+    }
+
+    @Test
+    fun `an empty first cell dropped by the model is put back`() {
+        val source = "\tJan\tFév\nVentes\t4\t5"
+        val dropped = Wire.resolve(listOf(block(1, 3, BlockKind.TABLE, source)), Wire.parse("⟦1.1⟧ Jan\tFeb\nSales\t4\t5"), false)[0]
+        assertEquals("\tJan\tFeb\nSales\t4\t5", dropped.units.single().text)
+        assertEquals(source.count { it == '\t' }, dropped.units.single().text.count { it == '\t' })
     }
 
     @Test
