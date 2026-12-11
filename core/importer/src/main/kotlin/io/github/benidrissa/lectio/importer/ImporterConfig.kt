@@ -31,5 +31,8 @@ internal data class ImporterConfig(
     val semanticScholarBase: String = "https://api.semanticscholar.org/graph/v1/",
     val europePmcBase: String = "https://www.ebi.ac.uk/europepmc/webservices/rest/",
     val crossrefBase: String = "https://api.crossref.org/",
+    /** Open Library, the catalogue asked for covers: its search, and the host that serves the pictures. */
+    val openLibraryBase: String = "https://openlibrary.org/",
+    val openLibraryCoversBase: String = "https://covers.openlibrary.org/",
     val freeSpace: (File) -> Long = { it.usableSpace },
 )

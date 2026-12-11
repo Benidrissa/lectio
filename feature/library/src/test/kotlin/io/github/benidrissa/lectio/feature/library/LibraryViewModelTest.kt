@@ -1,11 +1,14 @@
 package io.github.benidrissa.lectio.feature.library
 
+import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.CoverCandidate
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.ImportProgress
 import io.github.benidrissa.lectio.model.ImportService
 import io.github.benidrissa.lectio.model.ImportStage
+import io.github.benidrissa.lectio.model.LibraryLayout
 import io.github.benidrissa.lectio.model.SourceKind
 import io.github.benidrissa.lectio.testing.FakeGraph
 import io.github.benidrissa.lectio.testing.Samples
@@ -41,7 +44,7 @@ class LibraryViewModelTest {
     }
 
     private fun TestScope.viewModelOf(graph: FakeGraph, importer: ImportService = graph.importer): LibraryViewModel {
-        val viewModel = LibraryViewModel(graph.documents, importer, graph.settings)
+        val viewModel = LibraryViewModel(graph.documents, importer, graph.settings, graph.covers)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect { } }
         return viewModel
     }
@@ -85,6 +88,73 @@ class LibraryViewModelTest {
             viewModel.clearFilters()
             assertEquals("route", viewModel.state.value.filters.query)
             assertEquals(listOf(Samples.NOVEL_ID), viewModel.state.value.items.map { it.id })
+        }
+
+    @Test
+    fun `the library opens on covers, and the layout chosen is kept in the settings`() =
+        runTest {
+            val graph = FakeGraph(variedLibrary())
+            val viewModel = viewModelOf(graph)
+            assertEquals(LibraryLayout.GRID, viewModel.state.value.layout)
+            viewModel.setLayout(LibraryLayout.LIST)
+            assertEquals(LibraryLayout.LIST, viewModel.state.value.layout)
+            assertEquals(LibraryLayout.LIST, graph.settings.state.value.libraryLayout)
+            // Another screen of the same app, later: it opens the way the library was left.
+            assertEquals(LibraryLayout.LIST, viewModelOf(graph).state.value.layout)
+            // Changing the layout leaves the filters where they were.
+            viewModel.setTypeFilter(DocType.NARRATIVE)
+            viewModel.setLayout(LibraryLayout.GRID)
+            assertEquals(DocType.NARRATIVE, viewModel.state.value.filters.type)
+            assertEquals(listOf(Samples.NOVEL_ID), viewModel.state.value.items.map { it.id })
+        }
+
+    @Test
+    fun `changing a cover says how it went, and the library shows the new one`() =
+        runTest {
+            val graph = FakeGraph(listOf(articleWithOriginal()))
+            val viewModel = viewModelOf(graph)
+            viewModel.usePageAsCover(Samples.ARTICLE_ID, 2)
+            assertEquals(Notice.COVER_CHANGED, viewModel.state.value.notice)
+            assertTrue(viewModel.state.value.items.single().coverChosen)
+            viewModel.noticeShown()
+
+            viewModel.useOriginalCover(Samples.ARTICLE_ID)
+            assertEquals(Notice.COVER_RESTORED, viewModel.state.value.notice)
+            assertFalse(viewModel.state.value.items.single().coverChosen)
+            viewModel.noticeShown()
+
+            viewModel.usePictureAsCover(Samples.ARTICLE_ID, "content://media/1")
+            assertEquals(Notice.COVER_CHANGED, viewModel.state.value.notice)
+            viewModel.noticeShown()
+
+            graph.covers.failing = true
+            viewModel.usePageAsCover(Samples.ARTICLE_ID, 5)
+            assertEquals(Notice.COVER_FAILED, viewModel.state.value.notice)
+            assertEquals(
+                listOf("page ${Samples.ARTICLE_ID} 2", "original ${Samples.ARTICLE_ID}", "picture ${Samples.ARTICLE_ID} content://media/1", "page ${Samples.ARTICLE_ID} 5"),
+                graph.covers.calls,
+            )
+        }
+
+    @Test
+    fun `a cover of the catalogue is taken like any other, and the note on what a search sends is read once`() =
+        runTest {
+            val graph = FakeGraph()
+            val viewModel = viewModelOf(graph)
+            assertFalse(viewModel.state.value.coverSearchNoteSeen)
+            viewModel.coverSearchNoteSeen()
+            assertTrue(viewModel.state.value.coverSearchNoteSeen)
+            assertEquals(setOf(AppSettings.HINT_COVER_SEARCH), graph.settings.state.value.hintsSeen)
+            // Another screen of the same app, later: the note has been read.
+            assertTrue(viewModelOf(graph).state.value.coverSearchNoteSeen)
+
+            viewModel.useCandidateAsCover(Samples.NOVEL_ID, CoverCandidate("42", "Un livre"))
+            assertEquals(Notice.COVER_CHANGED, viewModel.state.value.notice)
+            assertEquals(listOf("candidate ${Samples.NOVEL_ID} 42"), graph.covers.calls)
+            viewModel.noticeShown()
+            graph.covers.failing = true
+            viewModel.useCandidateAsCover(Samples.NOVEL_ID, CoverCandidate("43", "Un autre"))
+            assertEquals(Notice.COVER_FAILED, viewModel.state.value.notice)
         }
 
     @Test

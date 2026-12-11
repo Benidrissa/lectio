@@ -128,8 +128,9 @@ private fun Choices(onFile: () -> Unit, onLink: () -> Unit, onText: () -> Unit) 
     Choice(Icons.AutoMirrored.Outlined.TextSnippet, R.string.library_import_text_title, R.string.library_import_text_description, onText, ImportTextChoiceTag)
 }
 
+/** One choice of a sheet: a picture, a name and a line that explains it. */
 @Composable
-private fun Choice(icon: ImageVector, title: Int, description: Int, onClick: () -> Unit, tag: String) {
+internal fun Choice(icon: ImageVector, title: Int, description: Int, onClick: () -> Unit, tag: String) {
     Row(
         modifier =
             Modifier

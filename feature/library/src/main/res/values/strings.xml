@@ -18,10 +18,8 @@
     <!-- Search and filters -->
     <string name="library_search_label">Rechercher par titre</string>
     <string name="library_search_clear">Effacer la recherche</string>
-    <string name="library_filters">Filtres</string>
-    <string name="library_filters_count">Filtres (%1$d)</string>
-    <string name="library_filters_show">Afficher les filtres</string>
-    <string name="library_filters_hide">Masquer les filtres</string>
+    <string name="library_source_show">Filtrer par source</string>
+    <string name="library_source_hide">Masquer le filtre par source</string>
     <string name="library_filters_summary">Filtre actif : %1$s</string>
     <string name="library_filter_type">Type de document</string>
     <string name="library_filter_source">Source</string>
@@ -32,6 +30,12 @@
     <string name="library_no_match_title">Aucun document ne correspond</string>
     <string name="library_no_match_body">Essayez une autre recherche ou d\'autres filtres.</string>
 
+    <!-- Covers side by side, or one line per document -->
+    <string name="library_layout_list">Afficher en liste</string>
+    <string name="library_layout_grid">Afficher en grille</string>
+    <!-- What a screen reader says for a cover of the grid: the title, then how far the reading is -->
+    <string name="library_cell_spoken">%1$s, %2$s</string>
+
     <!-- A document in the list -->
     <string name="library_row_meta">%1$s · environ %2$s</string>
     <string name="library_row_finished">Terminé</string>
@@ -41,6 +45,7 @@
     <string name="library_row_actions">Afficher les actions du document</string>
     <string name="library_row_menu">Actions pour « %1$s »</string>
     <string name="library_action_rename">Renommer</string>
+    <string name="library_action_cover">Changer la couverture</string>
     <string name="library_action_mark_finished">Marquer comme terminé</string>
     <string name="library_action_mark_unfinished">Marquer comme non terminé</string>
     <string name="library_action_delete">Supprimer</string>
@@ -53,6 +58,35 @@
     <string name="library_delete_confirm">Supprimer</string>
     <string name="library_deleted">Document supprimé.</string>
     <string name="library_action_failed">L\'opération n\'a pas pu être effectuée.</string>
+
+    <!-- Changing the cover of a document -->
+    <string name="library_cover_title">Changer la couverture</string>
+    <string name="library_cover_back">Retour aux choix de couverture</string>
+    <string name="library_cover_page_title">Une page du livre</string>
+    <string name="library_cover_page_description">Ses premières pages sont affichées : touchez celle qui servira de couverture.</string>
+    <string name="library_cover_picture_title">Une image du téléphone</string>
+    <string name="library_cover_picture_description">Une photo ou une image enregistrée sur cet appareil.</string>
+    <string name="library_cover_original_title">Revenir à la couverture d\'origine</string>
+    <string name="library_cover_original_description">Celle que le document avait à l\'import.</string>
+    <string name="library_cover_pages_title">Choisir une page</string>
+    <string name="library_cover_pages_loading">Affichage des pages…</string>
+    <string name="library_cover_pages_none">Les pages de ce document n\'ont pas pu être affichées.</string>
+    <string name="library_cover_pages_more">Voir les pages suivantes</string>
+    <string name="library_cover_page_number">Page %1$d</string>
+    <string name="library_cover_search_title">Chercher sur Internet</string>
+    <string name="library_cover_search_description">Dans le catalogue Open Library, par l\'ISBN du livre, sinon par son titre.</string>
+    <string name="library_cover_search_note">Pour trouver une couverture, Lectio envoie au catalogue Open Library (Internet Archive) l\'ISBN du livre. Si le livre n\'a pas d\'ISBN, ou si le catalogue ne le connaît pas, il envoie son titre et son auteur. Rien d\'autre ne part de votre téléphone.</string>
+    <string name="library_cover_search_start">Chercher</string>
+    <string name="library_cover_search_loading">Recherche dans le catalogue…</string>
+    <string name="library_cover_search_by_isbn">Trouvée par l\'ISBN du livre. Touchez la couverture pour la prendre.</string>
+    <string name="library_cover_search_by_title">Trouvées par le titre : ce n\'est pas forcément votre livre ni votre édition. Touchez celle qui convient.</string>
+    <string name="library_cover_search_none">Le catalogue n\'a pas de couverture pour ce document.</string>
+    <string name="library_cover_search_unreachable">Le catalogue n\'a pas répondu. Vérifiez la connexion à Internet, puis réessayez.</string>
+    <string name="library_cover_search_retry">Réessayer</string>
+    <string name="library_cover_search_source">Catalogue : Open Library (Internet Archive)</string>
+    <string name="library_cover_changed">Couverture changée.</string>
+    <string name="library_cover_restored">Couverture d\'origine remise.</string>
+    <string name="library_cover_failed">La couverture n\'a pas pu être changée.</string>
 
     <!-- Import sheet -->
     <string name="library_sheet_title">Importer un document</string>

@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,9 +48,12 @@ import io.github.benidrissa.lectio.model.readingMinutes
 import io.github.benidrissa.lectio.ui.label
 import io.github.benidrissa.lectio.ui.minutesLabel
 
+/** The tag of a document in the library, whether it is shown as a line of the list or as a cover of the grid. */
 internal fun documentRowTag(id: String): String = "document-row-$id"
 
 internal fun documentMenuTag(id: String): String = "document-menu-$id"
+
+internal const val DocumentMenuTitleTag = "document-menu-title"
 
 /**
  * One document of the library: cover, title, author, type and indicative length, a thin progress bar or "Terminé".
@@ -60,6 +66,7 @@ internal fun DocumentRow(
     wordsPerMinute: Int,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onChangeCover: () -> Unit,
     onToggleFinished: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -128,6 +135,10 @@ internal fun DocumentRow(
                         menuOpen = false
                         onRename()
                     },
+                    onChangeCover = {
+                        menuOpen = false
+                        onChangeCover()
+                    },
                     onToggleFinished = {
                         menuOpen = false
                         onToggleFinished()
@@ -180,14 +191,18 @@ private fun ProgressLine(document: DocumentInfo, finished: Boolean) {
     }
 }
 
+/** The actions on a document, the same from a line of the list and from a cover of the grid. */
 @Composable
-private fun DocumentMenu(
+internal fun DocumentMenu(
     expanded: Boolean,
     finished: Boolean,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
+    onChangeCover: () -> Unit,
     onToggleFinished: () -> Unit,
     onDelete: () -> Unit,
+    /** Written at the top of the menu where it may open over other documents, so that one sees which it is about. */
+    title: String? = null,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -195,10 +210,26 @@ private fun DocumentMenu(
         containerColor = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 260.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).testTag(DocumentMenuTitleTag),
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.library_action_rename)) },
             leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
             onClick = onRename,
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.library_action_cover)) },
+            leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
+            onClick = onChangeCover,
         )
         DropdownMenuItem(
             text = {

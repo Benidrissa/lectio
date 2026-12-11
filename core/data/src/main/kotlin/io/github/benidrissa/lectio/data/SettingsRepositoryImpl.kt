@@ -53,22 +53,33 @@ internal class SettingsRepositoryImpl(val store: DataStore<Preferences>) : Setti
      * Takes the settings of a backup, but only when this phone's own are still the defaults (a phone that is being set up), and
      * never the voices, which belong to the phone's own engines and downloaded models. The one-time confirmation that the passages
      * read may be sent to the cloud for translation is given on each phone: a backup never brings it (the key and the agreement are
-     * not in a backup either).
+     * not in a backup either), and so is the note on what a search for a cover sends; the search for covers at each import is
+     * turned on phone by phone as well. Nor does it bring the layout of the library, which is chosen for the screen of each device; having
+     * chosen one is not "having set the phone up".
      */
     suspend fun applyBackup(imported: AppSettings) {
         try {
             store.edit { preferences ->
                 val local = decodeSettings(preferences[KEY])
-                val untouched = local.copy(onboardingDone = false, selectedVoices = emptyMap(), validatedVoices = emptySet()) == AppSettings()
+                val untouched =
+                    local.copy(
+                        onboardingDone = false,
+                        selectedVoices = emptyMap(),
+                        validatedVoices = emptySet(),
+                        libraryLayout = AppSettings().libraryLayout,
+                    ) == AppSettings()
                 if (untouched) {
                     val merged =
                         imported.copy(
                             onboardingDone = local.onboardingDone || imported.onboardingDone,
                             selectedVoices = local.selectedVoices,
                             validatedVoices = local.validatedVoices,
-                            hintsSeen = imported.hintsSeen - AppSettings.HINT_TRANSLATION_NOTE,
+                            hintsSeen = imported.hintsSeen - AppSettings.HINT_TRANSLATION_NOTE - AppSettings.HINT_COVER_SEARCH,
                             // Text leaves a phone by itself only where the person turned that on, on that phone.
                             keySentences = imported.keySentences.copy(auto = false),
+                            libraryLayout = local.libraryLayout,
+                            // An ISBN leaves a phone by itself only where the person turned that on, on that phone.
+                            coverLookup = false,
                         )
                     preferences[KEY] = encodeSettings(merged.sanitized())
                 }

@@ -342,6 +342,8 @@ data class DocumentInfo(
     val coverage: Float = 0f,
     /** Absolute path of the cover picture, if there is one. */
     val coverPath: String? = null,
+    /** True when the person chose this cover, false when it is the one the import made. */
+    val coverChosen: Boolean = false,
     /** Absolute path of the stored original file when the original pages can be shown (PDF). */
     val originalPath: String? = null,
     val warnings: Set<ImportWarning> = emptySet(),

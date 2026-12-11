@@ -5,6 +5,7 @@ import io.github.benidrissa.lectio.data.sync.DamagedBookException
 import io.github.benidrissa.lectio.data.sync.DocumentState
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.DocType
+import io.github.benidrissa.lectio.model.LibraryLayout
 import io.github.benidrissa.lectio.model.ReviewGrade
 import io.github.benidrissa.lectio.model.ThemeMode
 import kotlinx.coroutines.flow.first
@@ -98,6 +99,78 @@ class LibrarySyncTest : DataTestBase() {
         }
         // Nothing is left of the unpacking.
         assertEquals(emptyList<String>(), File(otherRoot, "backup-staging").list().orEmpty().toList())
+    }
+
+    @Test
+    fun aBookSentWithACoverThePersonChoseArrivesWithIt() = runBlocking {
+        val book = addDocument("Un manuel", blocks = 8, withImages = true, withOriginal = true)
+        val picked = folder.newFile("picked.jpg").apply { writeBytes(byteArrayOf(4, 4, 4, 4)) }
+        assertTrue(data.documents.setCover(book.id, picked))
+        val archive = archiveFile()
+        data.sync.exportBook(book.id, archive)
+
+        val (other, _) = anotherPhone()
+        assertTrue(other.sync.importBook(book.id, archive, data.sync.states().getValue(book.id)))
+        val there = other.documents.get(book.id)!!
+        assertTrue(there.coverChosen)
+        assertArrayEquals(byteArrayOf(4, 4, 4, 4), File(there.coverPath!!).readBytes())
+        // The cover of the import came along, so that it can be put back there too.
+        other.documents.resetCover(book.id)
+        val back = other.documents.get(book.id)!!
+        assertFalse(back.coverChosen)
+        assertArrayEquals(byteArrayOf(9, 8, 7), File(back.coverPath!!).readBytes())
+    }
+
+    @Test
+    fun aChosenCoverThatIsGoneWhenItIsToBePackedIsLeftOutAndAnyOtherMissingFileIsAFailure() {
+        val directory = folder.newFolder("a-emballer")
+        File(directory, "content.json").writeBytes(byteArrayOf(1, 2, 3))
+        // There a moment ago when the directory was listed, gone now: the cover the person has just replaced.
+        assertNull(DocumentFiles.openToPack(File(directory, "cover.u1a2"), "cover.u1a2"))
+        // A file that is there is opened, whatever it is.
+        assertArrayEquals(byteArrayOf(1, 2, 3), DocumentFiles.openToPack(File(directory, "content.json"), "content.json")!!.use { it.readBytes() })
+        // The cover of the import, the text, a picture: their absence is the document being deleted, and stops the packing.
+        for (relative in listOf("cover.jpg", "content.json.absent", "images/pic1.png", "original.pdf")) {
+            try {
+                DocumentFiles.openToPack(File(directory, "absent-$relative".replace('/', '-')), relative)
+                fail("$relative should not be skipped")
+            } catch (expected: java.io.FileNotFoundException) {
+                // as it must
+            }
+        }
+    }
+
+    @Test
+    fun aBookThatArrivesWithARowNamingACoverItDoesNotHaveTakesTheCoverOfTheImport() = runBlocking {
+        val book = addDocument("Un manuel", blocks = 8, withImages = true, withOriginal = true)
+        val picked = folder.newFile("picked.jpg").apply { writeBytes(byteArrayOf(4, 4, 4, 4)) }
+        assertTrue(data.documents.setCover(book.id, picked))
+        // What a cover changed during the packing leaves on the other side: a row that names a cover the archive does not hold.
+        File(data.documents.get(book.id)!!.coverPath!!).delete()
+        val archive = archiveFile()
+        data.sync.exportBook(book.id, archive)
+
+        val (other, _) = anotherPhone()
+        assertTrue(other.sync.importBook(book.id, archive, data.sync.states().getValue(book.id)))
+        val there = other.documents.get(book.id)!!
+        assertFalse(there.coverChosen)
+        assertArrayEquals("not without a cover: the one of the import", byteArrayOf(9, 8, 7), File(there.coverPath!!).readBytes())
+    }
+
+    @Test
+    fun theCoverKeptForADocumentThatArrivesIsTheOneItsRowNamesOrElseTheOneOfTheImport() {
+        val directory = folder.newFolder("arrivee")
+        File(directory, "cover.png").writeBytes(byteArrayOf(1))
+        File(directory, "cover.u1a2").writeBytes(byteArrayOf(2))
+        assertEquals("cover.u1a2", DocumentFiles.coverIn(directory, "cover.u1a2"))
+        assertEquals("cover.png", DocumentFiles.coverIn(directory, "cover.png"))
+        // Named and not there, or named in a way no cover is: the cover of the import.
+        assertEquals("cover.png", DocumentFiles.coverIn(directory, "cover.u9z9"))
+        assertEquals("cover.png", DocumentFiles.coverIn(directory, "../ailleurs.jpg"))
+        // A row that names no cover keeps none, whatever lies in the directory.
+        assertNull(DocumentFiles.coverIn(directory, null))
+        // Nothing to fall back on.
+        assertNull(DocumentFiles.coverIn(folder.newFolder("vide"), "cover.jpg"))
     }
 
     @Test
@@ -417,6 +490,8 @@ class LibrarySyncTest : DataTestBase() {
                 validatedVoices = setOf("voix"),
                 hintsSeen = setOf(AppSettings.HINT_TRANSLATION_NOTE, AppSettings.HINT_READER_ZOOM),
                 keySentences = it.keySentences.copy(auto = true),
+                libraryLayout = LibraryLayout.LIST,
+                coverLookup = true,
             )
         }
         val portable = data.sync.portableSettings()
@@ -427,9 +502,11 @@ class LibrarySyncTest : DataTestBase() {
         assertEquals(emptySet<String>(), portable.validatedVoices)
         assertEquals(emptySet<String>(), portable.hintsSeen)
         assertFalse(portable.keySentences.auto)
+        assertEquals(LibraryLayout.GRID, portable.libraryLayout)
+        assertFalse("the search for covers at each import is turned on device by device", portable.coverLookup)
 
         // What comes back keeps this device's own, and is kept inside the range each screen offers.
-        val merged = portable.copy(theme = ThemeMode.DARK, audioSpeed = 9f)
+        val merged = portable.copy(theme = ThemeMode.DARK, audioSpeed = 9f, libraryLayout = LibraryLayout.GRID)
         // What is given back is what this device now holds of what travels: the speed is the one its screen can show.
         val held = data.sync.applyPortableSettings(portable, merged)!!
         assertEquals(ThemeMode.DARK, held.theme)
@@ -444,6 +521,9 @@ class LibrarySyncTest : DataTestBase() {
         assertEquals(setOf("voix"), now.validatedVoices)
         assertEquals(setOf(AppSettings.HINT_TRANSLATION_NOTE, AppSettings.HINT_READER_ZOOM), now.hintsSeen)
         assertTrue(now.keySentences.auto)
+        // The library stays laid out the way it was chosen on this device.
+        assertEquals(LibraryLayout.LIST, now.libraryLayout)
+        assertTrue(now.coverLookup)
     }
 
     @Test

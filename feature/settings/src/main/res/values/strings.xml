@@ -137,13 +137,16 @@
     <string name="settings_privacy_intro">Ce que Lectio fait, et ne fait pas, de vos données.</string>
     <string name="settings_privacy_local">Vos documents sont traités sur ce téléphone. Ils n\'en sortent que si vous reliez Google Drive pour la synchronisation&#160;: ils sont alors copiés dans votre propre Drive.</string>
     <string name="settings_privacy_no_tracking">Pas de compte, pas de statistiques d\'usage, pas de publicité.</string>
-    <string name="settings_privacy_network">Le réseau n\'est utilisé que lorsque vous le demandez&#160;: importer un lien ou un DOI, télécharger une voix ou un modèle, utiliser l\'IA cloud si vous l\'avez activée (questions, comparaison du rappel, traduction des passages que vous lisez), synchroniser avec votre Google Drive si vous y avez connecté Lectio.</string>
+    <string name="settings_privacy_network">Le réseau n\'est utilisé que lorsque vous le demandez&#160;: importer un lien ou un DOI, chercher la couverture d\'un livre, télécharger une voix ou un modèle, utiliser l\'IA cloud si vous l\'avez activée (questions, comparaison du rappel, traduction des passages que vous lisez), synchroniser avec votre Google Drive si vous y avez connecté Lectio.</string>
     <string name="settings_privacy_drive">Les fichiers Google Drive s\'ouvrent par le sélecteur du système, fichier par fichier. Si vous activez la synchronisation, Lectio ne voit que le dossier qu\'il crée lui-même&#160;: il n\'a aucun accès au reste de votre Drive.</string>
     <string name="settings_privacy_drm">Les livres protégés par un verrou numérique (DRM) ne sont pas ouverts, et Lectio n\'essaie jamais de le contourner.</string>
     <string name="settings_privacy_erase">Pour tout effacer, supprimez vos documents dans la bibliothèque ou désinstallez l\'application. Si vous avez relié Google Drive, les copies du dossier «&#160;Lectio&#160;» restent dans votre Drive&#160;: supprimez-y le dossier.</string>
     <string name="settings_privacy_downloads">Téléchargements</string>
     <string name="settings_privacy_wifi_only">Télécharger uniquement en Wi-Fi</string>
     <string name="settings_privacy_wifi_only_help">Les voix et les modèles ne se téléchargent pas en données mobiles, sauf si vous le confirmez à chaque fois.</string>
+    <string name="settings_privacy_covers">Couvertures</string>
+    <string name="settings_privacy_cover_lookup">Chercher les couvertures à l\'import</string>
+    <string name="settings_privacy_cover_lookup_help">Quand un livre porte un ISBN, Lectio envoie cet ISBN au catalogue Open Library (Internet Archive) et prend la couverture qu\'il y trouve. Rien d\'autre n\'est envoyé. Éteint&#160;: rien ne part, et vous cherchez une couverture quand vous le voulez, depuis la bibliothèque.</string>
 
     <!-- Display -->
     <string name="settings_display_title">Affichage</string>

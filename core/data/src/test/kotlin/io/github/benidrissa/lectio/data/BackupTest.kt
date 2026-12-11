@@ -9,6 +9,7 @@ import io.github.benidrissa.lectio.model.AnswerMode
 import io.github.benidrissa.lectio.model.BackupReport
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.Goal
+import io.github.benidrissa.lectio.model.LibraryLayout
 import io.github.benidrissa.lectio.model.Passage
 import io.github.benidrissa.lectio.model.PronunciationEntry
 import io.github.benidrissa.lectio.model.ReadingPlan
@@ -161,6 +162,56 @@ class BackupTest : DataTestBase() {
 
         // Nothing is left over from the unpacking.
         assertTrue(File(otherRoot, "backup-staging").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aBackupCarriesTheCoverThePersonChose() = runBlocking {
+        val (articleId, _) = populate(data)
+        val picked = folder.newFile("picked.jpg").apply { writeBytes(byteArrayOf(4, 4, 4, 4)) }
+        assertTrue(data.documents.setCover(articleId, picked))
+        val file = backupFile()
+        data.backup.export(uri(file), password).getOrThrow()
+
+        val (other, _) = anotherPhone()
+        other.backup.import(uri(file), password).getOrThrow()
+        val there = other.documents.get(articleId)!!
+        assertTrue(there.coverChosen)
+        assertArrayEquals(byteArrayOf(4, 4, 4, 4), File(there.coverPath!!).readBytes())
+        // The cover of the import is in the backup too: it can be put back on the new phone.
+        other.documents.resetCover(articleId)
+        assertEquals(listOf<Byte>(9, 8, 7), File(other.documents.get(articleId)!!.coverPath!!).readBytes().toList())
+    }
+
+    @Test
+    fun theLayoutOfTheLibraryStaysTheOneOfEachPhone() = runBlocking {
+        populate(data)
+        // The backup is made on a device where the list was chosen, covers are looked up at each import, and the note on what
+        // a search for a cover sends has been read.
+        data.settings.update {
+            it.copy(libraryLayout = LibraryLayout.LIST, coverLookup = true, hintsSeen = it.hintsSeen + AppSettings.HINT_COVER_SEARCH)
+        }
+        val file = backupFile()
+        data.backup.export(uri(file), password).getOrThrow()
+
+        // A new phone takes the settings of the backup, and keeps its covers.
+        val (fresh, _) = anotherPhone("fresh")
+        fresh.backup.import(uri(file), password).getOrThrow()
+        assertEquals(ThemeMode.DARK, fresh.settings.current().theme)
+        assertEquals(LibraryLayout.GRID, fresh.settings.current().libraryLayout)
+        // Nothing leaves the new phone by itself, and what a search sends is said there again.
+        assertFalse(fresh.settings.current().coverLookup)
+        assertFalse(AppSettings.HINT_COVER_SEARCH in fresh.settings.current().hintsSeen)
+        assertTrue("the other notes come along", AppSettings.HINT_READER_ZOOM in fresh.settings.current().hintsSeen)
+
+        // Having only chosen a layout is not having set the phone up: the settings of the backup still come, the layout stays.
+        data.settings.update { it.copy(libraryLayout = LibraryLayout.GRID) }
+        val second = backupFile("lectio-seconde.lectio")
+        data.backup.export(uri(second), password).getOrThrow()
+        val (listed, _) = anotherPhone("listed")
+        listed.settings.update { it.copy(libraryLayout = LibraryLayout.LIST) }
+        listed.backup.import(uri(second), password).getOrThrow()
+        assertEquals(ThemeMode.DARK, listed.settings.current().theme)
+        assertEquals(LibraryLayout.LIST, listed.settings.current().libraryLayout)
     }
 
     @Test

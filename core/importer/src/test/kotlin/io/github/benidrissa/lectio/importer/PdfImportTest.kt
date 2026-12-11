@@ -104,6 +104,43 @@ class PdfImportTest {
     }
 
     @Test
+    fun theCoverIsTheFirstPageThatIsNotBlank() {
+        val file = TestPdfs.article(context, temp.newFile("a.pdf"), pages = 2)
+        // A book that opens on two empty pages: the third is the one to show.
+        val raster = FakeRaster(pages = 8, blank = setOf(0, 1))
+        val harness = Harness(context, raster = raster)
+        harness.run(harness.importer.importUri(uri(file))).done()
+        assertEquals("cover.jpg", harness.documents.added.single().cover)
+        assertEquals("the pages are drawn in order, and no further than the first printed one", listOf(0, 1, 2), raster.rendered.toList())
+    }
+
+    @Test
+    fun aBookWhoseFirstPagesAreAllBlankKeepsItsFirstPageAsCover() {
+        val file = TestPdfs.article(context, temp.newFile("a.pdf"), pages = 2)
+        val raster = FakeRaster(pages = 40, blank = (0 until 40).toSet())
+        val harness = Harness(context, raster = raster)
+        harness.run(harness.importer.importUri(uri(file))).done()
+        assertEquals("cover.jpg", harness.documents.added.single().cover)
+        assertEquals("only the first five pages are looked at", listOf(0, 1, 2, 3, 4), raster.rendered.toList())
+    }
+
+    @Test
+    fun aPageThatCannotBeDrawnAfterABlankFirstPageLeavesTheFirstPageAsCover() {
+        val file = TestPdfs.article(context, temp.newFile("a.pdf"), pages = 2)
+        // The book opens on an empty page, and its second page is damaged: the first page is a cover all the same.
+        val raster = FakeRaster(pages = 8, blank = setOf(0), broken = setOf(1))
+        val harness = Harness(context, raster = raster)
+        harness.run(harness.importer.importUri(uri(file))).done()
+        assertEquals("cover.jpg", harness.documents.added.single().cover)
+        assertEquals(listOf(0, 1), raster.rendered.toList())
+
+        // A first page that cannot be drawn is still no cover, and no failure of the import.
+        val second = Harness(context, raster = FakeRaster(pages = 8, broken = setOf(0)))
+        second.run(second.importer.importUri(uri(TestPdfs.article(context, temp.newFile("b.pdf"), pages = 2)))).done()
+        assertNull(second.documents.added.single().cover)
+    }
+
+    @Test
     fun aPdfThatCannotBeDrawnStillImportsWithoutACover() {
         val file = TestPdfs.article(context, temp.newFile("a.pdf"), pages = 1)
         val harness = Harness(context, raster = FakeRaster(failOpen = true))

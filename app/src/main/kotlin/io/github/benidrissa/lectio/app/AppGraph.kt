@@ -7,11 +7,13 @@ import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.app.sync.SyncLinkingService
 import io.github.benidrissa.lectio.coach.LectioCoach
 import io.github.benidrissa.lectio.data.LectioData
+import io.github.benidrissa.lectio.importer.LectioCovers
 import io.github.benidrissa.lectio.importer.LectioImporter
 import io.github.benidrissa.lectio.model.AiManager
 import io.github.benidrissa.lectio.model.AudioController
 import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.Coach
+import io.github.benidrissa.lectio.model.CoverService
 import io.github.benidrissa.lectio.model.Dictation
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.ImportProgress
@@ -86,14 +88,23 @@ internal class AppGraph(
             )
         }
 
+    // The search for a cover after an import runs on its own: it outlives the screen that asked for the import.
     private val importerImpl =
-        LazyImportService { LectioImporter(context, parsersLazy.value, coachLazy.value, data.documents) }
+        CoversAfterImport(
+            importer = LazyImportService { LectioImporter(context, parsersLazy.value, coachLazy.value, data.documents) },
+            covers = { coversLazy.value },
+            settings = { data.settings },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
     private val questionsLazy = lazy { LectioQuestionService(data.documents, data.questionStore, aiLazy.value, data.reviews) }
     private val recallLazy = lazy { LectioRecallService(data.documents, data.recallStore, aiLazy.value) }
     private val audioLazy = lazy { GatedAudio(speechLazy.value.audio, gate) }
 
     // Building it reads nothing of the library: the storage is only opened when a synchronisation runs.
     private val syncLazy = lazy { syncFactory { data } }
+
+    // Built when a cover is changed for the first time: it only holds the context and the library.
+    private val coversLazy = lazy { LectioCovers(context, data.documents) }
 
     override val documents: DocumentRepository get() = data.documents
     override val importer: ImportService get() = importerImpl
@@ -113,6 +124,7 @@ internal class AppGraph(
     override val progress: ProgressRepository get() = data.progress
     override val backup: BackupService get() = data.backup
     override val sync: SyncService get() = syncLazy.value
+    override val covers: CoverService get() = coversLazy.value
 
     /** The synchronisation itself, for what the app starts on its own: a pass when it comes to the front, one when it has left. */
     val synchronisation: LectioSync get() = syncLazy.value

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal const val WifiOnlyTag = "privacy-wifi-only"
+internal const val CoverLookupTag = "privacy-cover-lookup"
 
 private val Statements: List<Int> =
     listOf(
@@ -34,11 +35,23 @@ private val Statements: List<Int> =
 internal fun PrivacyPage(onBack: (() -> Unit)?) {
     val viewModel = settingsViewModel()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    PrivacyContent(wifiOnly = settings?.wifiOnlyDownloads, onWifiOnly = { on -> viewModel.update { it.copy(wifiOnlyDownloads = on) } }, onBack = onBack)
+    PrivacyContent(
+        wifiOnly = settings?.wifiOnlyDownloads,
+        onWifiOnly = { on -> viewModel.update { it.copy(wifiOnlyDownloads = on) } },
+        onBack = onBack,
+        coverLookup = settings?.coverLookup,
+        onCoverLookup = { on -> viewModel.update { it.copy(coverLookup = on) } },
+    )
 }
 
 @Composable
-internal fun PrivacyContent(wifiOnly: Boolean?, onWifiOnly: (Boolean) -> Unit, onBack: (() -> Unit)?) {
+internal fun PrivacyContent(
+    wifiOnly: Boolean?,
+    onWifiOnly: (Boolean) -> Unit,
+    onBack: (() -> Unit)?,
+    coverLookup: Boolean? = null,
+    onCoverLookup: (Boolean) -> Unit = {},
+) {
     PageScaffold(SettingsPage.PRIVACY, stringResource(R.string.settings_privacy_title), onBack) {
         Paragraph(stringResource(R.string.settings_privacy_intro))
         SettingsCard {
@@ -59,6 +72,18 @@ internal fun PrivacyContent(wifiOnly: Boolean?, onWifiOnly: (Boolean) -> Unit, o
                     checked = wifiOnly,
                     onCheckedChange = onWifiOnly,
                     modifier = Modifier.testTag(WifiOnlyTag),
+                )
+            }
+        }
+        if (coverLookup != null) {
+            SectionHeading(stringResource(R.string.settings_privacy_covers))
+            SettingsCard {
+                SwitchRow(
+                    title = stringResource(R.string.settings_privacy_cover_lookup),
+                    supporting = stringResource(R.string.settings_privacy_cover_lookup_help),
+                    checked = coverLookup,
+                    onCheckedChange = onCoverLookup,
+                    modifier = Modifier.testTag(CoverLookupTag),
                 )
             }
         }

@@ -1,5 +1,7 @@
 package io.github.benidrissa.lectio.feature.library
 
+import io.github.benidrissa.lectio.model.CoverCandidate
+import io.github.benidrissa.lectio.model.CoverSearch
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.SourceKind
@@ -68,6 +70,46 @@ class LibraryLogicTest {
         assertNull(normalizeLink("ftp://exemple.org/a.pdf"))
         assertNull(normalizeLink("file:///sdcard/a.pdf"))
         assertNull(normalizeLink("https://"))
+    }
+
+    @Test
+    fun `a cover is read at the size it is shown at`() {
+        // A line of the list, whatever the screen: the smallest size.
+        assertEquals(240, coverDecodeWidth(128))
+        assertEquals(240, coverDecodeWidth(240))
+        // A column of the grid on a phone, from the least to the most dense screen.
+        assertEquals(360, coverDecodeWidth(300))
+        assertEquals(480, coverDecodeWidth(430))
+        // Never more than what the import stored.
+        assertEquals(600, coverDecodeWidth(601))
+        assertEquals(600, coverDecodeWidth(Int.MAX_VALUE))
+    }
+
+    @Test
+    fun `only the types that have documents are offered, and the one chosen`() {
+        val counts = mapOf(DocType.TEXTBOOK to 5, DocType.SCIENTIFIC_ARTICLE to 2, DocType.REPORT to 0)
+        assertEquals(listOf(DocType.SCIENTIFIC_ARTICLE, DocType.TEXTBOOK), typesToOffer(counts, chosen = null))
+        // The last récit was just deleted while "Récit" was chosen: the choice stays written, so that it can be undone.
+        assertEquals(listOf(DocType.SCIENTIFIC_ARTICLE, DocType.TEXTBOOK, DocType.NARRATIVE), typesToOffer(counts, chosen = DocType.NARRATIVE))
+        assertEquals(emptyList<DocType>(), typesToOffer(emptyMap(), chosen = null))
+    }
+
+    @Test
+    fun `the answer of the catalogue is kept as plain texts and read back as it was`() {
+        val found =
+            CoverSearch.Found(
+                listOf(CoverCandidate("2341462", "Introduction to Algorithms", "Thomas H. Cormen", 1989), CoverCandidate("7", "Sans auteur, sans année")),
+                byIsbn = true,
+            )
+        for (answer in listOf(found, found.copy(byIsbn = false), CoverSearch.NoneFound, CoverSearch.Unreachable)) {
+            assertEquals(answer, decodeCoverSearch(encodeCoverSearch(answer)!!))
+        }
+        assertNull("no answer yet is nothing to keep", encodeCoverSearch(null))
+        // What is not one of its own lists is no answer: the catalogue is asked again.
+        assertNull(decodeCoverSearch(emptyList()))
+        assertNull(decodeCoverSearch(listOf("autre chose")))
+        assertNull(decodeCoverSearch(listOf("found", "true")))
+        assertNull(decodeCoverSearch(listOf("found", "true", "1", "Un titre")))
     }
 
     @Test
