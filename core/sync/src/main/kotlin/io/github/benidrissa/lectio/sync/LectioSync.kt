@@ -185,10 +185,10 @@ class LectioSync internal constructor(
             session.adopt(granted)
             val account = remote.account()
             if (!secrets.saveAuthorisation(client, refreshToken)) {
-                failed(SyncProblem.FAILED, texts.secretStorage)
                 // A key storage that refuses everything may have lost the identifiers too: the screen then asks for them again.
+                // It is told so with the failure, not after it: the screen never shows the one without the other.
                 val kept = try { secrets.load()?.client != null } catch (_: SecretStorageException) { true }
-                _state.update { it.copy(hasClient = builtIn != null || kept) }
+                failed(SyncProblem.FAILED, texts.secretStorage) { it.copy(hasClient = builtIn != null || kept) }
                 return
             }
             secrets.account = account
@@ -304,13 +304,15 @@ class LectioSync internal constructor(
             _state.update { it.copy(progress = null) }
             throw e
         } catch (e: RemoteException) {
-            if (e.failure == RemoteFailure.AUTH) {
+            val unlinked = e.failure == RemoteFailure.AUTH
+            if (unlinked) {
                 // The authorisation is gone: the account is no longer linked, and the library stays as it is.
                 secrets.forgetAuthorisation()
                 session.forget()
-                _state.update { it.copy(account = null, lastReport = null) }
             }
-            failed(problemOf(e), if (e.failure == RemoteFailure.NOT_ENABLED) texts.apiDisabled else null)
+            failed(problemOf(e), if (e.failure == RemoteFailure.NOT_ENABLED) texts.apiDisabled else null) {
+                if (unlinked) it.copy(account = null, lastReport = null) else it
+            }
         } catch (_: LocalStorageException) {
             failed(SyncProblem.STORAGE_FULL)
         } catch (_: SQLiteFullException) {
@@ -335,8 +337,9 @@ class LectioSync internal constructor(
             RemoteFailure.NOT_FOUND, RemoteFailure.FAILED -> SyncProblem.FAILED
         }
 
-    private fun failed(problem: SyncProblem, message: String? = null) {
-        _state.update { it.copy(starting = false, linking = null, progress = null, failure = SyncFailure(problem, message ?: texts(problem))) }
+    /** Publishes the failure, and with it, in one go, whatever else of the state [also] changes. */
+    private fun failed(problem: SyncProblem, message: String? = null, also: (SyncState) -> SyncState = { it }) {
+        _state.update { also(it).copy(starting = false, linking = null, progress = null, failure = SyncFailure(problem, message ?: texts(problem))) }
     }
 
     /**
