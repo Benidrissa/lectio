@@ -6,9 +6,11 @@ import io.github.benidrissa.lectio.model.SyncAccount
 import io.github.benidrissa.lectio.model.SyncProblem
 import io.github.benidrissa.lectio.model.SyncState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -35,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Linking an account, running passes and what the screen is told, with Google's sign-in played by a local server. */
@@ -91,6 +94,7 @@ internal class LectioSyncTest : SyncTestBase() {
         needsAccess: Boolean = false,
         answerTimeoutMs: Long = 60_000,
         returnUrl: String? = null,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): LectioSync {
         val secrets = SyncSecrets(context.getSharedPreferences(preferences, Context.MODE_PRIVATE), box)
         val auth =
@@ -98,7 +102,7 @@ internal class LectioSyncTest : SyncTestBase() {
                 http = OkHttpClient.Builder().readTimeout(2, TimeUnit.SECONDS).build(),
                 tokenUrl = server.url("/token").toString(),
             )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
+        val scope = CoroutineScope(SupervisorJob() + dispatcher).also { scopes += it }
         val session = GoogleSession(auth, secrets) { now }
         val folder = remote
         val store =
@@ -486,6 +490,50 @@ internal class LectioSyncTest : SyncTestBase() {
         server.enqueue(json(grantedAnswer))
         comeBack(last)
         assertNotNull(sync.await("linked") { it.account != null && it.lastReport != null }.account)
+    }
+
+    @Test
+    fun aLinkingGivenUpBeforeItEvenStartedDoesNotLetTheNextOneOverlapTheOneBefore() = runBlocking {
+        // A phone too busy to start anything for a moment: one thread for the whole service, held while the person taps.
+        val thread = Executors.newSingleThreadExecutor()
+        try {
+            val sync = service(dispatcher = thread.asCoroutineDispatcher())
+            sync.sentToGoogle()
+            val busy = CountDownLatch(1)
+            thread.execute { busy.await(10, TimeUnit.SECONDS) }
+            // The first linking is given up but cannot tidy up yet; the second is given up before it has run a single line; the
+            // third must still wait for the first to have put everything back, or the first wipes its page from the screen.
+            sync.cancelConnect()
+            sync.connect(null, "123-abc.apps.googleusercontent.com", "le-code-secret")
+            sync.cancelConnect()
+            sync.connect("lectrice@example.org", "123-abc.apps.googleusercontent.com", "le-code-secret")
+            busy.countDown()
+
+            val last = sync.await("given the last page") { it.linking?.url?.contains("login_hint=lectrice") == true }
+            delay(500)
+            assertEquals(last.linking, sync.state.value.linking)
+            assertFalse(sync.state.value.starting)
+            assertNull(sync.state.value.failure)
+            server.enqueue(json(grantedAnswer))
+            comeBack(last)
+            assertNotNull(sync.await("linked") { it.account != null && it.lastReport != null }.account)
+        } finally {
+            thread.shutdownNow()
+        }
+    }
+
+    @Test
+    fun disconnectingRightAfterGivingUpALinkingWaitsForItToHavePutThingsBack() = runBlocking {
+        val sync = service()
+        sync.sentToGoogle()
+        sync.cancelConnect()
+        sync.disconnect()
+        val state = sync.state.value
+        assertNull(state.account)
+        assertNull(state.linking)
+        assertFalse(state.starting)
+        // And the service is not left stuck: a new linking starts.
+        assertNotNull(sync.sentToGoogle().linking)
     }
 
     @Test

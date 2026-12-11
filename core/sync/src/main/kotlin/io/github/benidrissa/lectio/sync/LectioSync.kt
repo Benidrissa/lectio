@@ -130,6 +130,11 @@ class LectioSync internal constructor(
     // One pass at a time: two would send the same books twice.
     private val passLock = Mutex()
 
+    // One linking at a time, and the next one only once the one before has put everything back, given up or not. A lock, and
+    // not "wait for the job before": a linking given up before it had even started waits for nobody, and whoever came after it
+    // would then start while the one before both was still tidying up, and have its page wiped from the screen.
+    private val linkLock = Mutex()
+
     @Volatile private var lastAutoAt = 0L
 
     /** True from the moment the person asks to disconnect until it is done: nothing new starts meanwhile. */
@@ -162,14 +167,11 @@ class LectioSync internal constructor(
 
     override fun connect(email: String?, clientId: String?, clientSecret: String?) {
         synchronized(jobs) {
-            val previous = linkJob
-            if (previous?.isActive == true) return
+            if (linkJob?.isActive == true) return
             linkJob =
                 scope.launch {
-                    // A linking that was just given up finishes putting things back before this one touches them. This one waits
-                    // for it even when it is given up in its turn: whoever comes next waits for this one, and so for all before.
-                    withContext(NonCancellable) { previous?.join() }
-                    link(email?.trim().orEmpty(), clientId?.trim().orEmpty(), clientSecret?.trim().orEmpty())
+                    // A linking that was just given up holds the lock until it has put things back: this one touches nothing before.
+                    linkLock.withLock { link(email?.trim().orEmpty(), clientId?.trim().orEmpty(), clientSecret?.trim().orEmpty()) }
                 }
         }
     }
@@ -281,7 +283,7 @@ class LectioSync internal constructor(
     }
 
     override fun cancelConnect() {
-        // The job is kept: the next linking waits for this one to have ended (see connect).
+        // The next linking waits for this one to have put things back (see linkLock).
         synchronized(jobs) { linkJob?.cancel() }
         _state.update { it.copy(starting = false, linking = null) }
     }
@@ -401,6 +403,8 @@ class LectioSync internal constructor(
                 }
             }
         running.forEach { it.cancelAndJoin() }
+        // A linking given up a moment before may still be putting things back: it is waited for too.
+        linkLock.withLock { }
         // A pass started by the background job is stopped too: it would go on sending to an account the person just left.
         activePass?.cancel()
         passLock.withLock {
