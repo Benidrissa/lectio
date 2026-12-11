@@ -236,8 +236,18 @@ internal class FakeDocuments : DocumentRepository {
     private fun unused(): Nothing = throw UnsupportedOperationException("not used by the importer")
 }
 
-/** Draws blank pages of letter size, so that the OCR path can be followed without a PDF renderer. */
-internal class FakeRaster(private val pages: Int = 1, private val failOpen: Boolean = false) : PdfRasterizerFactory {
+/**
+ * Draws pages of letter size without a PDF renderer, so that the OCR path and the choice of the cover can be followed. Each page
+ * is white paper with a dark band across it, as a printed page is to the eye of the importer; the pages listed in [blank]
+ * (0 based) are paper only.
+ */
+internal class FakeRaster(
+    private val pages: Int = 1,
+    private val failOpen: Boolean = false,
+    private val blank: Set<Int> = emptySet(),
+    /** Pages (0 based) that cannot be drawn: asking for one throws, as a damaged page does. */
+    private val broken: Set<Int> = emptySet(),
+) : PdfRasterizerFactory {
     val rendered = CopyOnWriteArrayList<Int>()
     val scales = CopyOnWriteArrayList<Float>()
     @Volatile var openCount = 0
@@ -250,9 +260,17 @@ internal class FakeRaster(private val pages: Int = 1, private val failOpen: Bool
 
             override fun render(index: Int, scale: (Float, Float) -> Float): RenderedPage {
                 rendered.add(index)
+                if (index in broken) throw java.io.IOException("page $index cannot be drawn")
                 val factor = scale(612f, 792f)
                 scales.add(factor)
                 val bitmap = Bitmap.createBitmap((612 * factor).roundToInt(), (792 * factor).roundToInt(), Bitmap.Config.ARGB_8888)
+                val paper = IntArray(bitmap.width * bitmap.height) { android.graphics.Color.WHITE }
+                if (index !in blank) {
+                    // A band of "print" a tenth of the page high, a third of the way down.
+                    val from = bitmap.height / 3 * bitmap.width
+                    java.util.Arrays.fill(paper, from, from + bitmap.height / 10 * bitmap.width, android.graphics.Color.BLACK)
+                }
+                bitmap.setPixels(paper, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
                 return RenderedPage(bitmap, 612f, 792f)
             }
 

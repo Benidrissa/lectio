@@ -1,13 +1,16 @@
 package io.github.benidrissa.lectio.data
 
+import io.github.benidrissa.lectio.data.backup.BackupLayout
 import io.github.benidrissa.lectio.model.DocumentContent
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -128,6 +131,36 @@ internal class DocumentFiles(
         return name
     }
 
+    /**
+     * Copies [picture] beside the cover of the import as the cover the person chose, and returns its name; null when the copy failed.
+     *
+     * A chosen cover is named `cover.u<token>`, with a token that is never given twice while the app runs. A new name each time
+     * is what tells the screens that the picture changed (they know a cover by its path, and keep what they decoded), and a name
+     * of that shape is one that a backup and the synchronisation already carry (`BackupLayout.COVER`), in this version as in
+     * the ones before it. The cover of the import keeps its own name (`cover.jpg`, `cover.png`...) and stays where it is, so
+     * that it can be put back.
+     */
+    fun installChosenCover(directory: File, picture: File): String? {
+        val name = CHOSEN_COVER + nextChosenToken().toString(36)
+        return try {
+            picture.copyTo(File(directory, name), overwrite = true)
+            name
+        } catch (_: IOException) {
+            File(directory, name).delete()
+            null
+        }
+    }
+
+    /** Removes the covers the person chose earlier, all of them or all but [keep]. */
+    fun dropChosenCovers(directory: File, keep: String? = null) {
+        chosenCovers(directory).forEach { if (it.name != keep) it.delete() }
+    }
+
+    /** The name of the cover the import made, or null when it made none. */
+    fun importCover(directory: File): String? = importCoverIn(directory)
+
+    private fun chosenCovers(directory: File): List<File> = directory.listFiles()?.filter { it.isFile && isChosenCover(it.name) }.orEmpty()
+
     /** Removes the document's files and its cached audio. */
     fun deleteAll(id: String) {
         directory(id).deleteRecursively()
@@ -152,6 +185,48 @@ internal class DocumentFiles(
         const val TRANSLATIONS = "translations"
         const val KEY_SENTENCES = "key-sentences.json"
         private const val INVALID = ".invalid"
+        private const val CHOSEN_COVER = "cover.u"
+
+        /** Four letters or digits: with the `u`, the five that the name of a cover may have after its dot. */
+        private const val CHOSEN_TOKENS = 36L * 36 * 36 * 36
+        private val CHOSEN_COVER_NAME = Regex("cover\\.u[0-9a-z]{1,4}")
+        private val chosenToken = AtomicLong(0)
+
+        /** Goes up by one at least at each call, and starts from the clock so that a restart does not start again from the same names. */
+        private fun nextChosenToken(): Long = chosenToken.updateAndGet { maxOf(it + 1, System.currentTimeMillis() / 1000) } % CHOSEN_TOKENS
+
+        /** True for the name of a cover the person chose (see [installChosenCover]). */
+        fun isChosenCover(name: String): Boolean = CHOSEN_COVER_NAME.matches(name)
+
+        /** The name of the cover the import made, among the files of [directory]; null when it made none. */
+        fun importCoverIn(directory: File): String? =
+            directory.listFiles()?.filter { it.isFile && BackupLayout.COVER.matches(it.name) && !isChosenCover(it.name) }?.minOfOrNull { it.name }
+
+        /**
+         * Opens a file of a document to pack it into a backup or into the archive of a book. A cover the person chose can be
+         * replaced while the packing runs: such a file, listed a moment ago and gone now, is null here and is simply left out
+         * (whoever receives the document takes the cover it finds, see [coverIn]). Any other file that is gone is a failure, as
+         * before: [FileNotFoundException].
+         */
+        fun openToPack(file: File, relative: String): InputStream? =
+            try {
+                file.inputStream()
+            } catch (e: FileNotFoundException) {
+                if (isChosenCover(relative)) null else throw e
+            }
+
+        /**
+         * The cover to keep for a document that arrives from a backup or from another device, whose row names [named]: that file when
+         * it is there, else the cover of the import. A cover can be changed while the archive is being written, and the row and the
+         * files then no longer say the same thing: the document must not arrive without a cover for that. A row that names no
+         * cover keeps none.
+         */
+        fun coverIn(directory: File, named: String?): String? =
+            when {
+                named == null -> null
+                BackupLayout.COVER.matches(named) && File(directory, named).isFile -> named
+                else -> importCoverIn(directory)
+            }
         private const val STREAM_BUFFER = 64 * 1024
         private val SAFE_ID = Regex("[A-Za-z0-9_-]{1,80}")
         private val UUID_NAME = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")

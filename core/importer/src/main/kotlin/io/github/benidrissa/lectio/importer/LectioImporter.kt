@@ -63,7 +63,7 @@ class LectioImporter internal constructor(
 
     private val messages = Messages(context)
     private val guard = SpaceGuard(config)
-    private val fetcher = HttpFetcher(http, "Lectio/${versionName()} (Android)", config, guard, messages)
+    private val fetcher = HttpFetcher(http, lectioUserAgent(context), config, guard, messages)
     private val resolver = DoiResolver(fetcher, parsers, config, messages)
     private val pipeline =
         ImportPipeline(
@@ -291,17 +291,6 @@ class LectioImporter internal constructor(
         return pipeline.importSharedText(workspace, text, origin, progress)
     }
 
-    private fun versionName(): String {
-        val raw =
-            try {
-                context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            } catch (e: Exception) {
-                null
-            }
-        val cleaned = raw?.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '+' }.orEmpty()
-        return cleaned.ifEmpty { "1.0" }
-    }
-
     companion object {
         private val uselessNames = setOf("index", "default", "home", "main", "article", "view", "download")
 
@@ -320,4 +309,19 @@ class LectioImporter internal constructor(
                 .cookieJar(CookieJar.NO_COOKIES)
                 .build()
     }
+}
+
+/**
+ * What every request of the importer and of the search for covers says of its sender: the name of the app and its version, and
+ * nothing of the person or of the phone.
+ */
+internal fun lectioUserAgent(context: Context): String {
+    val raw =
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        } catch (e: Exception) {
+            null
+        }
+    val version = raw?.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '+' }.orEmpty().ifEmpty { "1.0" }
+    return "Lectio/$version (Android)"
 }

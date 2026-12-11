@@ -61,6 +61,7 @@ class PrivacyDisplayTest {
         compose.onNodeWithText("synchroniser avec votre Google Drive si vous y avez connecté Lectio", substring = true).assertExists()
         compose.onNodeWithText("Pas de compte, pas de statistiques d'usage, pas de publicité.").assertExists()
         compose.onNodeWithText("importer un lien ou un DOI", substring = true).assertExists()
+        compose.onNodeWithText("chercher la couverture d'un livre", substring = true).assertExists()
         compose.onNodeWithText("télécharger une voix ou un modèle", substring = true).assertExists()
         compose.onNodeWithText("utiliser l'IA cloud si vous l'avez activée", substring = true).assertExists()
         compose.onNodeWithText("sélecteur du système, fichier par fichier", substring = true).assertExists()
@@ -79,6 +80,19 @@ class PrivacyDisplayTest {
         assertFalse(settings.wifiOnlyDownloads)
         compose.tap(WifiOnlyTag)
         assertTrue(settings.wifiOnlyDownloads)
+    }
+
+    @Test
+    fun `the search for covers at each import is off until the person turns it on, and says what it sends`() {
+        open(SettingsPage.PRIVACY)
+        compose.onNodeWithText("Chercher les couvertures à l'import").assertExists()
+        compose.onNodeWithText("envoie cet ISBN au catalogue Open Library (Internet Archive)", substring = true).assertExists()
+        compose.onNodeWithText("Rien d'autre n'est envoyé.", substring = true).assertExists()
+        assertFalse(settings.coverLookup)
+        compose.tap(CoverLookupTag)
+        assertTrue(settings.coverLookup)
+        compose.tap(CoverLookupTag)
+        assertFalse(settings.coverLookup)
     }
 
     // ---- display ------------------------------------------------------------------------------------------------------------------

@@ -946,7 +946,85 @@ du compte et la recherche du dossier. Aucune écriture dans Drive (création du 
 contre le vrai Google, et rien n'a tourné sur un téléphone : ces parties sont vérifiées contre un serveur simulé, d'après la
 documentation, et le retour du navigateur vers l'application par un navigateur joué par les tests.
 
-## 29. Ce que cette version ne fait pas
+## 29. Bibliothèque : les couvertures côte à côte, le titre dessous
+
+**Ce qui était demandé.** Une bibliothèque qui se parcourt par les couvertures, comme une étagère, et où l'on choisit le type
+de livre sans chercher.
+
+**Ce qui est repris de l'étagère.** Les couvertures en grand, trois de front sur un téléphone tenu droit et davantage sur un
+écran plus large (colonnes d'au moins 100 dp), et l'avancement écrit sur la couverture. L'image existait déjà : l'import garde
+la première page d'un PDF et la couverture d'un EPUB, que la liste montrait en petit. Elle est lue à la taille où elle est
+montrée (240 à 600 pixels de large), et la mémoire qui garde les images décodées se compte en octets, pas en images : une
+couverture de la grille pèse plusieurs fois celle d'une ligne.
+
+**Ce qui n'en est pas repris.** Une couverture seule ne suffit pas : la première page d'un PDF est parfois presque blanche,
+et une page web ou un texte collé n'ont pas d'image du tout. Le titre reste donc écrit sous chaque couverture, sur deux lignes,
+et les documents sans image gardent leur carte colorée avec leurs initiales. Pas de décor d'étagère : il prend la place des
+livres.
+
+**Le type en haut, la source derrière un bouton.** Le filtre par type était rangé avec celui par source derrière « Filtres »,
+à trois touchers. Il est maintenant visible au-dessus des documents dès que la bibliothèque en compte deux, et ne propose que
+les types qui ont des documents. Le filtre par source, plus rare, s'ouvre par un bouton de l'en-tête ; une source choisie reste écrite quand il est
+replié. Le « type » est la nature du document que Lectio reconnaît à l'import (manuel, article, rapport, essai, récit), pas
+une matière : des étagères par matière, que la personne composerait elle-même, n'existent pas.
+
+**La liste reste.** La grille n'a pas la place de l'auteur, du type ni de la durée de lecture. Un bouton de l'en-tête passe
+de la grille à la liste et retour ; le choix est gardé, appareil par appareil (un téléphone et une tablette n'ont pas la même
+place) : il n'est ni synchronisé, ni apporté par une sauvegarde. Sur une couverture, les actions (renommer, changer la couverture, marquer comme terminé,
+supprimer) s'ouvrent par un appui long ; le menu rappelle le titre, parce qu'il peut s'ouvrir par-dessus d'autres couvertures.
+
+**Limites.** Rien de cela n'a tourné sur un téléphone : l'écran est vérifié par des tests et par des images rendues en clair
+et en sombre. L'appui long n'est annoncé nulle part à l'écran. Un PDF dont la première page n'a pas pu être dessinée à
+l'import montre sa carte colorée.
+
+## 30. Couvertures : la première page imprimée, et le choix laissé à la personne
+
+**Ce qui était demandé.** Des couvertures qu'on reconnaît : certaines premières pages sont blanches, et l'application d'où
+venait l'idée de l'étagère propose de télécharger la couverture d'un livre.
+
+**À l'import, la première page qui n'est pas blanche.** La couverture d'un PDF était sa page 1, quelle qu'elle soit. Lectio
+regarde maintenant ses cinq premières pages et garde la première qui est imprimée ; si les cinq sont blanches, la page 1
+reste la couverture. Une page est dite blanche quand moins de 0,2 % de ses points diffèrent de la couleur du papier (la
+couleur que porte le plus gros de la page, ce qui vaut aussi pour un fond sombre ou teinté) : une page vide, un simple numéro,
+une ligne « page laissée blanche ». Un titre en grandes lettres est bien au-dessus de ce seuil. Les bords ne comptent pas :
+un scan y laisse souvent une ombre. La règle ne dit pas qu'une page est une belle couverture, seulement qu'elle n'est pas
+vide : une page presque blanche mais annotée reste la couverture, et c'est à la personne d'en choisir une autre.
+
+**« Changer la couverture ».** Le menu d'un document (appui long sur une couverture, bouton ⋮ dans la liste) ouvre une feuille
+à trois ou quatre choix : une page du livre, pour un PDF (ses douze premières pages en petit, puis les suivantes à la
+demande) ; une image du téléphone ; une couverture cherchée sur Internet ; et, quand la couverture a déjà été changée, le
+retour à celle de l'import. Quelle que soit sa source, la couverture est rangée comme celle de l'import : un JPEG d'au plus
+600 points de large et 1 000 de haut, droit (une photo dit comment le téléphone était tenu), sur fond blanc là où l'image est
+transparente. Celle de l'import est gardée à côté, pour pouvoir y revenir.
+
+**Le nom du fichier.** Une couverture choisie s'appelle `cover.u` suivi de quatre signes au plus, jamais deux fois les mêmes
+tant que l'application tourne. Les écrans reconnaissent une couverture à son chemin et gardent l'image décodée : un nouveau
+nom est ce qui leur dit qu'elle a changé. Et un nom de cette forme est de ceux que la sauvegarde et la synchronisation
+emportent déjà, dans cette version comme dans les précédentes ; aucune table ni aucun format n'a changé.
+
+**Sur Internet : Open Library, et rien sans un geste.** La recherche interroge Open Library, le catalogue ouvert de
+l'Internet Archive, qui ne demande ni clé ni compte. Google Books exige une clé qu'il aurait fallu livrer dans l'application :
+écarté. Lectio lit l'ISBN dans le livre lui-même (ses douze premières pages, chiffre de contrôle vérifié : plus loin, les ISBN sont
+ceux des livres qu'il cite) ; il n'était jusque-là lu nulle part. Avec un ISBN que le catalogue connaît, la recherche est
+sûre. Sans ISBN, ou avec un ISBN que le catalogue ne connaît pas, elle se fait par le titre et l'auteur, et peut ramener une
+autre édition ou un autre livre : c'est pourquoi les couvertures trouvées sont toujours montrées, avec leur
+titre, leur auteur et leur année, et que la personne choisit. Ce qui part : l'ISBN, puis le titre et l'auteur quand l'ISBN manque ou
+n'a rien donné, et rien d'autre (pas de compte, pas d'identifiant, pas de texte du livre). La première fois, la feuille le
+dit avant de chercher. La réponse du catalogue est gardée tant que la feuille est ouverte : tourner le téléphone ou revenir
+aux choix ne renvoie pas la demande.
+
+**L'automatisme est un réglage, éteint.** « Chercher les couvertures à l'import » (Réglages › Confidentialité) fait cette
+recherche après chaque import, mais seulement par l'ISBN : un livre sans ISBN, un article, une page web ne déclenchent aucune
+demande. Il est éteint au départ et se règle appareil par appareil, comme tout ce qui fait sortir quelque chose du
+téléphone : ni la synchronisation ni une sauvegarde ne l'allument ailleurs.
+
+**Limites.** Une couverture choisie reste sur l'appareil où elle a été choisie : la synchronisation envoie le livre une
+fois, avec la couverture qu'il a ce jour-là, et ne renvoie pas une couverture changée ensuite. Open Library ne connaît que les
+livres publiés, et pas tous ; son image la plus grande fait environ 500 points de haut. Un livre importé avant cette version
+garde sa page 1 pour couverture, même blanche, jusqu'à ce qu'on la change. Rien de cela n'a tourné sur un téléphone, et la
+recherche n'a été essayée contre le vrai catalogue que depuis un ordinateur, avec cinq livres connus.
+
+## 31. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

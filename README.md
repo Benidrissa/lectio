@@ -27,6 +27,18 @@ version en libre accès). Formats : EPUB 2 et 3, PDF texte, PDF scanné (reconna
 mode lecture, texte et Markdown. Les livres protégés par DRM ne sont pas ouverts, et Lectio n'essaie pas de contourner la
 protection.
 
+**Retrouver un document dans sa bibliothèque** — les documents s'affichent par leurs couvertures, côte à côte : la première
+page imprimée d'un PDF (une page blanche en tête est sautée), la couverture d'un EPUB, une carte colorée pour une page web ou
+un texte. Le titre reste écrit sous chaque couverture, et l'avancement de la lecture dessus. Le type de document se choisit en
+haut de l'écran (manuel, article, rapport, essai, récit) ; un bouton passe à la liste détaillée, avec l'auteur et la durée de
+lecture, et l'application s'en souvient.
+
+**Changer une couverture** — un appui long sur une couverture (ou le bouton ⋮ de la liste) propose de la changer : une page
+du livre, une image du téléphone, ou une couverture cherchée sur Internet dans le catalogue Open Library, par l'ISBN imprimé
+dans le livre, puis par son titre si le livre n'a pas d'ISBN ou si le catalogue ne le connaît pas. Les couvertures trouvées
+sont toujours montrées, et c'est vous qui choisissez ; la couverture d'origine se remet d'un geste. Un réglage, éteint au départ, fait cette recherche de lui-même à chaque import,
+pour les livres qui portent un ISBN.
+
 **Retrouver ses livres sur ses autres appareils** — en reliant votre compte Google, vos livres, l'endroit où vous vous êtes
 arrêté et vos réglages se synchronisent entre votre téléphone, votre tablette et vos autres appareils, sans rien réimporter.
 Tout est rangé dans un dossier « Lectio » de votre propre Drive ; l'application ne voit que ce dossier, et aucun serveur de
@@ -120,9 +132,11 @@ aussi copiés dans un dossier « Lectio » de votre propre Google Drive, le seul
 voir, avec votre position de lecture et vos réglages. Ces copies ne sont pas chiffrées par un mot de passe : elles sont
 protégées par votre compte Google. Vous déconnecter, ou désinstaller l'application, ne les efface pas : supprimez le dossier
 dans Drive. Pas de compte Lectio, pas de serveur de Lectio, pas de statistiques d'usage, pas de publicité. Les rappels sont
-programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vous le demandez : importer un lien, télécharger une
-voix ou un modèle, synchroniser avec votre Drive si vous l'avez relié, ou utiliser l'IA cloud si vous l'avez activée vous-même
-(désactivée par défaut, avec votre propre clé). Les règles de confidentialité complètes sont sur
+programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vous le demandez : importer un lien, chercher la
+couverture d'un livre (son ISBN, puis son titre et son auteur si le catalogue ne connaît pas cet ISBN ou si le livre n'en a
+pas, sont envoyés au catalogue Open Library, et rien d'autre), télécharger
+une voix ou un modèle, synchroniser avec votre Drive si vous l'avez relié, ou utiliser l'IA cloud si vous l'avez activée
+vous-même (désactivée par défaut, avec votre propre clé). Les règles de confidentialité complètes sont sur
 [le site de l'application](https://benidrissa.github.io/lectio/confidentialite.html).
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage

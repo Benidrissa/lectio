@@ -17,6 +17,10 @@ import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.Block
 import io.github.benidrissa.lectio.model.BlockKind
 import io.github.benidrissa.lectio.model.Coach
+import io.github.benidrissa.lectio.model.CoverCandidate
+import io.github.benidrissa.lectio.model.CoverPages
+import io.github.benidrissa.lectio.model.CoverSearch
+import io.github.benidrissa.lectio.model.CoverService
 import io.github.benidrissa.lectio.model.Dictation
 import io.github.benidrissa.lectio.model.DictationEvent
 import io.github.benidrissa.lectio.model.DocFormat
@@ -109,6 +113,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import java.util.Locale
 
 /**
@@ -135,6 +140,7 @@ class FakeGraph(
     override val backup: FakeBackup = FakeBackup()
     override val keySentences: MemoryKeySentenceStore = MemoryKeySentenceStore()
     override val sync: FakeSync = FakeSync()
+    override val covers: FakeCovers = FakeCovers(documents)
     override val translator: FakeTranslator =
         FakeTranslator { id ->
             // FakeDocuments never suspends: reading the content here is not blocking anything.
@@ -212,8 +218,84 @@ class FakeDocuments(initial: List<DocumentInfo>) : DocumentRepository {
 
     override suspend fun rename(id: String, title: String) = change(id) { it.copy(title = title) }
 
+    /** The cover each document had before one was chosen for it, to put it back. */
+    private val importCovers = HashMap<String, String?>()
+
+    override suspend fun setCover(id: String, picture: File): Boolean {
+        val document = get(id) ?: return false
+        if (!document.coverChosen) importCovers[id] = document.coverPath
+        change(id) { it.copy(coverPath = picture.absolutePath, coverChosen = true) }
+        return true
+    }
+
+    override suspend fun resetCover(id: String) = change(id) { if (it.coverChosen) it.copy(coverPath = importCovers[id], coverChosen = false) else it }
+
     override suspend fun delete(id: String) {
         all.update { list -> list.filterNot { it.id == id } }
+    }
+}
+
+/**
+ * Covers changed in memory. A document has pages to offer when it keeps an original ([DocumentInfo.originalPath]), as many as
+ * its [DocumentInfo.pageCount]. What was asked is listed in [calls], in order.
+ */
+class FakeCovers(private val documents: FakeDocuments) : CoverService {
+    val calls = mutableListOf<String>()
+
+    /** The picture of a page (1 based) as an encoded image. Null, the default, is a page that could not be drawn. */
+    var pagePicture: (page: Int) -> ByteArray? = { null }
+
+    /** The file that becomes the cover, whatever was chosen. It need not exist: a cover whose file is missing shows the letters. */
+    var picture: File = File("/nonexistent/cover-chosen.jpg")
+
+    /** True: nothing can be made a cover, as when the storage is full or the picture is unreadable. */
+    var failing = false
+
+    /** What the catalogue answers to a search, whatever the document. */
+    var searchResult: CoverSearch = CoverSearch.NoneFound
+
+    /** The small picture of a candidate, encoded. Null, the default, is a picture that could not be fetched. */
+    var candidatePicture: (CoverCandidate) -> ByteArray? = { null }
+
+    override suspend fun pages(documentId: String, firstPage: Int, count: Int, widthPx: Int): CoverPages {
+        val document = documents.get(documentId)
+        val total = if (document?.originalPath != null) document.pageCount ?: 0 else 0
+        val last = minOf(total, firstPage + count - 1)
+        calls += "pages $documentId $firstPage..$last"
+        return CoverPages(total, firstPage, (firstPage..last).map { pagePicture(it) })
+    }
+
+    override suspend fun usePage(documentId: String, page: Int): Boolean {
+        calls += "page $documentId $page"
+        return !failing && documents.setCover(documentId, picture)
+    }
+
+    override suspend fun usePicture(documentId: String, uri: String): Boolean {
+        calls += "picture $documentId $uri"
+        return !failing && documents.setCover(documentId, picture)
+    }
+
+    override suspend fun useOriginal(documentId: String) {
+        calls += "original $documentId"
+        documents.resetCover(documentId)
+    }
+
+    override suspend fun search(documentId: String): CoverSearch {
+        calls += "search $documentId"
+        return searchResult
+    }
+
+    override suspend fun candidatePicture(candidate: CoverCandidate): ByteArray? = candidatePicture.invoke(candidate)
+
+    override suspend fun useCandidate(documentId: String, candidate: CoverCandidate): Boolean {
+        calls += "candidate $documentId ${candidate.id}"
+        return !failing && documents.setCover(documentId, picture)
+    }
+
+    override suspend fun fetchByIsbn(documentId: String): Boolean {
+        calls += "isbn $documentId"
+        val found = (searchResult as? CoverSearch.Found)?.takeIf { it.byIsbn } ?: return false
+        return useCandidate(documentId, found.candidates.first())
     }
 }
 

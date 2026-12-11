@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.benidrissa.lectio.data.backup.BackupLayout
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AnswerMode
 import io.github.benidrissa.lectio.model.DocType
@@ -79,6 +80,90 @@ class DocumentRepositoryTest : DataTestBase() {
         assertEquals(info, data.documents.get(info.id))
         assertNull(data.documents.get("absent"))
         assertNull(data.documents.observe("absent").first())
+    }
+
+    @Test
+    fun aChosenCoverReplacesTheOneOfTheImportWhichCanBePutBack() = runBlocking {
+        val info = data.documents.add(newDocument(withImages = true, withOriginal = true))
+        val directory = documentDirectory(info.id)
+        fun covers() = directory.listFiles().orEmpty().map { it.name }.filter { it.startsWith("cover") }.sorted()
+        val picked = folder.newFile("picked.jpg").apply { writeBytes(byteArrayOf(4, 4, 4, 4)) }
+        assertFalse(info.coverChosen)
+
+        assertTrue(data.documents.setCover(info.id, picked))
+        val chosen = data.documents.get(info.id)!!
+        assertTrue(chosen.coverChosen)
+        assertEquals(listOf<Byte>(4, 4, 4, 4), File(chosen.coverPath!!).readBytes().toList())
+        assertTrue("the caller keeps its own file", picked.isFile)
+        // Another path: the screens know a cover by its path, and that is how they see it changed.
+        assertFalse(info.coverPath == chosen.coverPath)
+        // A name that a backup and the synchronisation carry.
+        assertTrue(BackupLayout.COVER.matches(File(chosen.coverPath!!).name))
+        assertTrue(BackupLayout.isDocumentFile(File(chosen.coverPath!!).name))
+        // The cover of the import is kept beside it.
+        assertEquals(listOf<Byte>(9, 8, 7), directory.resolve("cover.jpg").readBytes().toList())
+        assertEquals(2, covers().size)
+        // Whoever watches the library is told.
+        assertEquals(chosen, data.documents.observeAll().first().single())
+        assertEquals(chosen, data.documents.observe(info.id).first())
+
+        // A second choice takes another name and removes the first.
+        picked.writeBytes(byteArrayOf(5, 5))
+        assertTrue(data.documents.setCover(info.id, picked))
+        val again = data.documents.get(info.id)!!
+        assertFalse(chosen.coverPath == again.coverPath)
+        assertFalse(File(chosen.coverPath!!).exists())
+        assertEquals(listOf<Byte>(5, 5), File(again.coverPath!!).readBytes().toList())
+        assertEquals(2, covers().size)
+
+        // Back to the cover of the import.
+        data.documents.resetCover(info.id)
+        val back = data.documents.get(info.id)!!
+        assertEquals(info.coverPath, back.coverPath)
+        assertFalse(back.coverChosen)
+        assertEquals(listOf("cover.jpg"), covers())
+
+        // A cover chosen after that never takes a name that was used: a screen would show the picture it remembers under it.
+        assertTrue(data.documents.setCover(info.id, picked))
+        val last = data.documents.get(info.id)!!.coverPath
+        assertFalse(last == chosen.coverPath || last == again.coverPath)
+        // Putting the cover of the import back twice changes nothing more.
+        data.documents.resetCover(info.id)
+        data.documents.resetCover(info.id)
+        assertEquals(info.coverPath, data.documents.get(info.id)!!.coverPath)
+    }
+
+    @Test
+    fun aDocumentWithoutACoverCanBeGivenOneAndLoseItAgain() = runBlocking {
+        val info = addDocument()
+        assertNull(info.coverPath)
+        val picked = folder.newFile("picked.png").apply { writeBytes(byteArrayOf(1, 1)) }
+        assertTrue(data.documents.setCover(info.id, picked))
+        val chosen = data.documents.get(info.id)!!
+        assertTrue(chosen.coverChosen)
+        assertEquals(listOf<Byte>(1, 1), File(chosen.coverPath!!).readBytes().toList())
+
+        data.documents.resetCover(info.id)
+        val back = data.documents.get(info.id)!!
+        assertNull(back.coverPath)
+        assertFalse(back.coverChosen)
+        assertFalse(File(chosen.coverPath!!).exists())
+    }
+
+    @Test
+    fun noCoverIsSetOnADocumentThatIsGoneNorFromAFileThatIsNotThere() = runBlocking {
+        val picked = folder.newFile("picked.jpg").apply { writeBytes(byteArrayOf(4)) }
+        assertFalse(data.documents.setCover("absent", picked))
+        assertFalse(documentDirectory("absent").exists())
+        data.documents.resetCover("absent")
+
+        val info = addDocument()
+        assertFalse(data.documents.setCover(info.id, File(folder.root, "nothing.jpg")))
+        assertNull(data.documents.get(info.id)!!.coverPath)
+
+        data.documents.delete(info.id)
+        assertFalse(data.documents.setCover(info.id, picked))
+        assertFalse("the directory of a deleted document is not brought back", documentDirectory(info.id).exists())
     }
 
     @Test

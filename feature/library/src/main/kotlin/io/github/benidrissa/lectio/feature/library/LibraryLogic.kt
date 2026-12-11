@@ -1,5 +1,7 @@
 package io.github.benidrissa.lectio.feature.library
 
+import io.github.benidrissa.lectio.model.CoverCandidate
+import io.github.benidrissa.lectio.model.CoverSearch
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.ImportError
@@ -42,6 +44,19 @@ internal fun List<DocumentInfo>.visibleIn(filters: LibraryFilters): List<Documen
             (needle.isEmpty() || foldForSearch(doc.title).contains(needle) || doc.author?.let { foldForSearch(it).contains(needle) } == true)
     }.sortedByDescending { it.recency() }
 }
+
+/** The narrowest column of covers in the grid: three side by side on a phone held upright, more on a wider screen. */
+internal const val CoverColumnMinWidthDp = 100
+
+/** The widths, in pixels, a cover is read at. The import stores it about 600 wide; a line of the list shows it far smaller than the grid. */
+private val coverWidths = intArrayOf(240, 360, 480, 600)
+
+/** The width to read a cover at so that it is sharp when shown [shownPx] wide, without holding more of it in memory than that. */
+internal fun coverDecodeWidth(shownPx: Int): Int = coverWidths.firstOrNull { it >= shownPx } ?: coverWidths.last()
+
+/** The types offered at the top of the library: those that have documents, and the one chosen even if its last document just left. */
+internal fun typesToOffer(counts: Map<DocType, Int>, chosen: DocType?): List<DocType> =
+    DocType.entries.filter { (counts[it] ?: 0) > 0 || it == chosen }
 
 private val stopWords =
     setOf("le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "et", "à", "au", "aux", "en", "the", "a", "an", "of")
@@ -99,6 +114,47 @@ internal fun isRetryable(error: ImportError, request: ImportRequest): Boolean =
 /** A file chosen in Google Drive's own provider is recorded as coming from Drive. */
 internal fun sourceOfPickedUri(authority: String?): SourceKind =
     if (authority != null && authority.startsWith("com.google.android.apps.docs")) SourceKind.DRIVE else SourceKind.FILE
+
+/**
+ * What a search for covers answered, as a list of plain texts that the system can keep while the phone is turned: the kind of
+ * answer, then, for covers found, whether it was by ISBN and four texts a cover (number, title, author, year; empty for none).
+ * Null for no answer yet.
+ */
+internal fun encodeCoverSearch(search: CoverSearch?): ArrayList<String>? =
+    when (search) {
+        null -> null
+        CoverSearch.NoneFound -> arrayListOf("none")
+        CoverSearch.Unreachable -> arrayListOf("unreachable")
+        is CoverSearch.Found ->
+            ArrayList<String>(2 + 4 * search.candidates.size).apply {
+                add("found")
+                add(search.byIsbn.toString())
+                for (candidate in search.candidates) {
+                    add(candidate.id)
+                    add(candidate.title)
+                    add(candidate.author.orEmpty())
+                    add(candidate.year?.toString().orEmpty())
+                }
+            }
+    }
+
+/** The reverse of [encodeCoverSearch]. A list that is not one of its own is no answer: the catalogue is simply asked again. */
+internal fun decodeCoverSearch(saved: List<String>): CoverSearch? =
+    when (saved.firstOrNull()) {
+        "none" -> CoverSearch.NoneFound
+        "unreachable" -> CoverSearch.Unreachable
+        "found" -> {
+            val candidates =
+                saved.drop(2).chunked(4).filter { it.size == 4 && it[0].isNotEmpty() }.map { (id, title, author, year) ->
+                    CoverCandidate(id, title, author.ifEmpty { null }, year.toIntOrNull())
+                }
+            if (candidates.isEmpty()) null else CoverSearch.Found(candidates, byIsbn = saved.getOrNull(1) == "true")
+        }
+        else -> null
+    }
+
+/** What the picker of a cover shows: pictures, of any kind the phone can read. */
+internal val PictureMimeTypes: Array<String> = arrayOf("image/*")
 
 /** The MIME types of the system picker. The last entry lets providers with vague types still show their files. */
 internal val PickerMimeTypes: Array<String> =

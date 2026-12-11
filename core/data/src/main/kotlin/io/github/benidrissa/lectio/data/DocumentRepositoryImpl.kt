@@ -177,6 +177,32 @@ internal class DocumentRepositoryImpl(
         }
     }
 
+    // Under the lock that a delete takes, so that a cover is never written into the directory of a document that is being removed.
+    override suspend fun setCover(id: String, picture: File): Boolean =
+        withContext(Dispatchers.IO) {
+            cacheLock.withLock {
+                if (dao.get(id) == null || !picture.isFile) return@withLock false
+                val directory = files.directory(id)
+                val name = files.installChosenCover(directory, picture) ?: return@withLock false
+                // The file first, the row second: the row is what the screens watch, and they must find the picture it names.
+                if (dao.setCover(id, name) == 0) {
+                    File(directory, name).delete()
+                    return@withLock false
+                }
+                files.dropChosenCovers(directory, keep = name)
+                true
+            }
+        }
+
+    override suspend fun resetCover(id: String) {
+        withContext(Dispatchers.IO) {
+            cacheLock.withLock {
+                val directory = files.directory(id)
+                if (dao.setCover(id, files.importCover(directory)) > 0) files.dropChosenCovers(directory)
+            }
+        }
+    }
+
     override suspend fun delete(id: String) {
         // A delete that has started always finishes: half a document (a row without files, or files without a row) helps nobody.
         withContext(NonCancellable + Dispatchers.IO) {

@@ -1,6 +1,7 @@
 package io.github.benidrissa.lectio.model
 
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 import kotlinx.serialization.Serializable
 
 /** The library. Implemented in `:core:data`: metadata in SQLite, content and pictures in the app's private files. */
@@ -38,6 +39,15 @@ interface DocumentRepository {
     suspend fun setFinished(id: String, finished: Boolean)
 
     suspend fun rename(id: String, title: String)
+
+    /**
+     * Makes [picture] the cover of the document, in place of the one the import made, which is kept aside. The file is copied: the
+     * caller keeps its own. False when the document is gone or the picture could not be stored.
+     */
+    suspend fun setCover(id: String, picture: File): Boolean = false
+
+    /** Puts back the cover the import made (none when it made none) and forgets the one that was chosen. */
+    suspend fun resetCover(id: String) = Unit
 
     /** Deletes the document with its questions, recalls, cards, sessions and cached audio. */
     suspend fun delete(id: String)
@@ -86,6 +96,10 @@ data class ReaderSettings(
     }
 }
 
+/** How the library shows its documents: covers side by side, or one line per document with its details. */
+@Serializable
+enum class LibraryLayout { GRID, LIST }
+
 @Serializable
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -110,6 +124,13 @@ data class AppSettings(
     val keySentences: KeySentenceSettings = KeySentenceSettings(),
     /** Names of the one-time hints and notes already shown (for example [HINT_READER_ZOOM]), so that each appears once. */
     val hintsSeen: Set<String> = emptySet(),
+    /** Chosen on each device: a phone and a tablet do not have the same room. */
+    val libraryLayout: LibraryLayout = LibraryLayout.GRID,
+    /**
+     * True: after an import, the ISBN printed in the book is sent to the catalogue of covers (Open Library) and its cover is taken.
+     * Off until the person turns it on, on each device: it is something that leaves the phone by itself.
+     */
+    val coverLookup: Boolean = false,
 ) {
     companion object {
         /** "You can pinch the text to change its size." */
@@ -126,6 +147,12 @@ data class AppSettings(
          * they were before translation existed: no long press on the text.
          */
         const val HINT_TRANSLATION_USED: String = "translation.used"
+
+        /**
+         * The person has read, once, what a search for a cover sends to the catalogue (an ISBN, or a title and an author), and
+         * went on. It is said on each phone: a restored backup does not carry it.
+         */
+        const val HINT_COVER_SEARCH: String = "covers.search"
     }
 }
 
@@ -220,4 +247,7 @@ interface LectioGraph {
 
     /** The synchronisation of the library through the person's Google Drive. Until the app wires `:core:sync`, nothing synchronises. */
     val sync: SyncService get() = NoSync
+
+    /** Changing the cover of a document. Until the app wires `:core:importer`'s, no cover can be changed. */
+    val covers: CoverService get() = NoCovers
 }

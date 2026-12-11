@@ -71,6 +71,10 @@ internal interface DocumentDao {
     @Query("UPDATE documents SET title = :title WHERE id = :id")
     suspend fun setTitle(id: String, title: String)
 
+    /** Returns how many rows changed: 0 when the document is gone. */
+    @Query("UPDATE documents SET coverFile = :file WHERE id = :id")
+    suspend fun setCover(id: String, file: String?): Int
+
     // What the synchronisation brings from another device, in one write.
     @Query("UPDATE documents SET title = :title, language = :language, docTypeOverride = :docTypeOverride, finishedAt = :finishedAt WHERE id = :id")
     suspend fun setSynced(id: String, title: String, language: String, docTypeOverride: String?, finishedAt: Long?)

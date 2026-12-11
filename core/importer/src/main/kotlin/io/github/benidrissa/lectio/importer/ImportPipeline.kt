@@ -480,27 +480,50 @@ internal class ImportPipeline(
         return (Math.round(reference / 0.95f * 2f) / 2f).coerceIn(4f, 200f)
     }
 
-    /** A picture of the first page, about [COVER_WIDTH] pixels wide, saved as JPEG next to the other pictures. Null when it cannot be drawn. */
+    /**
+     * A picture of the first page that is not blank, in the shape of every cover ([CoverFormat]), saved next to the other pictures.
+     * Only the first [COVER_PAGES_TRIED] pages are looked at; when all of them are blank the first one is the cover all the same.
+     * Null when it cannot be drawn.
+     */
     private fun renderCover(pdf: File, imagesDir: File): String? =
         try {
             rasterFactory.open(pdf).use { raster ->
-                if (raster.pageCount <= 0) {
-                    null
-                } else {
-                    val page = raster.render(0) { width, height -> minOf(COVER_WIDTH / width, COVER_MAX_HEIGHT / height) }
-                    try {
+                var chosen: RenderedPage? = null
+                try {
+                    for (index in 0 until minOf(raster.pageCount, COVER_PAGES_TRIED)) {
+                        val page =
+                            try {
+                                raster.render(index) { width, height -> minOf(CoverFormat.WIDTH / width, CoverFormat.MAX_HEIGHT / height) }
+                            } catch (e: Exception) {
+                                // A later page that cannot be drawn ends the search: the first page, already drawn, is the cover.
+                                if (chosen == null) throw e else break
+                            } catch (e: OutOfMemoryError) {
+                                if (chosen == null) throw e else break
+                            }
+                        if (!isBlank(page.bitmap)) {
+                            chosen?.bitmap?.recycle()
+                            chosen = page
+                            break
+                        }
+                        // The first page is kept in case every page tried is blank.
+                        if (chosen == null) chosen = page else page.bitmap.recycle()
+                    }
+                    val page = chosen
+                    if (page == null) {
+                        null
+                    } else {
                         imagesDir.mkdirs()
                         val target = File(imagesDir, "cover.jpg")
-                        val saved = FileOutputStream(target).use { page.bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                        val saved = FileOutputStream(target).use { page.bitmap.compress(Bitmap.CompressFormat.JPEG, CoverFormat.QUALITY, it) }
                         if (saved) {
                             "cover.jpg"
                         } else {
                             target.delete()
                             null
                         }
-                    } finally {
-                        page.bitmap.recycle()
                     }
+                } finally {
+                    chosen?.bitmap?.recycle()
                 }
             }
         } catch (e: Exception) {
@@ -602,11 +625,17 @@ internal class ImportPipeline(
             throw ImportFailure(ImportError.CORRUPTED, messages.unreadable(), e)
         }
 
+    private fun isBlank(bitmap: Bitmap): Boolean {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return PageInk.isBlank(pixels, bitmap.width, bitmap.height)
+    }
+
     private companion object {
         const val OCR_SCALE = 300f / 72f
         const val MAX_OCR_SIDE = 2600f
-        const val COVER_WIDTH = 600f
-        const val COVER_MAX_HEIGHT = 1000f
+        /** How many pages from the start are looked at for a cover: the blank pages a book opens on are few. */
+        const val COVER_PAGES_TRIED = 5
 
         /** The width, in pixels, at which a page is looked at for its figures: two points of the page to a cell of the search. */
         const val PICTURE_WIDTH = 640f

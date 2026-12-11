@@ -79,6 +79,7 @@ internal fun DocumentEntity.toInfo(files: DocumentFiles): DocumentInfo {
         progress = progress,
         coverage = coverage,
         coverPath = coverFile?.let { files.fileIn(id, it).absolutePath },
+        coverChosen = coverFile != null && DocumentFiles.isChosenCover(coverFile),
         originalPath = if (hasOriginal) files.originalFile(id).absolutePath else null,
         warnings = warnings.split(',').mapNotNull { name -> ImportWarning.entries.firstOrNull { it.name == name } }.toSet(),
     )

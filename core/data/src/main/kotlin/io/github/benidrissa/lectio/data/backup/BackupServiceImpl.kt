@@ -161,17 +161,20 @@ internal class BackupServiceImpl(
             val relative = file.relativeTo(directory).invariantSeparatorsPath
             if (!BackupLayout.isDocumentFile(relative)) continue
             job?.ensureActive()
-            // The text is already compressed on the phone, like pictures and PDFs: do not spend the phone's time on them again.
-            zip.setLevel(Deflater.BEST_SPEED)
-            zip.putNextEntry(ZipEntry(BackupLayout.entryName(id, relative)))
             val input =
                 try {
-                    file.inputStream()
+                    // Null: a cover the person replaced while the backup ran. The backup goes on without the one they left.
+                    DocumentFiles.openToPack(file, relative) ?: continue
                 } catch (e: FileNotFoundException) {
                     throw BackupFailureException(BackupFailure.FAILED, e) // the document was deleted while the backup ran
                 }
-            input.use { copy(it, zip, job) }
-            zip.closeEntry()
+            input.use {
+                // The text is already compressed on the phone, like pictures and PDFs: do not spend the phone's time on them again.
+                zip.setLevel(Deflater.BEST_SPEED)
+                zip.putNextEntry(ZipEntry(BackupLayout.entryName(id, relative)))
+                copy(it, zip, job)
+                zip.closeEntry()
+            }
         }
     }
 
@@ -254,7 +257,7 @@ internal class BackupServiceImpl(
         val entities = added.map { document ->
             val directory = File(staging, document.id)
             document.copy(
-                coverFile = document.coverFile?.takeIf { BackupLayout.COVER.matches(it) && File(directory, it).isFile },
+                coverFile = DocumentFiles.coverIn(directory, document.coverFile),
                 hasOriginal = document.hasOriginal && File(directory, DocumentFiles.ORIGINAL).isFile,
                 lastBlock = document.lastBlock.coerceAtLeast(0),
                 progress = document.progress.coerceIn(0f, 1f),

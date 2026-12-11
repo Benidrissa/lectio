@@ -11,6 +11,7 @@ import io.github.benidrissa.lectio.data.db.DocumentEntity
 import io.github.benidrissa.lectio.data.db.LectioDatabase
 import io.github.benidrissa.lectio.data.db.SeenEntity
 import io.github.benidrissa.lectio.model.AppSettings
+import io.github.benidrissa.lectio.model.LibraryLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -166,9 +167,13 @@ class LibrarySync internal constructor(
                         val relative = file.relativeTo(directory).invariantSeparatorsPath
                         if (!BackupLayout.isDocumentFile(relative)) continue
                         job?.ensureActive()
-                        zip.putNextEntry(ZipEntry(FILES_PREFIX + relative))
-                        file.inputStream().use { copy(it, zip, job) }
-                        zip.closeEntry()
+                        // Null: a cover the person replaced while the book was being packed. The one they left is not sent.
+                        val input = DocumentFiles.openToPack(file, relative) ?: continue
+                        input.use {
+                            zip.putNextEntry(ZipEntry(FILES_PREFIX + relative))
+                            copy(it, zip, job)
+                            zip.closeEntry()
+                        }
                         if (relative == DocumentFiles.CONTENT) text = true
                     }
                     // The document was deleted while it was being packed: an archive without its text is never sent.
@@ -282,7 +287,7 @@ class LibrarySync internal constructor(
             lastBlock = block,
             progress = if (blocks <= 1) 0f else block.toFloat() / (blocks - 1),
             coverage = if (blocks == 0) 0f else seen.cardinality().toFloat() / blocks,
-            coverFile = coverFile?.takeIf { BackupLayout.COVER.matches(it) && File(directory, it).isFile },
+            coverFile = DocumentFiles.coverIn(directory, coverFile),
             hasOriginal = hasOriginal && File(directory, DocumentFiles.ORIGINAL).isFile,
         )
     }
@@ -411,6 +416,10 @@ internal fun AppSettings.portable(): AppSettings =
         keySentences = keySentences.copy(auto = false),
         // "Never send my text to the cloud for translation" is said device by device: another device must not be able to undo it.
         translation = translation.copy(phoneOnly = false),
+        // Covers side by side or a list: chosen for the screen of each device.
+        libraryLayout = LibraryLayout.GRID,
+        // Like the sentences of the skim mode: an ISBN leaves a device by itself only where the person turned that on.
+        coverLookup = false,
     )
 
 /** [merged] with what belongs to this device taken from [local]. */
@@ -422,4 +431,6 @@ internal fun AppSettings.withDeviceOf(local: AppSettings): AppSettings =
         hintsSeen = local.hintsSeen,
         keySentences = keySentences.copy(auto = local.keySentences.auto),
         translation = translation.copy(phoneOnly = local.translation.phoneOnly),
+        libraryLayout = local.libraryLayout,
+        coverLookup = local.coverLookup,
     )
