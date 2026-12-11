@@ -845,6 +845,16 @@ demande en plus les identifiants, dans les réglages, avec les étapes pour les 
 gardée chiffrée par le coffre de clés du téléphone, comme la clé d'API (voir 4), avec une clé à elle. Un appareil relié par
 l'ancien parcours (0.4.13) le reste : son autorisation est renouvelée avec les identifiants qui l'ont obtenue.
 
+**La déclaration chez Google.** Depuis la version 0.4.15, le fichier publié embarque ces identifiants : l'application est
+déclarée dans un projet Google Cloud de son éditeur (API Google Drive activée, client de type « Application de bureau »), et
+l'écran ne demande plus que l'adresse. Un projet commence en mode « Test » : seuls les comptes inscrits comme testeurs
+peuvent se connecter, Google affiche d'abord « Google n'a pas validé cette appli », et l'autorisation expire au bout de sept
+jours. Pour passer « En production », Google demande une page d'accueil et des règles de confidentialité publiques, sur un
+domaine de l'éditeur : elles sont sur https://benidrissa.github.io/lectio/ (branche `gh-pages` de ce dépôt), avec des
+conditions d'utilisation. Ces pages décrivent ce que fait le code ; les modifier quand il change fait partie du changement.
+Le projet est passé « En production » le 11 décembre 2026 : tout compte Google peut se connecter, et Google ne demande pas
+de validation, l'application ne demandant aucun accès qu'il classe comme sensible.
+
 **Ce qui est dans le dossier.** Un dossier « Lectio », retrouvé par une marque privée que Drive attache au fichier, pas par
 son nom : la personne peut le renommer ou le déplacer. Dedans, pour chaque document : une archive du livre (son texte, ses
 images, sa couverture, son fichier d'origine, les traductions et les repères IA déjà enregistrés), écrite une fois ; et un
@@ -924,9 +934,12 @@ depuis leur dernier accord, cela peut donner la position de l'un pour celle de l
 les cas. Tant que le projet Google Cloud est en mode « Test », Google fait expirer l'autorisation au
 bout de sept jours. Rien ne prévient l'application quand Google affiche une erreur
 sur sa propre page au lieu de poser la question (des identifiants du mauvais type), ni quand la personne ferme l'onglet :
-l'écran attend jusqu'à ce qu'elle annule, ou dix minutes. Enfin, rien de tout cela n'a encore échangé avec le vrai Google,
-ni tourné sur un téléphone : la connexion et Drive sont vérifiés contre un serveur simulé, d'après la documentation, et le
-retour du navigateur vers l'application par un navigateur joué par les tests.
+l'écran attend jusqu'à ce qu'elle annule, ou dix minutes. Enfin, ce qui a été vérifié contre le vrai
+Google l'a été le 11 décembre 2026, depuis un ordinateur, avec les identifiants de l'application : la demande d'autorisation
+telle que l'application la construit, le retour sur `127.0.0.1`, l'échange du code, le renouvellement de l'accès, la lecture
+du compte et la recherche du dossier. Aucune écriture dans Drive (création du dossier, envoi des livres) n'a encore tourné
+contre le vrai Google, et rien n'a tourné sur un téléphone : ces parties sont vérifiées contre un serveur simulé, d'après la
+documentation, et le retour du navigateur vers l'application par un navigateur joué par les tests.
 
 ## 29. Ce que cette version ne fait pas
 
