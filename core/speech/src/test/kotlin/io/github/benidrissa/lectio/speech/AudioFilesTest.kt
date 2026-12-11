@@ -44,6 +44,47 @@ class WavTest {
         assertEquals(44L + 12L, f.length())
     }
 
+    /** A 32-bit float WAV laid out like the clips of the Pocket voices: fmt, then "fact" and "PEAK" chunks before the data. */
+    private fun floatWav(f: File, samples: FloatArray, rate: Int) {
+        val b = java.nio.ByteBuffer.allocate(12 + 24 + 12 + 24 + 8 + samples.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(b.capacity() - 8).put("WAVE".toByteArray())
+        b.put("fmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(rate).putInt(rate * 4).putShort(4).putShort(32)
+        b.put("fact".toByteArray()).putInt(4).putInt(samples.size)
+        b.put("PEAK".toByteArray()).putInt(16).putInt(1).putInt(0).putFloat(1f).putInt(0)
+        b.put("data".toByteArray()).putInt(samples.size * 4)
+        for (x in samples) b.putFloat(x)
+        f.writeBytes(b.array())
+    }
+
+    @Test
+    fun `a 32-bit float file is read back, past the chunks before its data`() {
+        val f = temp.newFile("clip.wav")
+        floatWav(f, floatArrayOf(0f, 0.25f, -0.5f, 1.5f), 24_000)
+        val read = Wav.readSamples(f)
+        assertNotNull(read)
+        assertEquals(24_000, read!!.sampleRate)
+        assertEquals(listOf(0f, 0.25f, -0.5f, 1f), read.samples.toList())
+    }
+
+    @Test
+    fun `a 16-bit file is read back as floats`() {
+        val f = temp.newFile("b.wav")
+        Wav.writePcm16(f, floatArrayOf(0f, 0.5f, -1f), 22_050)
+        val read = Wav.readSamples(f)!!
+        assertEquals(22_050, read.sampleRate)
+        assertEquals(0f, read.samples[0], 0f)
+        assertEquals(0.5f, read.samples[1], 0.001f)
+        assertEquals(-1f, read.samples[2], 0.001f)
+    }
+
+    @Test
+    fun `what is not a readable WAV gives null`() {
+        val f = temp.newFile("junk.wav")
+        f.writeText("not a wave")
+        assertNull(Wav.readSamples(f))
+        assertNull(Wav.readSamples(File(temp.root, "absent.wav")))
+    }
+
     @Test
     fun `samples are clipped and scaled to 16 bits`() {
         val f = temp.newFile("b.wav")

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kyutai Pocket TTS, French: one model, two voices (Voix page). -->
+    <string name="speech_voice_pocket_fr_estelle">Estelle — Pocket TTS (français, féminine)</string>
+    <string name="speech_voice_pocket_fr_fabien">Fabien — Pocket TTS (français, masculine)</string>
+    <string name="speech_note_pocket_fr">Voix naturelle du laboratoire Kyutai, plus lourde à calculer que Kokoro. Pas encore mesurée sur un téléphone&#160;: après l\'essai, la page indique si elle va assez vite sur celui-ci. Peut buter sur les nombres écrits en chiffres.</string>
+    <string name="speech_credits_pocket_fr">Pocket TTS (Kyutai), licence CC BY 4.0, conversion pour sherpa-onnx par Duf-1 (Hugging Face, CC BY 4.0). Voix Estelle et Fabien&#160;: enregistrements de Kyutai, CC0. Exécution sur le téléphone&#160;: sherpa-onnx. Voix générée par une IA.</string>
+</resources>

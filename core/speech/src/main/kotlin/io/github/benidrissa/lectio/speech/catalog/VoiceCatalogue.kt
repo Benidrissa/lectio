@@ -5,7 +5,18 @@ import io.github.benidrissa.lectio.model.VoiceGender
 import io.github.benidrissa.lectio.speech.R
 
 /** The families of neural models that sherpa-onnx runs here. */
-enum class EngineFamily { PIPER_VITS, KOKORO }
+enum class EngineFamily { PIPER_VITS, KOKORO, POCKET }
+
+/** The seven files of a Kyutai Pocket TTS model, relative to the package directory (names of the archive's own `pocket.json`). */
+data class PocketFiles(
+    val lmMain: String,
+    val lmFlow: String,
+    val encoder: String,
+    val decoder: String,
+    val textConditioner: String,
+    val vocab: String,
+    val tokenScores: String,
+)
 
 /**
  * A downloadable archive: one model, possibly shared by several voices (the two speakers of UPMC, the voices of Kokoro).
@@ -33,9 +44,11 @@ data class ModelPackage(
     val voicesFile: String? = null,
     /** Kokoro only: pronunciation lexicons (comma-joined for sherpa-onnx). */
     val lexicons: List<String> = emptyList(),
-    /** Directory holding the espeak-ng data that turns text into phonemes. */
+    /** Directory holding the espeak-ng data that turns text into phonemes. Empty for Pocket, which reads letters, not phonemes. */
     val dataDir: String = "espeak-ng-data",
     val sampleRate: Int,
+    /** Pocket only: the files of the model. */
+    val pocket: PocketFiles? = null,
 )
 
 /** A voice the person can pick. */
@@ -56,6 +69,11 @@ data class CatalogueVoice(
      * `espeak-ng-data/lang`.
      */
     val espeakLanguage: String = "",
+    /**
+     * Pocket only: the recording, relative to the package directory, whose voice the model takes (Pocket has no speaker
+     * numbers: it speaks like the clip it is given).
+     */
+    val referenceClip: String = "",
     /** Licence of the voice (identifier only, the sentence about it is in the note). */
     val license: String,
     @StringRes val creditsRes: Int,
@@ -76,11 +94,18 @@ data class CatalogueVoice(
  *    non-commercial (ryan, hfc: CC BY-NC-SA; alan: all rights reserved), so they are not offered.
  *  - Kokoro multi-language v1.0, int8 build (132 MB instead of 350 MB for the same voices): French `ff_siwis`, and five English
  *    voices. The speaker numbers are those of the sherpa-onnx documentation ("Map between speaker ID and speaker name").
- *  - Kyutai Pocket TTS is NOT offered: the only sherpa-onnx package (`sherpa-onnx-pocket-tts-int8-2026-01-26`) is English only,
- *    documented with English examples and cloned from a reference clip, and no French model exists in the release.
+ *  - Kyutai Pocket TTS, French (added on 2026-12-11, for a natural voice). The sherpa-onnx release still has only the English
+ *    package, so the French one is the community export `Duf-1/pocket-tts-sherpa-onnx` on Hugging Face (CC BY 4.0 like Kyutai's
+ *    weights; voices `estelle` and `fabien`, Kyutai recordings under CC0), pinned to its commit d92afeb9 and checked by its
+ *    SHA-256. Its README says it was made for sherpa-onnx 2.0.1; it was run on 1.13.8 (the library of this module) on a laptop
+ *    on 2026-12-11 with both voices: it loads and speaks, at a real-time factor of 1.05 to 1.16 on 4 threads with one decode
+ *    step. Never measured on a phone.
  */
 object VoiceCatalogue {
     private const val BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+
+    /** The community export of Pocket TTS, pinned to one commit so that the file cannot change under the checksum. */
+    const val POCKET_BASE = "https://huggingface.co/Duf-1/pocket-tts-sherpa-onnx/resolve/d92afeb9a95280981a81ab4af17f5fd665312419"
 
     // Files that sherpa-onnx's espeak-ng front end checks for (Validate() in offline-tts-vits-model-config.cc, 1.13.8).
     private val espeakFiles =
@@ -140,12 +165,51 @@ object VoiceCatalogue {
                 lexicons = listOf("lexicon-us-en.txt", "lexicon-zh.txt"),
                 sampleRate = 24_000,
             ),
+            // Kyutai Pocket TTS, French, 6 layers, int8. Sizes and SHA-256 read from the download of 2026-12-11 (the Hugging Face
+            // API gives the same size); unpackedBytes is the sum of the files of the archive.
+            ModelPackage(
+                id = POCKET_FR,
+                family = EngineFamily.POCKET,
+                url = "$POCKET_BASE/pocket-french-int8.tar.bz2",
+                archiveRoot = "pocket-french-int8",
+                archiveBytes = 85_977_560,
+                unpackedBytes = 185_224_743,
+                sha256 = "e8ade9d1043dfec6e5d0e85770171cf5363d2def53196e9c19dbb1624095f9ef",
+                requiredFiles =
+                    listOf(
+                        "lm_main.int8.onnx", "lm_flow.int8.onnx", "encoder.onnx", "decoder.onnx", "text_conditioner.onnx", "vocab.json",
+                        "token_scores.json", "voices/estelle.wav", "voices/fabien.wav",
+                    ),
+                modelFile = "lm_main.int8.onnx",
+                tokensFile = "vocab.json",
+                dataDir = "",
+                sampleRate = 24_000,
+                pocket =
+                    PocketFiles(
+                        lmMain = "lm_main.int8.onnx", lmFlow = "lm_flow.int8.onnx", encoder = "encoder.onnx", decoder = "decoder.onnx",
+                        textConditioner = "text_conditioner.onnx", vocab = "vocab.json", tokenScores = "token_scores.json",
+                    ),
+            ),
         )
 
     private const val KOKORO = "kokoro-multi-lang-v1_0-int8"
+    private const val POCKET_FR = "pocket-fr-int8"
 
     val voices: List<CatalogueVoice> =
         listOf(
+            // French, Kyutai Pocket TTS: one model, two voices given by their recording.
+            CatalogueVoice(
+                id = "pocket-fr-estelle", packageId = POCKET_FR, nameRes = R.string.speech_voice_pocket_fr_estelle,
+                language = "fr", locale = "fr-FR", gender = VoiceGender.FEMALE, speakerId = 0, referenceClip = "voices/estelle.wav",
+                license = "CC BY 4.0 + CC0 (voix)", creditsRes = R.string.speech_credits_pocket_fr,
+                noteRes = R.string.speech_note_pocket_fr,
+            ),
+            CatalogueVoice(
+                id = "pocket-fr-fabien", packageId = POCKET_FR, nameRes = R.string.speech_voice_pocket_fr_fabien,
+                language = "fr", locale = "fr-FR", gender = VoiceGender.MALE, speakerId = 0, referenceClip = "voices/fabien.wav",
+                license = "CC BY 4.0 + CC0 (voix)", creditsRes = R.string.speech_credits_pocket_fr,
+                noteRes = R.string.speech_note_pocket_fr,
+            ),
             // French. Recommended: the two best candidates, one female (Kokoro) and one male (the only male French voice with a
             // sound licence story: Pierre of UPMC). No listening test has been run on them yet, and their notes say so.
             CatalogueVoice(
