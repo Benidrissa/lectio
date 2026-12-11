@@ -122,7 +122,8 @@ protégées par votre compte Google. Vous déconnecter, ou désinstaller l'appli
 dans Drive. Pas de compte Lectio, pas de serveur de Lectio, pas de statistiques d'usage, pas de publicité. Les rappels sont
 programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vous le demandez : importer un lien, télécharger une
 voix ou un modèle, synchroniser avec votre Drive si vous l'avez relié, ou utiliser l'IA cloud si vous l'avez activée vous-même
-(désactivée par défaut, avec votre propre clé).
+(désactivée par défaut, avec votre propre clé). Les règles de confidentialité complètes sont sur
+[le site de l'application](https://benidrissa.github.io/lectio/confidentialite.html).
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
 sur lequel vous appuyez longuement pour en demander la traduction. Quand la voix lit la traduction, le passage qu'elle
