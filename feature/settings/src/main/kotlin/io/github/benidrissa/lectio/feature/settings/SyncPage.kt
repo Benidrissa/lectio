@@ -1,8 +1,12 @@
 package io.github.benidrissa.lectio.feature.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,8 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -26,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,21 +42,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.benidrissa.lectio.model.SyncLinking
 import io.github.benidrissa.lectio.model.SyncProgress
 import io.github.benidrissa.lectio.model.SyncReport
 import io.github.benidrissa.lectio.model.SyncService
@@ -70,8 +73,9 @@ internal const val SyncClientIdTag = "sync-client-id"
 internal const val SyncClientSecretTag = "sync-client-secret"
 internal const val SyncHowTag = "sync-how"
 internal const val SyncStepsTag = "sync-steps"
+internal const val SyncEmailTag = "sync-email"
 internal const val SyncConnectTag = "sync-connect"
-internal const val SyncCodeTag = "sync-code"
+internal const val SyncWaitingTag = "sync-waiting"
 internal const val SyncOpenGoogleTag = "sync-open-google"
 internal const val SyncCancelTag = "sync-cancel"
 internal const val SyncAccountTag = "sync-account"
@@ -86,21 +90,24 @@ internal const val SyncProblemTag = "sync-problem"
 private const val CLOUD_CONSOLE = "https://console.cloud.google.com/apis/credentials"
 
 /**
- * What the person typed of the Google client, kept here and not in the screen so that a rotation, or the trip to Google's page and
- * back, does not lose it. Everything else is the service's own state: the page only shows it.
+ * What the person typed (their Google address; the Google client, when the app has none of its own), kept here and not in the
+ * screen so that a rotation, or the trip to Google's page and back, does not lose it. Everything else is the service's own
+ * state: the page only shows it.
  */
 internal class SyncViewModel(private val sync: SyncService) : ViewModel() {
     val state: StateFlow<SyncState> = sync.state
 
+    var email by mutableStateOf("")
     var clientId by mutableStateOf("")
     var clientSecret by mutableStateOf("")
 
     /**
-     * Starts linking with what was typed, or with what the device already knows when the fields were left empty. What was typed
-     * stays in the fields: when Google refuses the identifiers, the person corrects them instead of typing both again.
+     * Starts linking with what was typed, or with what the device already knows when the fields of the client were left empty.
+     * What was typed stays in the fields: when Google refuses the identifiers, the person corrects them instead of typing both
+     * again.
      */
     fun connect() {
-        sync.connect(clientId.trim().ifEmpty { null }, clientSecret.trim().ifEmpty { null })
+        sync.connect(email.trim().ifEmpty { null }, clientId.trim().ifEmpty { null }, clientSecret.trim().ifEmpty { null })
     }
 
     fun cancel() = sync.cancelConnect()
@@ -128,9 +135,24 @@ internal fun SyncPage(onBack: (() -> Unit)?) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var noBrowser by rememberSaveable { mutableStateOf(false) }
+    // Google's page opens by itself once, right after the touch on "connect"; not again each time this page is shown anew.
+    var openWhenReady by rememberSaveable { mutableStateOf(false) }
+    val signInUrl = state.linking?.url
+    LaunchedEffect(signInUrl) {
+        if (signInUrl != null && openWhenReady) {
+            openWhenReady = false
+            if (!openSignIn(context, signInUrl)) {
+                // Nothing on this phone can show Google's page: waiting for an answer would be waiting for nothing.
+                noBrowser = true
+                viewModel.cancel()
+            }
+        }
+    }
 
     SyncContent(
         state = state,
+        email = viewModel.email,
+        onEmail = { viewModel.email = it },
         clientId = viewModel.clientId,
         onClientId = { viewModel.clientId = it },
         clientSecret = viewModel.clientSecret,
@@ -139,12 +161,10 @@ internal fun SyncPage(onBack: (() -> Unit)?) {
         onOpenConsole = { noBrowser = !openLink(context, CLOUD_CONSOLE) },
         onConnect = {
             noBrowser = false
+            openWhenReady = true
             viewModel.connect()
         },
-        onOpenGoogle = { code, url ->
-            copyToClipboard(context, code)
-            noBrowser = !openLink(context, url)
-        },
+        onOpenGoogle = { signInUrl?.let { noBrowser = !openSignIn(context, it) } },
         onCancel = viewModel::cancel,
         onSyncNow = viewModel::syncNow,
         onAuto = viewModel::setAuto,
@@ -154,18 +174,39 @@ internal fun SyncPage(onBack: (() -> Unit)?) {
     )
 }
 
-/** The code on the clipboard, so that the person only has to paste it on Google's page. A phone that refuses loses nothing: the code stays on screen. */
-private fun copyToClipboard(context: Context, code: String) {
-    try {
-        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Lectio", code))
-    } catch (_: RuntimeException) {
-        // see above
+/**
+ * Google's page, in a tab of the phone's browser laid over the app (a "custom tab"): the address bar shows that it is Google's,
+ * and closing the tab shows Lectio again. A phone whose browser has no such tab opens the page in the browser itself. False when
+ * nothing on the phone can open a web page.
+ */
+internal fun openSignIn(context: Context, url: String): Boolean {
+    val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+    val activity = activityOf(context)
+    if (activity == null) tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return try {
+        tab.launchUrl(activity ?: context, Uri.parse(url))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
+}
+
+private fun activityOf(context: Context): Activity? {
+    var current: Context? = context
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
 
 @Composable
 internal fun SyncContent(
     state: SyncState,
+    email: String,
+    onEmail: (String) -> Unit,
     clientId: String,
     onClientId: (String) -> Unit,
     clientSecret: String,
@@ -173,7 +214,7 @@ internal fun SyncContent(
     noBrowser: Boolean,
     onOpenConsole: () -> Unit,
     onConnect: () -> Unit,
-    onOpenGoogle: (code: String, url: String) -> Unit,
+    onOpenGoogle: () -> Unit,
     onCancel: () -> Unit,
     onSyncNow: () -> Unit,
     onAuto: (Boolean) -> Unit,
@@ -193,8 +234,8 @@ internal fun SyncContent(
             val account = state.account
             when {
                 account != null -> Linked(state, zone, onSyncNow, onAuto, onWifiOnly, onDisconnect)
-                linking != null -> Code(linking.userCode, linking.verificationUrl, noBrowser, onOpenGoogle, onCancel)
-                else -> Connect(state, clientId, onClientId, clientSecret, onClientSecret, noBrowser, onOpenConsole, onConnect)
+                linking != null -> Waiting(linking, state.builtInClient, noBrowser, onOpenGoogle, onCancel)
+                else -> Connect(state, email, onEmail, clientId, onClientId, clientSecret, onClientSecret, noBrowser, onOpenConsole, onConnect)
             }
             state.failure?.let { failure ->
                 // Announced by TalkBack as soon as it appears.
@@ -223,6 +264,8 @@ internal fun SyncContent(
 @Composable
 private fun Connect(
     state: SyncState,
+    email: String,
+    onEmail: (String) -> Unit,
     clientId: String,
     onClientId: (String) -> Unit,
     clientSecret: String,
@@ -276,6 +319,18 @@ private fun Connect(
                 }
             }
         }
+        Text(stringResource(R.string.settings_sync_connect_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = email,
+            onValueChange = onEmail,
+            label = { Text(stringResource(R.string.settings_sync_email)) },
+            supportingText = { Text(stringResource(R.string.settings_sync_email_help)) },
+            singleLine = true,
+            enabled = !state.starting,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { if (ready && !state.starting) onConnect() }),
+            modifier = Modifier.fillMaxWidth().testTag(SyncEmailTag),
+        )
         Button(
             onClick = onConnect,
             enabled = ready && !state.starting,
@@ -295,35 +350,27 @@ private val HowSteps: List<Int> =
         R.string.settings_sync_how_5,
     )
 
-// ---- The code is waiting to be typed on Google's page ----------------------------------------------------------------------------
+// ---- Google's page is open in the browser, waiting for the person's answer ---------------------------------------------------------
 
 @Composable
-private fun Code(code: String, url: String, noBrowser: Boolean, onOpenGoogle: (String, String) -> Unit, onCancel: () -> Unit) {
-    SectionHeading(stringResource(R.string.settings_sync_code_title))
+private fun Waiting(linking: SyncLinking, builtInClient: Boolean, noBrowser: Boolean, onOpenGoogle: () -> Unit, onCancel: () -> Unit) {
+    SectionHeading(stringResource(R.string.settings_sync_wait_title))
     SettingsCard {
-        // Letter by letter for TalkBack, and selectable for whoever prefers to copy it by hand.
-        val spoken = stringResource(R.string.settings_sync_code_description, code.toList().joinToString(" "))
-        SelectionContainer {
-            Text(
-                text = code,
-                style = MaterialTheme.typography.headlineMedium,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 3.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag(SyncCodeTag).semantics { contentDescription = spoken },
-            )
+        if (linking.answered) {
+            // The browser came back with Google's answer: what is left takes a second or two, and needs nothing from the person.
+            Working(stringResource(R.string.settings_sync_wait_finishing), Modifier.testTag(SyncWaitingTag))
+        } else {
+            Text(stringResource(R.string.settings_sync_wait_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = onOpenGoogle, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(SyncOpenGoogleTag)) {
+                Text(stringResource(R.string.settings_sync_wait_open))
+            }
+            if (noBrowser) ProblemNote(stringResource(R.string.settings_sync_no_browser), soft = true)
+            Working(stringResource(R.string.settings_sync_wait_waiting), Modifier.testTag(SyncWaitingTag))
+            // Identifiers typed by hand can be of the wrong kind, and Google then says so on its own page, not to the app.
+            if (!builtInClient) {
+                Text(stringResource(R.string.settings_sync_wait_wrong_client), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Text(
-            stringResource(R.string.settings_sync_code_help, url.removePrefix("https://").removePrefix("www.")),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Button(onClick = { onOpenGoogle(code, url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(SyncOpenGoogleTag)) {
-            Text(stringResource(R.string.settings_sync_code_open))
-        }
-        if (noBrowser) ProblemNote(stringResource(R.string.settings_sync_no_browser), soft = true)
-        Working(stringResource(R.string.settings_sync_code_waiting))
         OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp).testTag(SyncCancelTag)) { Text(stringResource(R.string.settings_cancel)) }
     }
 }

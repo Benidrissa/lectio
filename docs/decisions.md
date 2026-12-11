@@ -811,18 +811,39 @@ OkHttp. Il ne demande qu'une permission, `drive.file` : l'application voit les f
 n'importe quel appareil de la personne, et rien d'autre de son Drive. Google Play Services, qui offre une connexion plus
 confortable, est une bibliothèque propriétaire (voir 6) : elle n'est pas liée.
 
-**La connexion se fait par un code.** Sans Play Services, Google n'accepte plus qu'une application Android reçoive la réponse
-par une adresse à elle (les « schémas d'URI personnalisés » sont refusés pour les clients Android). Le parcours que Google
-documente encore pour une application sans bibliothèque, et qui autorise `drive.file`, est celui des « téléviseurs et
-périphériques à saisie limitée » : Lectio affiche un code court, la personne le saisit sur google.com/device (sur le même
-appareil ou sur un autre) et accepte ; l'application ne voit jamais son mot de passe. L'autorisation reçue est gardée chiffrée
-par le coffre de clés du téléphone, comme la clé d'API (voir 4), avec une clé à elle.
+**La connexion se fait dans le navigateur du téléphone.** La personne saisit son adresse Google dans Lectio et touche « Se
+connecter » ; la page de Google s'ouvre dans un onglet du navigateur posé sur l'application (un « onglet personnalisé », qui
+montre l'adresse de Google et son cadenas), déjà sur ce compte. Elle y accepte que Lectio accède aux fichiers qu'il crée ;
+l'application ne voit jamais son mot de passe. C'est le parcours standard des applications installées (code d'autorisation
+avec preuve PKCE). L'adresse est facultative : sans elle, Google demande quel compte utiliser. La première version (0.4.13)
+faisait saisir un code sur google.com/device et demandait à chacun de créer ses identifiants Google : trop compliqué pour
+qui utilise l'application, et ce retour a conduit au parcours actuel.
+
+**Le retour vers l'application.** Google doit renvoyer le navigateur quelque part avec sa réponse. Pour un client de type
+« Android », Google n'accepte plus qu'une adresse propre à l'application (les « schémas d'URI personnalisés » sont refusés) et
+ne laisse que sa bibliothèque Play Services, propriétaire (voir 6). Reste le retour vers une adresse du téléphone lui-même
+(`http://127.0.0.1`, sur un port libre), que Google accepte pour un client de type « Application de bureau » : Lectio ouvre
+cette porte le temps de la connexion, y reçoit la réponse, puis renvoie le navigateur vers une adresse que seule
+l'application ouvre, ce qui la ramène au premier plan et referme l'onglet. Tout ce qui tourne sur le téléphone peut frapper à
+cette porte : elle n'écoute que la réponse qui porte la marque aléatoire partie avec la demande, et le code qui y passe ne
+vaut rien sans la preuve restée dans l'application. Un téléphone peut endormir une application qui a quitté l'écran, et
+saisir un mot de passe prend parfois plus longtemps qu'il n'attend : un service visible (une notification discrète) garde
+Lectio éveillé pendant ces quelques minutes, et pas au-delà. Sans réponse au bout de dix minutes, la porte se referme.
+
+**Un écart à connaître.** Les règles de Google demandent de choisir le type de client « qui correspond le mieux à la
+plateforme » ; pour Android, c'est le type « Android », qui impose Play Services. Un client « Application de bureau » dans
+une application Android est donc un choix à la marge de ces règles, fait pour rester un logiciel libre ; Google pourrait un
+jour le refuser. Si cela arrivait, ou si l'utilisateur préfère la voie officielle, la connexion par Play Services est
+l'alternative, au prix de la règle 6.
 
 **Les identifiants de l'application.** Google exige que l'application soit déclarée dans un projet Google Cloud (un « client
-OAuth »). Le dépôt est public et n'en contient pas : ils viennent de l'environnement au moment de la compilation
-(`LECTIO_GOOGLE_CLIENT_ID`, `LECTIO_GOOGLE_CLIENT_SECRET`), comme la clé de signature (voir 10). Une version compilée sans eux
-les demande à la personne, dans les réglages, avec les étapes pour les créer. Pour une application installée, ce « code
-secret » ne protège rien (Google le dit lui-même) : il désigne l'application, pas un compte.
+OAuth »), une fois, par qui la publie : pas par chaque personne qui l'utilise. Le dépôt est public et n'en contient pas : ils
+viennent de l'environnement au moment de la compilation (`LECTIO_GOOGLE_CLIENT_ID`, `LECTIO_GOOGLE_CLIENT_SECRET`), comme la
+clé de signature (voir 10). Une version compilée avec eux ne demande que l'adresse Google ; une version compilée sans eux
+demande en plus les identifiants, dans les réglages, avec les étapes pour les créer. Pour une application installée, ce
+« code secret » ne protège rien (Google le dit lui-même) : il désigne l'application, pas un compte. L'autorisation reçue est
+gardée chiffrée par le coffre de clés du téléphone, comme la clé d'API (voir 4), avec une clé à elle. Un appareil relié par
+l'ancien parcours (0.4.13) le reste : son autorisation est renouvelée avec les identifiants qui l'ont obtenue.
 
 **Ce qui est dans le dossier.** Un dossier « Lectio », retrouvé par une marque privée que Drive attache au fichier, pas par
 son nom : la personne peut le renommer ou le déplacer. Dedans, pour chaque document : une archive du livre (son texte, ses
@@ -901,8 +922,11 @@ déduit de son dernier accord avec le dossier, si bien qu'un aller-retour à la 
 qu'un déplacement suivi d'une simple réouverture est daté de cette réouverture ; entre deux appareils qui ont tous deux avancé
 depuis leur dernier accord, cela peut donner la position de l'un pour celle de l'autre. Tous finissent d'accord dans tous
 les cas. Tant que le projet Google Cloud est en mode « Test », Google fait expirer l'autorisation au
-bout de sept jours. Enfin, rien de tout cela n'a encore échangé avec le vrai Google : la connexion et Drive sont vérifiés contre
-un serveur simulé, d'après la documentation.
+bout de sept jours. Rien ne prévient l'application quand Google affiche une erreur
+sur sa propre page au lieu de poser la question (des identifiants du mauvais type), ni quand la personne ferme l'onglet :
+l'écran attend jusqu'à ce qu'elle annule, ou dix minutes. Enfin, rien de tout cela n'a encore échangé avec le vrai Google,
+ni tourné sur un téléphone : la connexion et Drive sont vérifiés contre un serveur simulé, d'après la documentation, et le
+retour du navigateur vers l'application par un navigateur joué par les tests.
 
 ## 29. Ce que cette version ne fait pas
 

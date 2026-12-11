@@ -7,7 +7,8 @@ plugins {
 val releaseKeystore: String? = System.getenv("LECTIO_KEYSTORE_PATH")
 
 // The Google client the synchronisation presents itself as (see docs/decisions.md, 28) comes from the environment too, so that it
-// is not in the repository either. A build made without it asks the person for a client of their own, in the settings.
+// is not in the repository either. A build made with it asks the person for their Google address only; a build made without it
+// asks for a client of their own as well, in the settings.
 fun fromEnvironment(name: String): String = System.getenv(name).orEmpty().trim().filter { it.isLetterOrDigit() || it in "-_." }
 val googleClientId: String = fromEnvironment("LECTIO_GOOGLE_CLIENT_ID")
 val googleClientSecret: String = fromEnvironment("LECTIO_GOOGLE_CLIENT_SECRET")
@@ -20,8 +21,8 @@ android {
         applicationId = "io.github.benidrissa.lectio"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 22
-        versionName = "0.4.13"
+        versionCode = 23
+        versionName = "0.4.14"
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")
         buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

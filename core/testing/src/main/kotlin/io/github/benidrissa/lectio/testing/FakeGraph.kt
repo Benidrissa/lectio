@@ -785,15 +785,20 @@ class FakeProgress : ProgressRepository {
  * gives one; a test then sets the account, a progress or a failure itself. Every call is remembered in [calls], in order.
  */
 class FakeSync(initial: SyncState = SyncState(loaded = true)) : SyncService {
+    companion object {
+        /** Stands for Google's page: what a linking gives the screen to open. */
+        const val SIGN_IN_PAGE = "https://accounts.google.com/o/oauth2/v2/auth?client_id=essai"
+    }
+
     val current = MutableStateFlow(initial)
     override val state: StateFlow<SyncState> = current
 
-    /** "connect <id> <secret>", "cancel", "sync", "disconnect", "auto true", "wifi false". */
+    /** "connect <email> <id> <secret>" (what was left empty is left out), "cancel", "sync", "disconnect", "auto true", "wifi false". */
     val calls = ArrayList<String>()
 
-    override fun connect(clientId: String?, clientSecret: String?) {
-        calls.add("connect ${clientId.orEmpty()} ${clientSecret.orEmpty()}".trim())
-        current.update { it.copy(hasClient = true, failure = null, linking = SyncLinking("GQVQ-JKEC", "https://www.google.com/device")) }
+    override fun connect(email: String?, clientId: String?, clientSecret: String?) {
+        calls.add(listOfNotNull("connect", email, clientId, clientSecret).joinToString(" "))
+        current.update { it.copy(hasClient = true, failure = null, linking = SyncLinking(SIGN_IN_PAGE)) }
     }
 
     override fun cancelConnect() {

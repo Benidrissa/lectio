@@ -21,7 +21,7 @@
     <string name="settings_sync_what_not">Ne sont pas synchronisés pour l\'instant&#160;: les séances, les questions, les fiches de révision et Flux (la sauvegarde chiffrée les emporte), ainsi que les voix téléchargées, le choix des voix, la clé d\'API et le choix de traduire uniquement sur l\'appareil, propres à chaque appareil.</string>
 
     <string name="settings_sync_connect_title">Connexion</string>
-    <string name="settings_sync_client_help">Google demande que chaque application soit déclarée chez lui. Collez ici les deux identifiants du client créé pour Lectio dans Google Cloud&#160;: ce sont les mêmes sur tous vos appareils.</string>
+    <string name="settings_sync_client_help">Cette version de Lectio n\'a pas ses propres identifiants Google. Collez ici les deux identifiants du client créé pour Lectio dans Google Cloud&#160;: ce sont les mêmes sur tous vos appareils.</string>
     <string name="settings_sync_client_id">ID client</string>
     <string name="settings_sync_client_secret">Code secret du client</string>
     <string name="settings_sync_client_known">Les identifiants Google sont déjà enregistrés sur cet appareil. Laissez les champs vides pour les réutiliser.</string>
@@ -31,18 +31,22 @@
     <string name="settings_sync_how_1">1. Sur console.cloud.google.com, créez un projet (par exemple «&#160;Lectio&#160;»).</string>
     <string name="settings_sync_how_2">2. Dans «&#160;API et services&#160;», activez «&#160;Google Drive API&#160;».</string>
     <string name="settings_sync_how_3">3. Configurez l\'écran de consentement OAuth&#160;: type «&#160;Externe&#160;», un nom, votre adresse. Publiez ensuite l\'application («&#160;En production&#160;»)&#160;: en mode «&#160;Test&#160;», Google redemande la connexion tous les 7 jours.</string>
-    <string name="settings_sync_how_4">4. Dans «&#160;Identifiants&#160;» (ou «&#160;Clients&#160;»), créez un «&#160;ID client OAuth&#160;» de type «&#160;Téléviseurs et périphériques à saisie limitée&#160;».</string>
+    <string name="settings_sync_how_4">4. Dans «&#160;Identifiants&#160;» (ou «&#160;Clients&#160;»), créez un «&#160;ID client OAuth&#160;» de type «&#160;Application de bureau&#160;».</string>
     <string name="settings_sync_how_5">5. Copiez ici l\'«&#160;ID client&#160;» et le «&#160;Code secret du client&#160;» affichés par Google.</string>
     <string name="settings_sync_open_console">Ouvrir Google Cloud</string>
+    <string name="settings_sync_connect_help">Lectio ouvre la page de connexion de Google dans le navigateur de cet appareil. Vous y autorisez l\'accès&#160;; Lectio ne voit jamais votre mot de passe.</string>
+    <string name="settings_sync_email">Votre adresse Google</string>
+    <string name="settings_sync_email_help">Facultatif&#160;: sans adresse, Google vous demande de choisir un compte.</string>
     <string name="settings_sync_connect">Se connecter à Google</string>
-    <string name="settings_sync_starting">Demande d\'un code à Google…</string>
-    <string name="settings_sync_no_browser">Aucune application ne peut ouvrir cette page sur cet appareil. Ouvrez-la sur un autre appareil et saisissez-y le code.</string>
+    <string name="settings_sync_starting">Ouverture de la page de Google…</string>
+    <string name="settings_sync_no_browser">Aucun navigateur n\'est disponible sur cet appareil&#160;: la page de Google ne peut pas s\'ouvrir.</string>
 
-    <string name="settings_sync_code_title">Saisissez ce code sur la page de Google</string>
-    <string name="settings_sync_code_help">Ouvrez %1$s sur cet appareil ou sur un autre, choisissez votre compte Google, saisissez le code et acceptez. Lectio continue tout seul dès que c\'est fait.</string>
-    <string name="settings_sync_code_description">Code à saisir&#160;: %1$s</string>
-    <string name="settings_sync_code_open">Copier le code et ouvrir la page</string>
-    <string name="settings_sync_code_waiting">En attente de votre accord…</string>
+    <string name="settings_sync_wait_title">Autorisez Lectio sur la page de Google</string>
+    <string name="settings_sync_wait_help">Sur la page de Google qui s\'est ouverte, choisissez votre compte et acceptez que Lectio accède aux fichiers qu\'il crée dans votre Drive. Lectio continue tout seul dès que c\'est fait.</string>
+    <string name="settings_sync_wait_open">Rouvrir la page de Google</string>
+    <string name="settings_sync_wait_waiting">En attente de votre accord…</string>
+    <string name="settings_sync_wait_finishing">Google a répondu. Connexion en cours…</string>
+    <string name="settings_sync_wait_wrong_client">Si Google affiche une erreur au lieu de vous demander votre accord, annulez et vérifiez les identifiants&#160;: le client doit être du type «&#160;Application de bureau&#160;».</string>
 
     <string name="settings_sync_account_title">Compte</string>
     <string name="settings_sync_account">Connecté à %1$s</string>

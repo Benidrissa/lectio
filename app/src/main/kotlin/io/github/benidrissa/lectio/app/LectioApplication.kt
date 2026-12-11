@@ -17,6 +17,7 @@ import io.github.benidrissa.lectio.app.reminders.ReplanningFeedService
 import io.github.benidrissa.lectio.app.reminders.ReviewReminders
 import io.github.benidrissa.lectio.app.reminders.WorkNudgeJobs
 import io.github.benidrissa.lectio.app.sync.SyncJobs
+import io.github.benidrissa.lectio.app.sync.SyncLinkingService
 import io.github.benidrissa.lectio.model.FeedService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,7 @@ class LectioApplication : Application() {
     /** True while the app is in front: set by the lifecycle's observer on the main thread, read by the jobs on any thread. */
     private val inForeground = AtomicBoolean(false)
     private val planningStarted = AtomicBoolean(false)
+    private val linkingFollowed = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -90,6 +92,11 @@ class LectioApplication : Application() {
                     }
                     // With a Google account linked, what the other devices did is fetched now. Without one, this does nothing.
                     appScope.launch { runCatching { graph.synchronisation.appStarted() } }
+                    // From the first time the app is in front: while the person is on Google's page linking their account, a
+                    // service keeps the app awake to hear the browser come back.
+                    if (linkingFollowed.compareAndSet(false, true)) {
+                        appScope.launch { runCatching { SyncLinkingService.follow(this@LectioApplication, graph.sync.state) } }
+                    }
                 }
 
                 override fun onStop(owner: LifecycleOwner) {

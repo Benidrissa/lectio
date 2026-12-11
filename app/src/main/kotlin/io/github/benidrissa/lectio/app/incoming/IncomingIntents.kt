@@ -25,6 +25,13 @@ internal object IncomingIntents {
     private val urlPattern = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
     private val doiPattern = Regex("""(?:doi:\s*)?\b(10\.\d{4,9}/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
 
+    /**
+     * True for the address the browser is sent to at the end of linking a Google account (see SyncLinkingService.returnUrl): its
+     * scheme is the application's own identifier, and it is the only address of that kind the app opens.
+     */
+    fun isReturnFromSignIn(intent: Intent?, applicationId: String): Boolean =
+        intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == applicationId
+
     /** The tab the notification asks for, if any. */
     fun tab(intent: Intent?): String? = intent?.getStringExtra(EXTRA_TAB)?.takeIf { it.isNotBlank() }
 

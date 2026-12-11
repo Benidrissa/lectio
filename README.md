@@ -30,8 +30,9 @@ protection.
 **Retrouver ses livres sur ses autres appareils** — en reliant votre compte Google, vos livres, l'endroit où vous vous êtes
 arrêté et vos réglages se synchronisent entre votre téléphone, votre tablette et vos autres appareils, sans rien réimporter.
 Tout est rangé dans un dossier « Lectio » de votre propre Drive ; l'application ne voit que ce dossier, et aucun serveur de
-Lectio n'existe. La connexion se fait par un code à saisir sur la page de Google. Les questions, les fiches et l'historique ne
-sont pas synchronisés : la sauvegarde chiffrée les emporte.
+Lectio n'existe. Pour se connecter, on indique son adresse Google (ou on laisse Google demander quel compte utiliser) et l'on
+autorise l'accès sur la page de Google, qui s'ouvre dans le navigateur du téléphone ; Lectio ne voit jamais le mot de passe.
+Les questions, les fiches et l'historique ne sont pas synchronisés : la sauvegarde chiffrée les emporte.
 
 **Recevoir une suggestion** — l'application reconnaît le type de document (article scientifique, manuel, rapport, essai, récit),
 sa longueur et sa structure. Vous indiquez votre objectif (*trier*, *comprendre*, *retenir*) et le temps disponible ; elle

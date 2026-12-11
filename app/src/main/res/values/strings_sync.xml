@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The notification shown while the person is on Google's page linking their account -->
+    <string name="app_sync_channel_name">Connexion à Google Drive</string>
+    <string name="app_sync_channel_description">Affichée seulement pendant que vous autorisez Lectio sur la page de Google.</string>
+    <string name="app_sync_linking_title">Connexion à Google Drive</string>
+    <string name="app_sync_linking_text">Lectio attend votre accord sur la page de Google.</string>
+</resources>
