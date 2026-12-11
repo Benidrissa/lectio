@@ -54,7 +54,11 @@ class PrivacyDisplayTest {
     @Test
     fun `the privacy page says in plain words what stays, what leaves and what is never done`() {
         open(SettingsPage.PRIVACY)
-        compose.onNodeWithText("Vos documents sont traités sur ce téléphone.").assertExists()
+        compose.onNodeWithText("Vos documents sont traités sur ce téléphone.", substring = true).assertExists()
+        // With the synchronisation, the page no longer says that nothing leaves the phone, nor that uninstalling erases everything.
+        compose.onNodeWithText("Ils n'en sortent que si vous reliez Google Drive pour la synchronisation", substring = true).assertExists()
+        compose.onNodeWithText("les copies du dossier «${NB}Lectio${NB}» restent dans votre Drive", substring = true).assertExists()
+        compose.onNodeWithText("synchroniser avec votre Google Drive si vous y avez connecté Lectio", substring = true).assertExists()
         compose.onNodeWithText("Pas de compte, pas de statistiques d'usage, pas de publicité.").assertExists()
         compose.onNodeWithText("importer un lien ou un DOI", substring = true).assertExists()
         compose.onNodeWithText("télécharger une voix ou un modèle", substring = true).assertExists()

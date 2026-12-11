@@ -89,6 +89,23 @@ internal class ReadingStateTracker(
         writeLock.withLock { write(stateLock.withLock { takeDirty() }) }
     }
 
+    /**
+     * Runs [change], which rewrites the stored reading state of the document [id] from outside (the synchronisation), with nothing
+     * of the reader in between: what was waiting is written first, the reader's calls wait while [change] runs, and the memory of
+     * the document is dropped, so that the reader's next call starts from what [change] stored.
+     */
+    suspend fun <T> replacing(id: String, change: suspend () -> T): T =
+        writeLock.withLock {
+            stateLock.withLock {
+                write(takeDirty())
+                try {
+                    change()
+                } finally {
+                    states.remove(id)
+                }
+            }
+        }
+
     /** Drops the memory of a document that is being deleted. Waits for a write in progress, so that nothing lands after the delete. */
     suspend fun forget(id: String) {
         writeLock.withLock { stateLock.withLock { states.remove(id) } }

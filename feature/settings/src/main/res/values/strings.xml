@@ -135,12 +135,12 @@
     <!-- Privacy -->
     <string name="settings_privacy_title">Confidentialité</string>
     <string name="settings_privacy_intro">Ce que Lectio fait, et ne fait pas, de vos données.</string>
-    <string name="settings_privacy_local">Vos documents sont traités sur ce téléphone.</string>
+    <string name="settings_privacy_local">Vos documents sont traités sur ce téléphone. Ils n\'en sortent que si vous reliez Google Drive pour la synchronisation&#160;: ils sont alors copiés dans votre propre Drive.</string>
     <string name="settings_privacy_no_tracking">Pas de compte, pas de statistiques d\'usage, pas de publicité.</string>
-    <string name="settings_privacy_network">Le réseau n\'est utilisé que lorsque vous le demandez&#160;: importer un lien ou un DOI, télécharger une voix ou un modèle, utiliser l\'IA cloud si vous l\'avez activée (questions, comparaison du rappel, traduction des passages que vous lisez).</string>
-    <string name="settings_privacy_drive">Les fichiers Google Drive s\'ouvrent par le sélecteur du système, fichier par fichier&#160;: Lectio n\'a aucun accès au reste de votre Drive.</string>
+    <string name="settings_privacy_network">Le réseau n\'est utilisé que lorsque vous le demandez&#160;: importer un lien ou un DOI, télécharger une voix ou un modèle, utiliser l\'IA cloud si vous l\'avez activée (questions, comparaison du rappel, traduction des passages que vous lisez), synchroniser avec votre Google Drive si vous y avez connecté Lectio.</string>
+    <string name="settings_privacy_drive">Les fichiers Google Drive s\'ouvrent par le sélecteur du système, fichier par fichier. Si vous activez la synchronisation, Lectio ne voit que le dossier qu\'il crée lui-même&#160;: il n\'a aucun accès au reste de votre Drive.</string>
     <string name="settings_privacy_drm">Les livres protégés par un verrou numérique (DRM) ne sont pas ouverts, et Lectio n\'essaie jamais de le contourner.</string>
-    <string name="settings_privacy_erase">Pour tout effacer, supprimez vos documents dans la bibliothèque ou désinstallez l\'application.</string>
+    <string name="settings_privacy_erase">Pour tout effacer, supprimez vos documents dans la bibliothèque ou désinstallez l\'application. Si vous avez relié Google Drive, les copies du dossier «&#160;Lectio&#160;» restent dans votre Drive&#160;: supprimez-y le dossier.</string>
     <string name="settings_privacy_downloads">Téléchargements</string>
     <string name="settings_privacy_wifi_only">Télécharger uniquement en Wi-Fi</string>
     <string name="settings_privacy_wifi_only_help">Les voix et les modèles ne se téléchargent pas en données mobiles, sauf si vous le confirmez à chaque fois.</string>
@@ -219,7 +219,7 @@
     <string name="settings_backup_title">Sauvegarde</string>
     <string name="settings_backup_heading">Sauvegarde et transfert</string>
     <string name="settings_backup_intro">Exportez votre bibliothèque (documents, traductions enregistrées et montants dépensés, questions, fiches de révision, historique et dictionnaire de prononciation) dans un seul fichier chiffré. Les modèles de voix et la clé d\'API ne sont pas inclus.</string>
-    <string name="settings_backup_replaces_sync">Cette sauvegarde remplace la synchronisation pour le moment&#160;: gardez le fichier dans Drive ou envoyez-le sur un autre téléphone. Seul le mot de passe l\'ouvre.</string>
+    <string name="settings_backup_beside_sync">La synchronisation garde vos livres et vos réglages à jour entre vos appareils. Cette sauvegarde emporte en plus les questions, les fiches et l\'historique&#160;: gardez le fichier dans Drive ou envoyez-le sur un autre téléphone. Seul le mot de passe l\'ouvre.</string>
     <string name="settings_backup_export_title">Exporter</string>
     <string name="settings_backup_export_help">Choisissez un mot de passe, puis l\'endroit où écrire le fichier.</string>
     <string name="settings_backup_password">Mot de passe</string>

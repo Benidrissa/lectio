@@ -16,6 +16,7 @@ import io.github.benidrissa.lectio.app.reminders.NudgePlanning
 import io.github.benidrissa.lectio.app.reminders.ReplanningFeedService
 import io.github.benidrissa.lectio.app.reminders.ReviewReminders
 import io.github.benidrissa.lectio.app.reminders.WorkNudgeJobs
+import io.github.benidrissa.lectio.app.sync.SyncJobs
 import io.github.benidrissa.lectio.model.FeedService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,11 +88,17 @@ class LectioApplication : Application() {
                         // After the planning: it may have found the three ignored reminders that the Flux screen asks about.
                         runCatching { nudgeBridge?.refresh() }
                     }
+                    // With a Google account linked, what the other devices did is fetched now. Without one, this does nothing.
+                    appScope.launch { runCatching { graph.synchronisation.appStarted() } }
                 }
 
                 override fun onStop(owner: LifecycleOwner) {
                     inForeground.set(false)
-                    appScope.launch { runCatching { graph.flush() } }
+                    appScope.launch {
+                        runCatching { graph.flush() }
+                        // Once the position is written, it is sent: by a job, because the process may not live long enough to do it.
+                        runCatching { if (graph.synchronisation.wantsBackgroundPass()) SyncJobs.plan(this@LectioApplication) }
+                    }
                     appScope.launch { runCatching { nudges.appSeen() } }
                 }
             },

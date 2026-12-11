@@ -6,6 +6,12 @@ plugins {
 // Release signing comes from the environment, so the key never lives in the repository. See .github/workflows/android.yml.
 val releaseKeystore: String? = System.getenv("LECTIO_KEYSTORE_PATH")
 
+// The Google client the synchronisation presents itself as (see docs/decisions.md, 28) comes from the environment too, so that it
+// is not in the repository either. A build made without it asks the person for a client of their own, in the settings.
+fun fromEnvironment(name: String): String = System.getenv(name).orEmpty().trim().filter { it.isLetterOrDigit() || it in "-_." }
+val googleClientId: String = fromEnvironment("LECTIO_GOOGLE_CLIENT_ID")
+val googleClientSecret: String = fromEnvironment("LECTIO_GOOGLE_CLIENT_SECRET")
+
 android {
     namespace = "io.github.benidrissa.lectio.app"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -14,8 +20,10 @@ android {
         applicationId = "io.github.benidrissa.lectio"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 21
-        versionName = "0.4.12"
+        versionCode = 22
+        versionName = "0.4.13"
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")
+        buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each on-device test starts from a clean app, so one test's documents or crash cannot disturb the next.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
@@ -127,6 +135,7 @@ dependencies {
     implementation(project(":core:speech"))
     implementation(project(":core:ai"))
     implementation(project(":core:translate"))
+    implementation(project(":core:sync"))
     implementation(project(":core:ui"))
     implementation(project(":feature:library"))
     implementation(project(":feature:document"))

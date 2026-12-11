@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_problem_not_configured">Indiquez d\'abord l\'identifiant client et le code secret du client Google.</string>
+    <string name="sync_problem_bad_client">Google ne reconnaît pas ces identifiants. Vérifiez l\'identifiant client et le code secret, et que le client est bien du type «&#160;Téléviseurs et périphériques à saisie limitée&#160;».</string>
+    <string name="sync_problem_api_disabled">L\'API Google Drive n\'est pas activée dans le projet Google Cloud de ces identifiants. Activez-la, puis réessayez dans quelques minutes.</string>
+    <string name="sync_problem_denied">Vous avez refusé l\'accès sur la page de Google. Rien n\'a été synchronisé.</string>
+    <string name="sync_problem_code_expired">Le code n\'a pas été saisi à temps. Recommencez la connexion pour en obtenir un nouveau.</string>
+    <string name="sync_problem_signed_out">Google n\'accepte plus l\'autorisation enregistrée sur cet appareil. Connectez-vous de nouveau&#160;: votre bibliothèque est intacte.</string>
+    <string name="sync_problem_offline">Google Drive est injoignable pour le moment. La synchronisation reprendra à la prochaine occasion.</string>
+    <string name="sync_problem_drive_full">Votre Google Drive est plein&#160;: les livres restants n\'ont pas pu être envoyés.</string>
+    <string name="sync_problem_storage_full">Il n\'y a plus assez de place sur cet appareil pour recevoir les livres.</string>
+    <string name="sync_problem_secret_storage">Cet appareil n\'a pas pu enregistrer l\'autorisation de Google de façon sûre. La connexion n\'a pas été gardée.</string>
+    <string name="sync_problem_failed">La synchronisation a échoué. Votre bibliothèque n\'a pas été modifiée par cet échec&#160;; une nouvelle tentative sera faite.</string>
+</resources>

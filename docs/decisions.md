@@ -67,12 +67,16 @@ embarquées proposées sont des **candidates**, et l'application le dit. C'est l
 ## 8. Google Drive : par le sélecteur du système
 
 C'est l'« option simple » de la conception : Drive apparaît dans le sélecteur de fichiers, sans compte dans Lectio. L'« option
-intégrée » (connexion Google, dossiers favoris) n'est pas réalisée.
+intégrée » (connexion Google, dossiers favoris) n'est pas réalisée pour l'import. La synchronisation, elle, relie un compte
+Google, mais ne voit que son propre dossier (voir 28).
 
 ## 9. Sauvegarde chiffrée à la place de la synchronisation
 
 La synchronisation entre appareils (feuille de route, version 3) supposerait un serveur. À la place : un export chiffré par mot
 de passe (AES-256-GCM, clé dérivée par PBKDF2), que l'on peut déposer dans Drive et réimporter sur un autre téléphone.
+
+Depuis la version 0.4.13, les livres, la position de lecture et les réglages se synchronisent par le Drive de la personne, sans
+serveur de Lectio (voir 28). La sauvegarde chiffrée reste le seul moyen d'emporter les questions, les fiches et l'historique.
 
 ## 10. Une seule clé de signature, deux APK
 
@@ -797,8 +801,111 @@ exposants et les indices des cellules sont du texte ordinaire. Un tableau prend 
 qui n'est pas toujours là où la page l'imprime. Une liste numérotée dans des cases (une liste à cocher) peut encore être prise
 pour un tableau à deux colonnes.
 
-## 28. Ce que cette version ne fait pas
+## 28. Synchronisation : un dossier dans le Drive de la personne, et rien d'autre
+
+**Ce qui était demandé.** Retrouver ses livres et sa configuration sur son téléphone, sa tablette et ses autres appareils sans
+rien réimporter, en n'utilisant qu'un dossier créé dans le compte Google de la personne.
+
+**Pas de serveur, pas de bibliothèque Google.** Lectio parle à Google Drive par son interface web (API REST, version 3) avec
+OkHttp. Il ne demande qu'une permission, `drive.file` : l'application voit les fichiers qu'elle a créés elle-même, depuis
+n'importe quel appareil de la personne, et rien d'autre de son Drive. Google Play Services, qui offre une connexion plus
+confortable, est une bibliothèque propriétaire (voir 6) : elle n'est pas liée.
+
+**La connexion se fait par un code.** Sans Play Services, Google n'accepte plus qu'une application Android reçoive la réponse
+par une adresse à elle (les « schémas d'URI personnalisés » sont refusés pour les clients Android). Le parcours que Google
+documente encore pour une application sans bibliothèque, et qui autorise `drive.file`, est celui des « téléviseurs et
+périphériques à saisie limitée » : Lectio affiche un code court, la personne le saisit sur google.com/device (sur le même
+appareil ou sur un autre) et accepte ; l'application ne voit jamais son mot de passe. L'autorisation reçue est gardée chiffrée
+par le coffre de clés du téléphone, comme la clé d'API (voir 4), avec une clé à elle.
+
+**Les identifiants de l'application.** Google exige que l'application soit déclarée dans un projet Google Cloud (un « client
+OAuth »). Le dépôt est public et n'en contient pas : ils viennent de l'environnement au moment de la compilation
+(`LECTIO_GOOGLE_CLIENT_ID`, `LECTIO_GOOGLE_CLIENT_SECRET`), comme la clé de signature (voir 10). Une version compilée sans eux
+les demande à la personne, dans les réglages, avec les étapes pour les créer. Pour une application installée, ce « code
+secret » ne protège rien (Google le dit lui-même) : il désigne l'application, pas un compte.
+
+**Ce qui est dans le dossier.** Un dossier « Lectio », retrouvé par une marque privée que Drive attache au fichier, pas par
+son nom : la personne peut le renommer ou le déplacer. Dedans, pour chaque document : une archive du livre (son texte, ses
+images, sa couverture, son fichier d'origine, les traductions et les repères IA déjà enregistrés), écrite une fois ; et un
+petit fichier d'état (titre, langue, type, « terminé », position, blocs déjà vus). Plus un fichier pour les réglages et le
+dictionnaire de prononciation. Pas de fichier d'index commun : deux appareils qui écrivent en même temps ne peuvent se marcher
+dessus que sur un seul document, et la fusion répare.
+
+**La fusion.** Chaque appareil garde, pour chaque fichier, ce sur quoi il était d'accord avec le dossier la dernière fois. Ce
+qu'un seul côté a changé depuis est gardé, quel qu'il soit. Les blocs vus s'additionnent. La position suit cette même règle, et
+non « la date la plus récente » : ouvrir un livre le date, même sans y avancer, et un appareil resté en arrière, sur lequel on
+a seulement rouvert le livre, renverrait sinon son ancienne position par-dessus la page atteinte ailleurs. Le fichier d'état
+porte donc deux dates : celle de la dernière ouverture, et celle où la position a réellement bougé, qui voyage avec elle d'un
+appareil à l'autre et départage deux appareils qui ont tous deux avancé. Ce n'est pas non plus « la plus avancée » : on peut
+être revenu en arrière exprès, et ce retour est un déplacement comme un autre. Quand les
+deux côtés ont changé la même chose, l'appareil qui a lu en dernier l'emporte pour un document, et l'appareil en main pour un
+réglage. Quand rien ne dit lequel a lu en dernier
+(un livre jamais ouvert, renommé des deux côtés), les deux appareils appliquent la même règle arbitraire et tombent d'accord,
+au lieu de garder chacun le sien et de se réécrire sans fin. Un appareil qui se connecte pour la première fois prend les
+réglages du dossier : c'est ce pour quoi on le connecte. Ce que la personne fait pendant qu'une synchronisation échange avec
+Drive (renommer un livre, avancer dans sa lecture, ajouter un mot au dictionnaire) n'est jamais défait par elle : la
+synchronisation suivante l'envoie. Chaque fusion s'écrit dans cet ordre : le dossier d'abord, l'appareil ensuite, la mémoire
+de l'accord en dernier. Interrompue après la première étape, la synchronisation suivante retrouve dans le dossier ce qu'elle
+allait prendre ; dans l'autre ordre, l'appareil tiendrait une valeur venue d'ailleurs sans le savoir, et la prendrait pour un
+changement fait ici.
+
+**Ce qui ne voyage pas.** Les voix (elles tiennent aux moteurs de chaque appareil), les notes montrées une seule fois, l'accord
+pour l'envoi de texte à l'IA, l'interrupteur des repères automatiques et le choix de ne traduire que sur l'appareil (donnés
+appareil par appareil, voir 20 et 25 : un autre appareil ne doit pas pouvoir lever un « n'envoie pas mon texte »), la clé d'API.
+
+**Deux appareils qui n'ont pas la même version.** C'est le cas ordinaire le jour d'une mise à jour. Un réglage, ou une valeur de
+réglage, qu'une version plus récente a écrit et que cet appareil ne connaît pas se lit ici comme la valeur par défaut. L'appareil
+ne l'a pas changé pour autant : il ne sait que ne pas le montrer. Il note donc, à chaque accord avec le dossier, ce qu'il tenait
+lui-même à ce moment ; ce que la personne a changé ici est la différence avec cela, non avec le dossier. Sans cette distinction,
+l'appareil en retard d'une mise à jour renverrait sa lecture appauvrie par-dessus les réglages des autres. De même, ce qu'une
+version plus récente range dans le fichier d'état d'un livre est réécrit tel quel. Un fichier d'un format plus récent est
+laissé intact et l'écran le dit ; un fichier qui n'en est plus un (coupé, modifié à la main) est remplacé par ce que
+l'appareil possède.
+
+**Les suppressions.** Un livre supprimé sur un appareil est supprimé sur les autres, et son archive va dans la corbeille de
+Drive, où elle reste récupérable trente jours. Rien n'est jamais supprimé sur un appareil par déduction : il faut qu'un autre
+appareil ait écrit, exprès, « supprimé », et que cet appareil-ci ait déjà synchronisé ce document. Un dossier vidé ou jeté dans
+Drive fait tout renvoyer ; il ne vide pas la bibliothèque. La trace d'une suppression est une marque sur le fichier d'état,
+qu'une écriture ordinaire ne touche pas : une position de lecture envoyée au même instant par un autre appareil ne l'efface
+pas. Dans le doute (un appareil qui a perdu la mémoire de ce qu'il avait synchronisé), un livre supprimé ailleurs revient
+plutôt que de disparaître ici.
+
+**Se déconnecter.** L'appareil oublie son autorisation et ce qu'il savait du dossier ; la bibliothèque et le dossier restent.
+Lectio ne demande pas à Google de révoquer l'accès : pour Google l'autorisation est unique par personne et par application,
+quel que soit l'appareil, et la révoquer ici déconnecterait tous les autres. Pour retirer l'accès partout, on supprime
+l'application depuis son compte Google.
+
+**Quand.** À l'ouverture de l'application, et quand on la quitte (par une tâche de WorkManager, car le système peut arrêter le
+processus aussitôt ; une seule tâche attend le réseau, quel que soit le nombre de fois où l'on a quitté l'application). Les
+livres n'empruntent que le Wi-Fi, sauf choix contraire ; les positions et les réglages, de quelques kilo-octets, passent
+partout. Un envoi coupé par le réseau reprend là où Drive s'était arrêté, tant que la synchronisation en cours continue ; il
+n'est abandonné qu'après plusieurs échecs de suite sans qu'un octet de plus soit passé. Un livre reçu est comparé à la taille
+et à l'empreinte que Drive annonce avant d'entrer dans la bibliothèque ; un livre dont l'archive est abîmée est compté,
+signalé, et n'arrête pas les autres. Une synchronisation que l'on arrête (déconnexion, fin de la tâche de fond) coupe la
+requête en cours sur-le-champ.
+
+**Écarts et limites.** La conception parlait d'une synchronisation « facultative et chiffrée » : elle est facultative, mais les
+fichiers du dossier ne sont pas chiffrés par un mot de passe. Ils sont protégés par le compte Google de la personne, comme ses
+autres fichiers ; un mot de passe à saisir sur chaque appareil, et dont la perte rend la copie illisible, a paru un prix trop
+élevé pour une première version. Les séances, les questions, les fiches de révision et le journal de Flux ne sont pas
+synchronisés : ils ne sont dans le dossier d'aucune façon, et la sauvegarde chiffrée (voir 9) reste le moyen de les emporter.
+Les traductions faites après l'envoi d'un livre ne rejoignent pas son archive. La tâche de fond dispose d'une dizaine de minutes :
+une grande bibliothèque finit de partir application ouverte, et un livre dont l'envoi est interrompu par l'arrêt de la tâche
+ou de l'application repart de son début la fois suivante. Drive n'offre pas d'écriture « seulement si personne n'a écrit
+depuis » : deux appareils qui écrivent le même petit fichier au même instant se recouvrent, et c'est la fusion de la
+synchronisation suivante qui répare. Un livre resté ouvert à l'écran n'est pas déplacé par une position venue d'ailleurs : si
+l'on ouvre un livre dans les toutes premières secondes après le lancement, avant que la synchronisation ait rapporté la page
+atteinte sur l'autre appareil, et que l'on y lit, c'est la position de l'appareil en main qui l'emporte (les passages vus
+ailleurs restent marqués). La bibliothèque elle-même ne garde pas la date où la position a bougé : la synchronisation la
+déduit de son dernier accord avec le dossier, si bien qu'un aller-retour à la page de départ passe pour « pas bougé », et
+qu'un déplacement suivi d'une simple réouverture est daté de cette réouverture ; entre deux appareils qui ont tous deux avancé
+depuis leur dernier accord, cela peut donner la position de l'un pour celle de l'autre. Tous finissent d'accord dans tous
+les cas. Tant que le projet Google Cloud est en mode « Test », Google fait expirer l'autorisation au
+bout de sept jours. Enfin, rien de tout cela n'a encore échangé avec le vrai Google : la connexion et Drive sont vérifiés contre
+un serveur simulé, d'après la documentation.
+
+## 29. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.
-- Voix cloud, connexion Google intégrée, synchronisation (voir 7, 8, 9).
+- Voix cloud, import par une connexion Google intégrée, synchronisation des fiches et de l'historique (voir 7, 8, 9, 28).

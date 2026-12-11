@@ -27,6 +27,12 @@ version en libre accès). Formats : EPUB 2 et 3, PDF texte, PDF scanné (reconna
 mode lecture, texte et Markdown. Les livres protégés par DRM ne sont pas ouverts, et Lectio n'essaie pas de contourner la
 protection.
 
+**Retrouver ses livres sur ses autres appareils** — en reliant votre compte Google, vos livres, l'endroit où vous vous êtes
+arrêté et vos réglages se synchronisent entre votre téléphone, votre tablette et vos autres appareils, sans rien réimporter.
+Tout est rangé dans un dossier « Lectio » de votre propre Drive ; l'application ne voit que ce dossier, et aucun serveur de
+Lectio n'existe. La connexion se fait par un code à saisir sur la page de Google. Les questions, les fiches et l'historique ne
+sont pas synchronisés : la sauvegarde chiffrée les emporte.
+
 **Recevoir une suggestion** — l'application reconnaît le type de document (article scientifique, manuel, rapport, essai, récit),
 sa longueur et sa structure. Vous indiquez votre objectif (*trier*, *comprendre*, *retenir*) et le temps disponible ; elle
 propose une méthode et explique pourquoi. Vous pouvez toujours la modifier. Pour un roman : aucune technique, car les études
@@ -108,9 +114,14 @@ affichée comme un score.
 
 ## Vie privée
 
-Vos documents restent sur le téléphone. Pas de compte, pas de statistiques d'usage, pas de publicité. Les rappels sont
+Vos documents restent sur le téléphone, sauf si vous reliez votre compte Google pour la synchronisation : ils sont alors
+aussi copiés dans un dossier « Lectio » de votre propre Google Drive, le seul endroit de votre Drive que l'application peut
+voir, avec votre position de lecture et vos réglages. Ces copies ne sont pas chiffrées par un mot de passe : elles sont
+protégées par votre compte Google. Vous déconnecter, ou désinstaller l'application, ne les efface pas : supprimez le dossier
+dans Drive. Pas de compte Lectio, pas de serveur de Lectio, pas de statistiques d'usage, pas de publicité. Les rappels sont
 programmés sur le téléphone, sans serveur. Le réseau ne sert que lorsque vous le demandez : importer un lien, télécharger une
-voix ou un modèle, ou utiliser l'IA cloud si vous l'avez activée vous-même (désactivée par défaut, avec votre propre clé).
+voix ou un modèle, synchroniser avec votre Drive si vous l'avez relié, ou utiliser l'IA cloud si vous l'avez activée vous-même
+(désactivée par défaut, avec votre propre clé).
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
 et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
 sur lequel vous appuyez longuement pour en demander la traduction. Quand la voix lit la traduction, le passage qu'elle

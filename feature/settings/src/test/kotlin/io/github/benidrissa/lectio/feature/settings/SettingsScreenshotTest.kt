@@ -23,6 +23,10 @@ import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.PronunciationEntry
 import io.github.benidrissa.lectio.model.ReaderFont
 import io.github.benidrissa.lectio.model.ReaderSettings
+import io.github.benidrissa.lectio.model.SyncAccount
+import io.github.benidrissa.lectio.model.SyncLinking
+import io.github.benidrissa.lectio.model.SyncReport
+import io.github.benidrissa.lectio.model.SyncState
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.model.VoiceEngine
 import io.github.benidrissa.lectio.model.VoiceGender
@@ -199,6 +203,29 @@ class SettingsScreenshotTest {
                 PronunciationEntry(3, "St. Hilaire", "Saint Hilaire", "fr"),
             )
         shoot("pronunciation_entries", SettingsPage.PRONUNCIATION, graph)
+    }
+
+    @Test
+    fun sync() = shoot("sync", SettingsPage.SYNC)
+
+    @Test
+    fun syncWaitingForTheCode() {
+        val graph = FakeGraph()
+        graph.sync.current.value = SyncState(loaded = true, hasClient = true, linking = SyncLinking("GQVQ-JKEC", "https://www.google.com/device"))
+        shoot("sync_code", SettingsPage.SYNC, graph)
+    }
+
+    @Test
+    fun syncLinked() {
+        val graph = FakeGraph()
+        graph.sync.current.value =
+            SyncState(
+                loaded = true,
+                hasClient = true,
+                account = SyncAccount("lectrice@example.org", "Une lectrice"),
+                lastReport = SyncReport(at = 1_797_000_000_000, documents = 12, sent = 2, received = 1, waitingForWifi = 3),
+            )
+        shoot("sync_linked", SettingsPage.SYNC, graph)
     }
 
     @Test
