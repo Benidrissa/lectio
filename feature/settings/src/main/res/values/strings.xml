@@ -282,7 +282,7 @@
         <item>sherpa-onnx</item>
         <item>ONNX Runtime</item>
         <item>espeak-ng (données de prononciation)</item>
-        <item>Voix Piper et Kokoro</item>
+        <item>Voix Piper, Kokoro et Pocket TTS (Kyutai)</item>
         <item>PdfBox-Android</item>
         <item>Tesseract4Android et tessdata</item>
         <item>LiteRT-LM</item>

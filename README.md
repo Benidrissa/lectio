@@ -167,9 +167,10 @@ et Android 14.
 
 ## Licence
 
-[GPL-3.0](LICENSE). Composants libres utilisés : sherpa-onnx et ONNX Runtime, espeak-ng, voix Piper et Kokoro (licences propres
-à chaque voix, affichées dans l'application), PdfBox-Android, Tesseract, LiteRT-LM, jsoup, OkHttp, Apache Commons Compress,
-Zoomable (net.engawapg.lib, licence Apache-2.0, pour l'image ouverte en grand), AndroidX, Jetpack Compose, Media3, Kotlin.
+[GPL-3.0](LICENSE). Composants libres utilisés : sherpa-onnx et ONNX Runtime, espeak-ng, voix Piper, Kokoro et Pocket TTS
+(Kyutai) (licences propres à chaque voix, affichées dans l'application), PdfBox-Android, Tesseract, LiteRT-LM, jsoup, OkHttp,
+Apache Commons Compress, Zoomable (net.engawapg.lib, licence Apache-2.0, pour l'image ouverte en grand), AndroidX, Jetpack
+Compose, Media3, Kotlin.
 
 ---
 

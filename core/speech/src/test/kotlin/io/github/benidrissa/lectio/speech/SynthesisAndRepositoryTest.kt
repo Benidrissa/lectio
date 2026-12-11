@@ -63,11 +63,13 @@ class SherpaSynthesiserTest {
     private class FakeModel(val rate: Int = 24_000, val frames: Int = 12_000, val failure: Throwable? = null) : LoadedTts {
         override val sampleRate: Int = rate
         val calls = mutableListOf<Pair<String, Int>>()
+        val clips = mutableListOf<File?>()
         var released = false
 
-        override fun generate(text: String, speakerId: Int): FloatArray {
+        override fun generate(text: String, speakerId: Int, referenceClip: File?): FloatArray {
             failure?.let { throw it }
             calls += text to speakerId
+            clips += referenceClip
             return FloatArray(frames) { 0.1f }
         }
 
@@ -143,6 +145,46 @@ class SherpaSynthesiserTest {
             s.synthesise(voice("piper-fr_FR-upmc-pierre"), "Deux.", out)
             assertEquals(1, loader.models.size)
             assertEquals(listOf("Un." to 0, "Deux." to 1), (loader.models[0] as FakeModel).calls)
+        }
+
+    @Test
+    fun `a Pocket voice speaks like its recording, from cleaned text, and both voices share the model`() =
+        runTest {
+            val dir = install("pocket-fr-int8")
+            val loader = FakeLoader { FakeModel(rate = 24_000) }
+            val s = synth(loader)
+            val out = File(temp.root, "o.wav")
+            s.synthesise(voice("pocket-fr-estelle"), "« Bonjour » (dit-elle) : on commence", out)
+            s.synthesise(voice("pocket-fr-fabien"), "deux.", out)
+            assertEquals(1, loader.models.size)
+            val model = loader.models.single() as FakeModel
+            assertEquals(listOf("Bonjour dit-elle , on commence." to 0, "Deux." to 0), model.calls)
+            assertEquals(listOf(File(dir, "voices/estelle.wav"), File(dir, "voices/fabien.wav")), model.clips)
+            val pocket = loader.configs.single().model.pocket
+            assertEquals(File(dir, "lm_main.int8.onnx").path, pocket.lmMain)
+            assertEquals(File(dir, "token_scores.json").path, pocket.tokenScoresJson)
+        }
+
+    @Test
+    fun `a Pocket sentence with nothing to say is a short silence, without loading the model`() =
+        runTest {
+            install("pocket-fr-int8")
+            val loader = FakeLoader { FakeModel() }
+            val out = File(temp.root, "o.wav")
+            synth(loader).synthesise(voice("pocket-fr-estelle"), " « – » ", out)
+            assertTrue(loader.models.isEmpty())
+            assertEquals(100L, Wav.parse(out)?.durationMs)
+        }
+
+    @Test
+    fun `the other families are given no recording`() =
+        runTest {
+            install("piper-fr_FR-siwis-medium")
+            val loader = FakeLoader { FakeModel() }
+            synth(loader).synthesise(voice("piper-fr_FR-siwis-medium"), "« Un » : deux", File(temp.root, "o.wav"))
+            val model = loader.models.single() as FakeModel
+            assertEquals(listOf(null), model.clips)
+            assertEquals(listOf("« Un » : deux" to 0), model.calls)
         }
 
     @Test

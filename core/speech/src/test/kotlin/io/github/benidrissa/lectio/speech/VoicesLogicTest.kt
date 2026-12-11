@@ -159,10 +159,20 @@ class VoiceCatalogueTest {
         for (p in VoiceCatalogue.packages) {
             assertTrue(p.id, p.archiveBytes > 1_000_000 && p.unpackedBytes >= p.archiveBytes / 2)
             assertTrue(p.id, Regex("[0-9a-f]{64}").matches(p.sha256))
-            assertTrue(p.id, p.url.startsWith("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/") && p.url.endsWith(".tar.bz2"))
+            val host =
+                if (p.family == EngineFamily.POCKET) VoiceCatalogue.POCKET_BASE + "/" else "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+            assertTrue(p.id, p.url.startsWith(host) && p.url.endsWith(".tar.bz2"))
             assertEquals(p.url.substringAfterLast('/'), p.archiveRoot + ".tar.bz2")
             assertTrue(p.id, p.modelFile in p.requiredFiles && p.tokensFile in p.requiredFiles)
-            assertTrue(p.id, p.requiredFiles.any { it == "${p.dataDir}/phontab" })
+            if (p.family == EngineFamily.POCKET) {
+                val files = p.pocket
+                assertNotNull(p.id, files)
+                with(files!!) {
+                    for (f in listOf(lmMain, lmFlow, encoder, decoder, textConditioner, vocab, tokenScores)) assertTrue(f, f in p.requiredFiles)
+                }
+            } else {
+                assertTrue(p.id, p.requiredFiles.any { it == "${p.dataDir}/phontab" })
+            }
             assertTrue(p.id, p.sampleRate in 16_000..48_000)
             if (p.family == EngineFamily.KOKORO) {
                 assertNotNull(p.voicesFile)
@@ -177,6 +187,11 @@ class VoiceCatalogueTest {
             assertTrue(v.id, v.gender != VoiceGender.UNKNOWN)
             val pack = VoiceCatalogue.packageOf(v)
             if (pack?.family == EngineFamily.KOKORO) assertTrue("${v.id} needs its espeak language", v.espeakLanguage.isNotBlank())
+            if (pack?.family == EngineFamily.POCKET) {
+                assertTrue("${v.id} needs its recording", v.referenceClip.endsWith(".wav") && v.referenceClip in pack.requiredFiles)
+            } else {
+                assertEquals(v.id, "", v.referenceClip)
+            }
         }
     }
 
@@ -189,6 +204,8 @@ class VoiceCatalogueTest {
                 "piper-fr_FR-upmc-medium" to "e9830a331a16f6cc5ef3116a287065e015d3495c3f56b974889a266da7f89a7f",
                 "piper-fr_FR-tom-medium" to "3d8258ef8466b5d5f2cc46c06e1415d3d01c9cbaeed8b6d5b3d152073672472c",
                 "kokoro-multi-lang-v1_0-int8" to "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653",
+                // Not from a checksum file (the Hugging Face repository has none): sha256sum of the download of 2026-12-11.
+                "pocket-fr-int8" to "e8ade9d1043dfec6e5d0e85770171cf5363d2def53196e9c19dbb1624095f9ef",
             )
         for ((id, sha) in expected) assertEquals(id, sha, VoiceCatalogue.pack(id)?.sha256)
     }
@@ -231,6 +248,25 @@ class VoiceCatalogueTest {
         assertEquals("cpu", config.model.provider)
         assertEquals("", config.model.kokoro.model)
         assertEquals(1, config.maxNumSentences)
+    }
+
+    @Test
+    fun `the Pocket configuration names its seven files and nothing of the other families`() {
+        val voice = VoiceCatalogue.voice("pocket-fr-fabien")!!
+        val pack = VoiceCatalogue.packageOf(voice)!!
+        val config = SherpaConfigs.configFor(pack, voice, File("/d/p"), 4)
+        val p = config.model.pocket
+        assertEquals("/d/p/lm_main.int8.onnx", p.lmMain)
+        assertEquals("/d/p/lm_flow.int8.onnx", p.lmFlow)
+        assertEquals("/d/p/encoder.onnx", p.encoder)
+        assertEquals("/d/p/decoder.onnx", p.decoder)
+        assertEquals("/d/p/text_conditioner.onnx", p.textConditioner)
+        assertEquals("/d/p/vocab.json", p.vocabJson)
+        assertEquals("/d/p/token_scores.json", p.tokenScoresJson)
+        assertEquals(4, config.model.numThreads)
+        assertEquals("", config.model.vits.model)
+        assertEquals("", config.model.kokoro.model)
+        assertEquals("voices/fabien.wav", voice.referenceClip)
     }
 
     @Test

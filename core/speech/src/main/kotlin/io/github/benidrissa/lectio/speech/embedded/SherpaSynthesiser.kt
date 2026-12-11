@@ -1,15 +1,18 @@
 package io.github.benidrissa.lectio.speech.embedded
 
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsPocketModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import io.github.benidrissa.lectio.model.AudioError
 import io.github.benidrissa.lectio.model.VoiceInfo
 import io.github.benidrissa.lectio.speech.audio.SynthesisException
 import io.github.benidrissa.lectio.speech.audio.Synthesiser
 import io.github.benidrissa.lectio.speech.audio.Wav
+import io.github.benidrissa.lectio.speech.audio.WavSamples
 import io.github.benidrissa.lectio.speech.catalog.CatalogueVoice
 import io.github.benidrissa.lectio.speech.catalog.EngineFamily
 import io.github.benidrissa.lectio.speech.catalog.ModelPackage
@@ -30,7 +33,11 @@ import java.io.IOException
 internal interface LoadedTts {
     val sampleRate: Int
 
-    fun generate(text: String, speakerId: Int): FloatArray
+    /**
+     * The samples of [text]. [referenceClip] is given for a model that speaks like a recording instead of by speaker number
+     * (Pocket): the model then takes that voice, and [speakerId] is ignored.
+     */
+    fun generate(text: String, speakerId: Int, referenceClip: File?): FloatArray
 
     fun release()
 }
@@ -47,7 +54,24 @@ internal object SherpaLoader : TtsLoader {
         return object : LoadedTts {
             override val sampleRate: Int = tts.sampleRate()
 
-            override fun generate(text: String, speakerId: Int): FloatArray = tts.generate(text, speakerId, 1.0f).samples
+            /** The clips read so far: read once, then given to every sentence (sherpa-onnx also caches what it computes from them). */
+            private val clips = HashMap<String, WavSamples>()
+
+            override fun generate(text: String, speakerId: Int, referenceClip: File?): FloatArray {
+                if (referenceClip == null) return tts.generate(text, speakerId, 1.0f).samples
+                val clip =
+                    clips.getOrPut(referenceClip.path) {
+                        Wav.readSamples(referenceClip) ?: throw IOException("unreadable voice recording ${referenceClip.name}")
+                    }
+                val generation =
+                    GenerationConfig(
+                        referenceAudio = clip.samples,
+                        referenceSampleRate = clip.sampleRate,
+                        numSteps = SherpaConfigs.POCKET_DECODE_STEPS,
+                        extra = mapOf("temperature" to SherpaConfigs.POCKET_TEMPERATURE),
+                    )
+                return tts.generateWithConfig(text, generation).samples
+            }
 
             override fun release() = tts.release()
         }
@@ -56,6 +80,14 @@ internal object SherpaLoader : TtsLoader {
 
 /** The sherpa-onnx configuration of each family, with the values that were checked in its sources and in the archives. */
 internal object SherpaConfigs {
+    /**
+     * Pocket's generation settings: Kyutai's defaults (`default_parameters.py` of pocket_tts 4.0.1: one decode step, temperature
+     * 0.3; the French model's `pocket.json` also says 0.3). sherpa-onnx's own default is 5 steps: on the computer that was 35 %
+     * slower for the same sentences (real-time factor 1.56 against 1.16).
+     */
+    const val POCKET_DECODE_STEPS = 1
+    const val POCKET_TEMPERATURE = "0.3"
+
     fun configFor(pack: ModelPackage, voice: CatalogueVoice, dir: File, threads: Int): OfflineTtsConfig {
         fun path(relative: String) = File(dir, relative).path
         val model =
@@ -84,6 +116,25 @@ internal object SherpaConfigs {
                         debug = false,
                         provider = "cpu",
                     )
+
+                EngineFamily.POCKET -> {
+                    val files = requireNotNull(pack.pocket) { "${pack.id} has no Pocket files" }
+                    OfflineTtsModelConfig(
+                        pocket =
+                            OfflineTtsPocketModelConfig(
+                                lmFlow = path(files.lmFlow),
+                                lmMain = path(files.lmMain),
+                                encoder = path(files.encoder),
+                                decoder = path(files.decoder),
+                                textConditioner = path(files.textConditioner),
+                                vocabJson = path(files.vocab),
+                                tokenScoresJson = path(files.tokenScores),
+                            ),
+                        numThreads = threads,
+                        debug = false,
+                        provider = "cpu",
+                    )
+                }
             }
         return OfflineTtsConfig(model = model, maxNumSentences = 1, silenceScale = 0.2f)
     }
@@ -113,12 +164,20 @@ internal class SherpaSynthesiser(
     override suspend fun synthesise(voice: VoiceInfo, text: String, target: File) {
         val entry = VoiceCatalogue.voice(voice.id) ?: throw SynthesisException(AudioError.VOICE_FAILED, "unknown voice ${voice.id}")
         val pack = VoiceCatalogue.packageOf(entry) ?: throw SynthesisException(AudioError.VOICE_FAILED, "unknown model of ${voice.id}")
+        val pocket = pack.family == EngineFamily.POCKET
+        val spoken = if (pocket) PocketText.prepare(text) else text
+        if (pocket && spoken.isEmpty()) {
+            // Nothing a voice can say (a lone dash or bracket): a short silence, not an error, so that reading goes on.
+            writeSilence(target, pack.sampleRate)
+            return
+        }
         mutex.withLock {
             idleJob?.cancel()
             val (samples, rate) =
                 try {
                     val engine = loadFor(pack, entry)
-                    val generated = withContext(Dispatchers.Default) { engine.generate(text, entry.speakerId) }
+                    val clip = if (pocket) File(packageDir(pack.id), entry.referenceClip) else null
+                    val generated = withContext(Dispatchers.Default) { engine.generate(spoken, entry.speakerId, clip) }
                     generated to engine.sampleRate
                 } catch (e: CancellationException) {
                     throw e
@@ -144,8 +203,17 @@ internal class SherpaSynthesiser(
         }
     }
 
+    private suspend fun writeSilence(target: File, sampleRate: Int) {
+        try {
+            withContext(Dispatchers.IO) { Wav.writePcm16(target, FloatArray(sampleRate / 10), sampleRate) }
+        } catch (e: IOException) {
+            throw SynthesisException(AudioError.STORAGE_FULL, e.message ?: "cannot write the sentence", e)
+        }
+    }
+
     private suspend fun loadFor(pack: ModelPackage, entry: CatalogueVoice): LoadedTts {
         // A Kokoro model serves all its voices but needs its espeak language to be the one of the voice: that is part of the key.
+        // A Pocket model serves all its voices too: the voice is the clip given with each sentence, so it is not part of the key.
         val key = pack.id + "|" + entry.espeakLanguage
         loaded?.let { if (loadedKey == key) return it }
         dropLoaded()

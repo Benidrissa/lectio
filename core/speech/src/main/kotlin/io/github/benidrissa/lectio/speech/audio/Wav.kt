@@ -24,6 +24,9 @@ internal data class WavInfo(
         get() = if (sampleRate <= 0 || frameBytes <= 0) 0L else dataLength * 1000L / (sampleRate.toLong() * frameBytes)
 }
 
+/** Samples read from a WAV file, first channel only. */
+internal class WavSamples(val samples: FloatArray, val sampleRate: Int)
+
 /** Reads and writes the little WAV files that the voices produce and the player plays. Plain Java I/O, no Android. */
 internal object Wav {
     private const val HEADER_BYTES = 44
@@ -38,6 +41,41 @@ internal object Wav {
         }
 
     fun durationMs(file: File): Long? = parse(file)?.durationMs
+
+    private const val FORMAT_FLOAT = 3
+
+    /** Above this, a file is not a voice clip: it is refused rather than read into memory. */
+    private const val MAX_SAMPLE_BYTES = 32L * 1024 * 1024
+
+    /**
+     * The samples of a WAV file as floats in [-1, 1], with its rate: 16-bit PCM or 32-bit float (the clips of the Pocket voices are
+     * float), first channel only. Null for any other format, a damaged file, or one larger than [MAX_SAMPLE_BYTES].
+     */
+    fun readSamples(file: File): WavSamples? {
+        val info = parse(file) ?: return null
+        val pcm16 = info.bitsPerSample == 16 && (info.formatTag == FORMAT_PCM || info.formatTag == FORMAT_EXTENSIBLE)
+        val float32 = info.bitsPerSample == 32 && (info.formatTag == FORMAT_FLOAT || info.formatTag == FORMAT_EXTENSIBLE)
+        if (!pcm16 && !float32) return null
+        if (info.channels <= 0 || info.sampleRate <= 0 || info.dataLength > MAX_SAMPLE_BYTES) return null
+        val frames = (info.dataLength / info.frameBytes).toInt()
+        if (frames <= 0) return null
+        val bytes = ByteArray(frames * info.frameBytes)
+        try {
+            RandomAccessFile(file, "r").use {
+                it.seek(info.dataOffset)
+                it.readFully(bytes)
+            }
+        } catch (_: IOException) {
+            return null
+        }
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val samples =
+            FloatArray(frames) { i ->
+                val at = i * info.frameBytes
+                if (pcm16) buffer.getShort(at) / 32768f else buffer.getFloat(at).coerceIn(-1f, 1f)
+            }
+        return WavSamples(samples, info.sampleRate)
+    }
 
     private fun u16(b: ByteArray, at: Int): Int = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
 

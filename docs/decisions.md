@@ -108,6 +108,11 @@ Depuis sa version 2.0.0, sherpa-onnx n'embarque plus espeak-ng : les voix Piper 
 français en phonèmes sans un composant fourni par l'application. Lectio utilise donc la 1.13.8, dernière version qui le fait,
 épinglée strictement dans `core/speech`.
 
+Pocket TTS (Kyutai), ajouté le 11 décembre 2026, tourne aussi avec la 1.13.8 : il lit des lettres, pas des phonèmes, et n'a
+pas besoin d'espeak-ng. La version officielle de sherpa-onnx n'existe qu'en anglais. Le paquet français vient donc d'une
+conversion faite par un tiers, publiée sur Hugging Face. Lectio la télécharge à une version fixée et vérifie son empreinte
+SHA-256. Elle a été essayée sur ordinateur avec la 1.13.8, jamais encore sur un téléphone.
+
 ## 13. Version publiée non allégée, pour l'instant
 
 La version publiée n'est pas encore réduite par R8 : une réduction qui supprimerait une classe recherchée par son nom depuis le
