@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Règles de confidentialité — Lectio</title>
+<meta name="description" content="Ce que l'application Lectio fait, et ne fait pas, de vos données, y compris avec Google Drive.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<p class="kicker"><a href="./">Lectio</a></p>
+<h1>Règles de confidentialité</h1>
+<p class="lead">Ce que Lectio fait, et ne fait pas, de vos données.</p>
+<p>Dernière mise à jour : 11 décembre 2026.</p>
+</header>
+<main>
+<h2>En bref</h2>
+<ul>
+<li>Pas de compte Lectio, pas de serveur de Lectio, pas de statistiques d'usage, pas de publicité.</li>
+<li>Vos documents sont traités sur votre appareil. Ils n'en sortent que si vous le demandez : synchronisation avec votre propre Google Drive, ou extraits envoyés à un fournisseur d'IA si vous activez l'IA cloud avec votre propre clé.</li>
+<li>Avec Google Drive, Lectio ne voit que le dossier qu'il a créé lui-même.</li>
+</ul>
+
+<h2>Qui publie Lectio</h2>
+<p>Lectio est un logiciel libre (licence GPL-3.0) publié par son auteur sur GitHub, dans le dépôt <a href="https://github.com/Benidrissa/lectio">Benidrissa/lectio</a>. L'auteur n'exploite aucun service en ligne pour l'application et ne reçoit aucune donnée des personnes qui l'utilisent. Pour toute question, ouvrez un <a href="https://github.com/Benidrissa/lectio/issues">ticket sur GitHub</a>.</p>
+
+<h2>Ce qui reste sur votre appareil</h2>
+<p>Les documents que vous importez, votre position de lecture, vos questions, vos fiches de révision, votre historique et vos réglages sont enregistrés dans l'espace privé de l'application, sur votre appareil. Les rappels sont programmés sur l'appareil, sans serveur. Pour tout effacer de l'appareil, supprimez vos documents dans la bibliothèque ou désinstallez l'application. Si vous avez relié Google Drive, lisez d'abord la partie suivante : supprimer un livre le supprime aussi de votre Drive et de vos autres appareils, et désinstaller l'application laisse le dossier « Lectio » dans votre Drive.</p>
+
+<h2 id="drive">Synchronisation avec Google Drive (facultative)</h2>
+<p>La synchronisation est désactivée tant que vous n'avez pas relié un compte Google dans Réglages › Synchronisation.</p>
+<p><strong>Ce que Lectio demande à Google.</strong> Une seule permission, appelée <code>drive.file</code> : voir et gérer les fichiers que l'application a créés elle-même dans votre Drive. Lectio n'a aucun accès à vos autres fichiers, à vos courriels, à vos contacts ni à votre agenda. Il lit aussi l'adresse et le nom du compte relié, pour vous montrer à quel compte l'appareil est connecté.</p>
+<p><strong>Ce que Lectio y enregistre.</strong> Dans un dossier « Lectio » de votre propre Drive :</p>
+<ul>
+<li>pour chaque livre ou document, une archive qui porte son titre dans son nom et contient son texte, ses images, sa couverture, son fichier d'origine, et les traductions et les « repères IA » déjà enregistrés ;</li>
+<li>pour chaque livre, un petit fichier d'état : titre, langue, type, position de lecture, passages déjà vus, dates de dernière ouverture et de fin de lecture ;</li>
+<li>un fichier de réglages : vos réglages, votre dictionnaire de prononciation, le modèle de l'appareil qui les a écrits en dernier et la date.</li>
+</ul>
+<p>Votre clé d'API, vos accords pour l'IA cloud, vos questions, vos fiches et votre historique n'y sont pas. Ces fichiers ne sont pas chiffrés par un mot de passe : ils sont protégés par votre compte Google, comme vos autres fichiers.</p>
+<p><strong>Ce que Lectio en fait.</strong> Il ne s'en sert que pour vous rendre vos livres, votre position et vos réglages sur vos autres appareils. Les échanges ont lieu directement entre votre appareil et Google ; rien n'est envoyé à un serveur de Lectio (il n'en existe pas). Lectio ne vend pas ces données, ne s'en sert pas pour de la publicité et ne s'en sert pas pour entraîner des modèles.</p>
+<p><strong>Partage.</strong> Ces données ne sont partagées avec personne, à une exception près, qui dépend de vous : si vous activez l'IA cloud et l'utilisez sur un livre, des extraits de ce livre sont envoyés au fournisseur d'IA, que le livre vienne de l'appareil ou du dossier synchronisé (voir « IA cloud » plus bas). L'usage que ce fournisseur en fait relève de ses propres conditions.</p>
+<p>L'utilisation par Lectio des informations reçues des API Google respecte le <a href="https://developers.google.com/terms/api-services-user-data-policy">Règlement sur les données utilisateur dans les services d'API Google</a>, y compris ses exigences d'utilisation limitée.</p>
+<p><strong>Ce qui est gardé sur l'appareil.</strong> L'autorisation que Google délivre est conservée sur votre appareil, chiffrée par le coffre de clés d'Android. L'adresse et le nom du compte relié y sont notés pour l'affichage. Lectio ne voit jamais votre mot de passe Google.</p>
+<p><strong>Retirer l'accès, effacer.</strong></p>
+<ul>
+<li>« Se déconnecter », dans Réglages › Synchronisation, fait oublier l'autorisation à cet appareil. Vos livres restent sur l'appareil et dans votre Drive.</li>
+<li>Pour retirer l'accès de Lectio sur tous vos appareils, supprimez-le dans votre compte Google, à la page <a href="https://myaccount.google.com/connections">des applications et services tiers</a>.</li>
+<li>Pour effacer les copies, supprimez le dossier « Lectio » dans Google Drive. Se déconnecter ou désinstaller l'application ne le supprime pas.</li>
+<li>Un livre supprimé sur un appareil est supprimé sur les autres à la synchronisation suivante ; son archive reste trente jours dans la corbeille de Google Drive. Un petit fichier qui dit seulement « supprimé », sans le titre, reste dans le dossier pour que vos autres appareils le sachent, jusqu'à ce que vous supprimiez le dossier.</li>
+</ul>
+
+<h2>IA cloud (facultative)</h2>
+<p>Les fonctions d'IA cloud sont désactivées par défaut. Elles ne fonctionnent qu'avec votre propre clé d'API, que vous saisissez vous-même ; la clé est conservée chiffrée sur l'appareil. Quand vous les utilisez, des extraits de ce que vous lisez sont envoyés au fournisseur d'IA (Anthropic), sous les conditions de celui-ci :</p>
+<ul>
+<li>la traduction envoie le passage affiché, avec le titre du document, celui de la section, le type du document, les paragraphes qui précèdent et ceux qui suivent, et les termes déjà traduits ; tant que « Traduire quelques pages d'avance » est activé (c'est le réglage par défaut), elle envoie aussi les trois ou quatre pages qui suivent ; quand la voix lit la traduction, les passages qu'elle prépare sont envoyés de la même façon, y compris écran éteint ; un appui long sur un mot envoie ce mot et sa phrase ;</li>
+<li>le tuteur envoie le passage affiché, le titre du document, celui de la section et vos messages, seulement quand vous lui écrivez ;</li>
+<li>les « repères IA » du survol envoient la page où vous êtes en entier, et la suivante si vous allumez leur mode automatique ;</li>
+<li>la création de questions envoie les passages concernés ;</li>
+<li>la comparaison de votre rappel envoie les idées du passage et le texte que vous avez écrit ou dicté.</li>
+</ul>
+<p>Cela vaut pour tous vos documents, y compris ceux que la synchronisation a rapportés de votre Drive. Rien n'est envoyé tant que vous n'avez pas activé ces fonctions.</p>
+
+<h2>Autres usages du réseau</h2>
+<ul>
+<li><strong>Importer un lien ou un DOI</strong> : l'application contacte le site que vous indiquez et les serveurs qui hébergent ses images ; pour un DOI, elle interroge doi.org, Crossref, OpenAlex, Semantic Scholar, Europe PMC et arXiv, puis l'éditeur ou le dépôt qui héberge la version en libre accès.</li>
+<li><strong>Télécharger une voix ou un modèle</strong> : depuis les sites qui les hébergent (GitHub, Hugging Face). Rien de ce que vous lisez n'y est envoyé.</li>
+</ul>
+<p>Comme pour toute connexion, ces sites voient l'adresse IP de votre appareil.</p>
+
+<h2>Micro et notifications</h2>
+<p>Le micro ne sert qu'à la dictée, quand vous la lancez. Elle passe par la reconnaissance vocale du système Android, sur l'appareil quand celui-ci le permet ; sinon, c'est le service vocal de votre téléphone qui traite votre voix, selon ses propres règles. Les notifications servent aux commandes de la lecture à voix haute, aux rappels que vous avez acceptés et, le temps de votre accord sur la page de Google, à la connexion à Google Drive.</p>
+
+<h2>Modifications</h2>
+<p>Si ces règles changent, cette page est mise à jour, avec sa date. Son historique est public dans le dépôt de l'application.</p>
+</main>
+<footer>
+<p><a href="./">Lectio</a> · <a href="conditions.html">Conditions d'utilisation</a> · <a href="https://github.com/Benidrissa/lectio">GitHub</a></p>
+</footer>
+</body>
+</html>
