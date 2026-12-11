@@ -5,95 +5,101 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.FormBody
 import okhttp3.Call
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 /**
- * The Google client the app presents itself as: an OAuth client of the kind « TVs and Limited Input devices », created in a
- * Google Cloud project. For an installed app its "secret" protects nothing (Google says so itself): it only names the app.
+ * The Google client the app presents itself as: an OAuth client of the kind « Desktop app », created in a Google Cloud project.
+ * For an installed app its "secret" protects nothing (Google says so itself): it only names the app.
  */
 internal data class GoogleClient(val id: String, val secret: String)
 
-/** Google's answer to "a person wants to link this app": the code they must type, where, and how long it stays good. */
-internal data class DeviceCode(
-    val deviceCode: String,
-    val userCode: String,
-    val verificationUrl: String,
-    val expiresInSeconds: Long,
-    val intervalSeconds: Long,
+/** What the app keeps between the page it sends the browser to and the answer the browser brings back. */
+internal class SignInRequest(
+    /** Google's page, with all it has to know in its address. */
+    val url: String,
+    /** Where Google's page sends the browser back: said again, word for word, when the code is exchanged. */
+    val redirectUri: String,
+    /** Comes back with the answer. An answer without it was not asked for by this app. */
+    val state: String,
+    /** The kept half of the proof that whoever exchanges the code is whoever asked for it (PKCE, RFC 7636). */
+    val verifier: String,
 )
 
-internal sealed interface Poll {
-    /** The person has not answered yet. */
-    data object Pending : Poll
-
-    /** Asked too often: wait longer between two questions. */
-    data object SlowDown : Poll
-
-    data object Denied : Poll
-
-    data object Expired : Poll
-
-    class Granted(val accessToken: String, val expiresInSeconds: Long, val refreshToken: String?) : Poll
-}
+/** What Google gives once the person has agreed: the access for now, and the authorisation that renews it. */
+internal class Granted(val accessToken: String, val expiresInSeconds: Long, val refreshToken: String?)
 
 internal class AccessToken(val token: String, val expiresInSeconds: Long)
 
 internal class AuthException(val problem: SyncProblem, message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
- * Google's sign-in for apps without a browser of their own (OAuth 2.0 "device authorization grant", RFC 8628), over plain HTTPS.
+ * Google's sign-in for an installed app, over plain HTTPS (OAuth 2.0 "authorization code" with PKCE, RFC 8252).
  *
- * It is the one sign-in Google documents for an app that links no Google library and that still allows the `drive.file`
- * permission: the redirect to a custom address is no longer accepted for Android clients, and Google Play Services is not free
- * software (see docs/decisions.md, 28). The person types a short code on Google's own page; the app never sees their password.
+ * The person answers on Google's own page, in the phone's browser: the app never sees their password. The page sends the browser
+ * back to an address on the phone itself ([LoopbackDoor]) with a code, and the code is exchanged here for the access. No Google
+ * library is linked: Google Play Services is not free software (see docs/decisions.md, 6 and 28).
  */
 internal class GoogleAuth(
     private val http: Call.Factory,
-    private val deviceCodeUrl: String = "https://oauth2.googleapis.com/device/code",
+    private val authorisationUrl: String = "https://accounts.google.com/o/oauth2/v2/auth",
     private val tokenUrl: String = "https://oauth2.googleapis.com/token",
+    private val random: SecureRandom = SecureRandom(),
 ) {
     private class Answer(val code: Int, val json: JsonObject)
 
-    suspend fun requestCode(client: GoogleClient): DeviceCode {
-        val answer = post(deviceCodeUrl, "client_id" to client.id, "scope" to SCOPE)
-        if (answer.code !in 200..299) throw refusal(answer)
-        val deviceCode = answer.json.text("device_code")
-        val userCode = answer.json.text("user_code")
-        if (deviceCode == null || userCode == null) throw AuthException(SyncProblem.FAILED, "Google sent no code")
-        return DeviceCode(
-            deviceCode = deviceCode,
-            userCode = userCode,
-            verificationUrl = answer.json.text("verification_url") ?: answer.json.text("verification_uri") ?: DEFAULT_VERIFICATION_URL,
-            expiresInSeconds = answer.json.long("expires_in") ?: 1800,
-            intervalSeconds = (answer.json.long("interval") ?: 5).coerceIn(1, 60),
-        )
+    /**
+     * The page to open in the browser for this linking. [email] is what the person typed as their Google address, if anything:
+     * the page then opens on that account instead of asking which one. Nothing is sent by this call.
+     */
+    fun request(client: GoogleClient, redirectUri: String, email: String?): SignInRequest {
+        val state = randomText(STATE_BYTES)
+        val verifier = randomText(VERIFIER_BYTES)
+        val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+        val url =
+            authorisationUrl.toHttpUrl().newBuilder()
+                .addQueryParameter("client_id", client.id)
+                .addQueryParameter("redirect_uri", redirectUri)
+                .addQueryParameter("response_type", "code")
+                .addQueryParameter("scope", SCOPE)
+                .addQueryParameter("code_challenge", challenge)
+                .addQueryParameter("code_challenge_method", "S256")
+                .addQueryParameter("state", state)
+                // An authorisation that lasts, and the question put again each time: a device linked a second time gets its own.
+                .addQueryParameter("access_type", "offline")
+                .addQueryParameter("prompt", "consent")
+                .apply { if (!email.isNullOrBlank()) addQueryParameter("login_hint", email.trim()) }
+                .build()
+        return SignInRequest(url.toString(), redirectUri, state, verifier)
     }
 
-    /** Asks whether the person has typed the code and agreed. */
-    suspend fun poll(client: GoogleClient, deviceCode: String): Poll {
+    /** Exchanges the code the browser brought back for the access. The code is good once, and for a few minutes. */
+    suspend fun exchange(client: GoogleClient, request: SignInRequest, code: String): Granted {
         val answer =
             post(
                 tokenUrl,
                 "client_id" to client.id,
                 "client_secret" to client.secret,
-                "device_code" to deviceCode,
-                "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                "code" to code,
+                "code_verifier" to request.verifier,
+                "grant_type" to "authorization_code",
+                "redirect_uri" to request.redirectUri,
             )
         if (answer.code in 200..299) {
             val token = answer.json.text("access_token") ?: throw AuthException(SyncProblem.FAILED, "Google sent no token")
-            return Poll.Granted(token, answer.json.long("expires_in") ?: 3600, answer.json.text("refresh_token"))
+            // Google's page lets the person agree without ticking the access to Drive: what they gave then is of no use here.
+            val scopes = answer.json.text("scope")
+            if (scopes != null && SCOPE !in scopes.split(' ')) throw AuthException(SyncProblem.DENIED, "The access to Drive was not given")
+            return Granted(token, answer.json.long("expires_in") ?: 3600, answer.json.text("refresh_token"))
         }
-        return when (answer.json.text("error")) {
-            "authorization_pending" -> Poll.Pending
-            // Asked too often, under whichever name Google says it.
-            "slow_down", "rate_limit_exceeded", "polling_too_frequently" -> Poll.SlowDown
-            "access_denied" -> Poll.Denied
-            "expired_token", "invalid_grant" -> Poll.Expired
-            else -> throw refusal(answer)
-        }
+        // Google does not take the code (too old, already used): linking has to start again. refusal() says so as a plain failure.
+        throw refusal(answer)
     }
 
     /** A new access token from the saved authorisation. [SyncProblem.SIGNED_OUT] when Google no longer accepts it. */
@@ -118,7 +124,7 @@ internal class GoogleAuth(
         val error = answer.json.text("error")
         val problem =
             when {
-                error == "invalid_client" || error == "unauthorized_client" || error == "invalid_scope" -> SyncProblem.BAD_CLIENT
+                error == "invalid_client" || error == "unauthorized_client" || error == "invalid_scope" || error == "redirect_uri_mismatch" -> SyncProblem.BAD_CLIENT
                 answer.code >= 500 || answer.code == 429 -> SyncProblem.OFFLINE
                 else -> SyncProblem.FAILED
             }
@@ -151,10 +157,17 @@ internal class GoogleAuth(
 
     private fun JsonObject.long(key: String): Long? = (get(key) as? JsonPrimitive)?.content?.toLongOrNull()
 
+    private fun randomText(bytes: Int): String = base64Url(ByteArray(bytes).also { random.nextBytes(it) })
+
+    private fun base64Url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
     companion object {
         /** The only permission asked for: the files the app itself created. Nothing else of the person's Drive can be read. */
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
-        const val DEFAULT_VERIFICATION_URL = "https://www.google.com/device"
+
+        // 128 bits that nobody can guess; and a verifier of 64 characters (the rule allows 43 to 128).
+        private const val STATE_BYTES = 16
+        private const val VERIFIER_BYTES = 48
     }
 }
 
@@ -205,7 +218,7 @@ internal class GoogleSession(
         }
 
     /** Takes the token Google gave at the end of a linking, so that the first requests do not ask for another. */
-    suspend fun adopt(granted: Poll.Granted) =
+    suspend fun adopt(granted: Granted) =
         lock.withLock {
             access = granted.accessToken
             expiresAt = clock() + granted.expiresInSeconds * 1000

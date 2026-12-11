@@ -15,6 +15,13 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
 
+    <!--
+        While the person is on Google's page linking their account, the app must stay awake to hear the browser come back: a
+        service they can see, for those few minutes only (see SyncLinkingService).
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <!-- The microphone is only for dictation: the app is fully usable without one. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -82,7 +89,24 @@
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="text/x-markdown" />
             </intent-filter>
+
+            <!--
+                The way back from Google's page, at the end of linking an account: the browser is sent to an address that only
+                this app opens, which brings it back to the front. The address carries nothing and nothing is read from it.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+            </intent-filter>
         </activity>
+
+        <!-- Awake while the person answers on Google's page; nothing can start it from outside the app. -->
+        <service
+            android:name=".sync.SyncLinkingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- The two actions of a reminder. Only the app's own pending intents reach it. -->
         <receiver

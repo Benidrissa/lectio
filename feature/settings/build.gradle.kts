@@ -28,6 +28,8 @@ android {
 dependencies {
     implementation(project(":core:ui"))
     implementation(libs.androidx.core.ktx)
+    // Google's sign-in page opens in a tab of the phone's own browser (Apache-2.0; see docs/decisions.md, 28).
+    implementation(libs.androidx.browser)
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)
 

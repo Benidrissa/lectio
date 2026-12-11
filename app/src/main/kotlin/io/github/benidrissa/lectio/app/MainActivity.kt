@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         // Brought back from the list of recent apps: the intent is the old one, already taken.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        // The browser coming back from Google's page: the app is in front again, which was all it was for. Any page of the
+        // browser can send this address, so nothing it carries is read.
+        if (IncomingIntents.isReturnFromSignIn(intent, packageName)) return
         IncomingIntents.tab(intent)?.let { pendingTab = it }
         IncomingIntents.importRequest(intent)?.let { pendingImport = it }
     }

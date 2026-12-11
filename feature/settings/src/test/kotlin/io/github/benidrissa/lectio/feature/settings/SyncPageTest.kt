@@ -1,6 +1,6 @@
 package io.github.benidrissa.lectio.feature.settings
 
-import android.content.ClipboardManager
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsEnabled
@@ -23,7 +23,9 @@ import io.github.benidrissa.lectio.model.SyncReport
 import io.github.benidrissa.lectio.model.SyncState
 import io.github.benidrissa.lectio.model.SyncStep
 import io.github.benidrissa.lectio.testing.FakeGraph
+import io.github.benidrissa.lectio.testing.FakeSync
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -114,7 +116,7 @@ class SyncPageTest {
         compose.tap(SyncHowTag)
         compose.onNodeWithTag(SyncStepsTag).assertExists()
         compose.onNodeWithText("activez «${NB}Google Drive API${NB}»", substring = true).assertExists()
-        compose.onNodeWithText("de type «${NB}Téléviseurs et périphériques à saisie limitée${NB}»", substring = true).assertExists()
+        compose.onNodeWithText("de type «${NB}Application de bureau${NB}»", substring = true).assertExists()
         compose.onNodeWithText("en mode «${NB}Test${NB}», Google redemande la connexion tous les 7 jours", substring = true).assertExists()
         compose.onNodeWithText("ils ne donnent accès à rien sans votre accord sur la page de Google", substring = true).assertExists()
         compose.tap(SyncHowTag)
@@ -128,9 +130,48 @@ class SyncPageTest {
         compose.onNodeWithTag(SyncClientIdTag).assertDoesNotExist()
         compose.onNodeWithTag(SyncClientSecretTag).assertDoesNotExist()
         compose.onNodeWithTag(SyncHowTag).assertDoesNotExist()
+        // The address is a help, not a condition: without it Google asks which account.
+        compose.onNodeWithTag(SyncEmailTag).assertExists()
+        compose.onNodeWithText("Facultatif$NB: sans adresse, Google vous demande de choisir un compte.").assertExists()
         compose.onNodeWithTag(SyncConnectTag).assertIsEnabled()
         compose.tap(SyncConnectTag)
         assertEquals(listOf("connect"), sync.calls)
+    }
+
+    @Test
+    fun `the person gives their Google address and Google's page opens in the phone's browser`() {
+        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
+        open()
+        compose.onNodeWithText("Lectio ne voit jamais votre mot de passe", substring = true).assertExists()
+        type(SyncEmailTag, " lectrice@example.org ")
+        compose.tap(SyncConnectTag)
+        assertEquals(listOf("connect lectrice@example.org"), sync.calls)
+
+        // The page opened by itself, as a tab of the browser laid over the app.
+        val started = shadowOf(context as Application).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals(FakeSync.SIGN_IN_PAGE, started.dataString)
+        assertTrue(started.hasExtra("android.support.customtabs.extra.SESSION"))
+
+        compose.onNodeWithText("Autorisez Lectio sur la page de Google").assertExists()
+        compose.onNodeWithText("choisissez votre compte et acceptez que Lectio accède aux fichiers qu'il crée dans votre Drive", substring = true).assertExists()
+        compose.onNodeWithText("En attente de votre accord…").assertExists()
+        compose.onNodeWithTag(SyncConnectTag).assertDoesNotExist()
+        // A build with its own identifiers has no reason to speak of them.
+        compose.onNodeWithText("Application de bureau", substring = true).assertDoesNotExist()
+
+        // It opened once. The person closed it without answering: the button opens it again.
+        assertNull(shadowOf(context).nextStartedActivity)
+        compose.tap(SyncOpenGoogleTag)
+        assertEquals(FakeSync.SIGN_IN_PAGE, shadowOf(context).nextStartedActivity.dataString)
+    }
+
+    @Test
+    fun `a linking that already waits does not open Google's page again by itself`() {
+        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true, linking = SyncLinking(FakeSync.SIGN_IN_PAGE))
+        open()
+        compose.onNodeWithTag(SyncWaitingTag).assertExists()
+        assertNull(shadowOf(context as Application).nextStartedActivity)
     }
 
     @Test
@@ -145,40 +186,52 @@ class SyncPageTest {
     }
 
     @Test
-    fun `the code is shown with the page to type it on, and the page opens with the code copied`() {
-        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
+    fun `with identifiers typed by hand the wait says what an error on Google's page means`() {
+        sync.current.value = SyncState(loaded = true, hasClient = true, linking = SyncLinking(FakeSync.SIGN_IN_PAGE))
         open()
-        compose.tap(SyncConnectTag)
-
-        compose.onNodeWithTag(SyncCodeTag).assertTextContains("GQVQ-JKEC")
-        compose.onNodeWithText("Ouvrez google.com/device sur cet appareil ou sur un autre", substring = true).assertExists()
-        compose.onNodeWithText("En attente de votre accord…").assertExists()
-        compose.onNodeWithTag(SyncConnectTag).assertDoesNotExist()
-
-        compose.tap(SyncOpenGoogleTag)
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        assertEquals("GQVQ-JKEC", clipboard.primaryClip!!.getItemAt(0).text.toString())
-        val started = shadowOf(context as android.app.Application).nextStartedActivity
-        assertEquals(Intent.ACTION_VIEW, started.action)
-        assertEquals("https://www.google.com/device", started.dataString)
+        compose.onNodeWithText("Si Google affiche une erreur au lieu de vous demander votre accord", substring = true).assertExists()
+        compose.onNodeWithText("le client doit être du type «${NB}Application de bureau${NB}»", substring = true).assertExists()
     }
 
     @Test
-    fun `giving up while the code waits goes back to the connection`() {
-        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true, linking = SyncLinking("ABCD-EFGH", "https://www.google.com/device"))
+    fun `once the browser is back the page says that the rest needs nothing from the person`() {
+        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true, linking = SyncLinking(FakeSync.SIGN_IN_PAGE, answered = true))
         open()
-        compose.tap(SyncCancelTag)
-        assertEquals(listOf("cancel"), sync.calls)
-        compose.onNodeWithTag(SyncCodeTag).assertDoesNotExist()
+        compose.onNodeWithText("Google a répondu. Connexion en cours…").assertExists()
+        compose.onNodeWithTag(SyncOpenGoogleTag).assertDoesNotExist()
+        compose.onNodeWithText("En attente de votre accord…").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a phone without a browser is told so`() {
+        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
+        // Nothing on this phone opens a web page.
+        shadowOf(context as Application).checkActivities(true)
+        open()
+        compose.tap(SyncConnectTag)
+        compose.onNodeWithText("Aucun navigateur n'est disponible sur cet appareil$NB: la page de Google ne peut pas s'ouvrir.").assertExists()
+        // Waiting for an answer would be waiting for nothing: the linking is given up, and the page is back on the connection.
+        assertEquals(listOf("connect", "cancel"), sync.calls)
+        compose.onNodeWithTag(SyncWaitingTag).assertDoesNotExist()
         compose.onNodeWithTag(SyncConnectTag).assertIsEnabled()
     }
 
     @Test
-    fun `while Google is asked for a code the button waits`() {
+    fun `giving up while Google's page waits goes back to the connection`() {
+        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true, linking = SyncLinking(FakeSync.SIGN_IN_PAGE))
+        open()
+        compose.tap(SyncCancelTag)
+        assertEquals(listOf("cancel"), sync.calls)
+        compose.onNodeWithTag(SyncWaitingTag).assertDoesNotExist()
+        compose.onNodeWithTag(SyncConnectTag).assertIsEnabled()
+    }
+
+    @Test
+    fun `while Google's page is being prepared the button waits`() {
         sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true, starting = true)
         open()
         compose.onNodeWithTag(SyncConnectTag).assertIsNotEnabled()
-        compose.onNodeWithText("Demande d'un code à Google…").assertExists()
+        compose.onNodeWithText("Ouverture de la page de Google…").assertExists()
     }
 
     @Test
@@ -238,15 +291,17 @@ class SyncPageTest {
     @Test
     fun `identifiers that Google refused stay in the fields to be corrected`() {
         open()
+        type(SyncEmailTag, "lectrice@example.org")
         type(SyncClientIdTag, "123-abc.apps.googleusercontent.com")
         type(SyncClientSecretTag, "mauvais-code")
         compose.tap(SyncConnectTag)
-        // Google refuses them: the page is back on the connection, with what was typed.
+        // Google refuses them: the page is back on the connection, with what was typed, the address too.
         set { it.copy(linking = null, hasClient = false, failure = SyncFailure(SyncProblem.BAD_CLIENT, "Google ne reconnaît pas ces identifiants.")) }
         compose.onNodeWithTag(SyncClientIdTag).assertTextContains("123-abc.apps.googleusercontent.com")
+        compose.onNodeWithTag(SyncEmailTag).assertTextContains("lectrice@example.org")
         compose.onNodeWithTag(SyncConnectTag).assertIsEnabled()
         compose.tap(SyncConnectTag)
-        assertEquals(List(2) { "connect 123-abc.apps.googleusercontent.com mauvais-code" }, sync.calls)
+        assertEquals(List(2) { "connect lectrice@example.org 123-abc.apps.googleusercontent.com mauvais-code" }, sync.calls)
     }
 
     @Test

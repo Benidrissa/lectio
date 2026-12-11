@@ -33,6 +33,7 @@ import io.github.benidrissa.lectio.model.VoiceGender
 import io.github.benidrissa.lectio.model.VoiceInfo
 import io.github.benidrissa.lectio.model.VoiceStatus
 import io.github.benidrissa.lectio.testing.FakeGraph
+import io.github.benidrissa.lectio.testing.FakeSync
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -208,11 +209,19 @@ class SettingsScreenshotTest {
     @Test
     fun sync() = shoot("sync", SettingsPage.SYNC)
 
+    /** What the person sees in a build that carries its own Google identifiers: their address, and one button. */
     @Test
-    fun syncWaitingForTheCode() {
+    fun syncWithItsOwnIdentifiers() {
         val graph = FakeGraph()
-        graph.sync.current.value = SyncState(loaded = true, hasClient = true, linking = SyncLinking("GQVQ-JKEC", "https://www.google.com/device"))
-        shoot("sync_code", SettingsPage.SYNC, graph)
+        graph.sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
+        shoot("sync_connect", SettingsPage.SYNC, graph)
+    }
+
+    @Test
+    fun syncWaitingForGooglesPage() {
+        val graph = FakeGraph()
+        graph.sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true, linking = SyncLinking(FakeSync.SIGN_IN_PAGE))
+        shoot("sync_waiting", SettingsPage.SYNC, graph)
     }
 
     @Test

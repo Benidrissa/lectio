@@ -23,7 +23,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import java.io.File
@@ -43,6 +45,11 @@ internal class SyncTexts(
     private val of: (SyncProblem) -> String,
     val apiDisabled: String,
     val secretStorage: String,
+    /** A linking that did not go to its end, and one that could not reach Google: nothing is "tried again later" there. */
+    val linkFailed: String,
+    val linkOffline: String,
+    /** The pages shown to the browser when it comes back from Google. */
+    val pages: ReturnPages,
 ) {
     operator fun invoke(problem: SyncProblem): String = of(problem)
 
@@ -55,7 +62,7 @@ internal class SyncTexts(
                             SyncProblem.NOT_CONFIGURED -> R.string.sync_problem_not_configured
                             SyncProblem.BAD_CLIENT -> R.string.sync_problem_bad_client
                             SyncProblem.DENIED -> R.string.sync_problem_denied
-                            SyncProblem.CODE_EXPIRED -> R.string.sync_problem_code_expired
+                            SyncProblem.TIMED_OUT -> R.string.sync_problem_timed_out
                             SyncProblem.SIGNED_OUT -> R.string.sync_problem_signed_out
                             SyncProblem.OFFLINE -> R.string.sync_problem_offline
                             SyncProblem.DRIVE_FULL -> R.string.sync_problem_drive_full
@@ -66,6 +73,18 @@ internal class SyncTexts(
                 },
                 apiDisabled = context.getString(R.string.sync_problem_api_disabled),
                 secretStorage = context.getString(R.string.sync_problem_secret_storage),
+                linkFailed = context.getString(R.string.sync_link_failed),
+                linkOffline = context.getString(R.string.sync_link_offline),
+                pages =
+                    ReturnPages(
+                        doneTitle = context.getString(R.string.sync_return_done_title),
+                        doneText = context.getString(R.string.sync_return_done_text),
+                        refusedTitle = context.getString(R.string.sync_return_refused_title),
+                        refusedText = context.getString(R.string.sync_return_refused_text),
+                        strayTitle = context.getString(R.string.sync_return_stray_title),
+                        strayText = context.getString(R.string.sync_return_stray_text),
+                        back = context.getString(R.string.sync_return_back),
+                    ),
             )
     }
 }
@@ -93,8 +112,10 @@ class LectioSync internal constructor(
     private val clock: () -> Long,
     private val deviceName: String,
     private val scope: CoroutineScope,
-    /** The wait between two questions to Google while the person types the code. */
-    private val wait: suspend (millis: Long) -> Unit = { delay(it) },
+    /** Opens the address on the phone that Google's page sends the browser back to. */
+    private val door: () -> LoopbackDoor = { LoopbackDoor(texts.pages, returnUrl = null) },
+    /** How long the person is given to answer on Google's page. */
+    private val answerTimeoutMs: Long = ANSWER_TIMEOUT_MS,
 ) : SyncService {
     private val _state = MutableStateFlow(SyncState(builtInClient = builtIn != null, hasClient = builtIn != null))
     override val state: StateFlow<SyncState> = _state
@@ -139,20 +160,21 @@ class LectioSync internal constructor(
             }
         }
 
-    override fun connect(clientId: String?, clientSecret: String?) {
+    override fun connect(email: String?, clientId: String?, clientSecret: String?) {
         synchronized(jobs) {
             val previous = linkJob
             if (previous?.isActive == true) return
             linkJob =
                 scope.launch {
-                    // A linking that was just given up finishes putting things back before this one touches them.
-                    previous?.join()
-                    link(clientId?.trim().orEmpty(), clientSecret?.trim().orEmpty())
+                    // A linking that was just given up finishes putting things back before this one touches them. This one waits
+                    // for it even when it is given up in its turn: whoever comes next waits for this one, and so for all before.
+                    withContext(NonCancellable) { previous?.join() }
+                    link(email?.trim().orEmpty(), clientId?.trim().orEmpty(), clientSecret?.trim().orEmpty())
                 }
         }
     }
 
-    private suspend fun link(typedId: String, typedSecret: String) {
+    private suspend fun link(email: String, typedId: String, typedSecret: String) {
         ready.join()
         // Already linked, or being unlinked: there is nothing to link. (The screen does not offer it; a second touch could.)
         if (_state.value.account != null || leaving) return
@@ -169,21 +191,20 @@ class LectioSync internal constructor(
                 failed(SyncProblem.NOT_CONFIGURED)
                 return
             }
-            val code = auth.requestCode(client)
-            // Google knows this client: it is kept, so that the person does not type it again if they give up here.
-            if (builtIn == null) secrets.saveClient(client)
-            _state.update { it.copy(starting = false, hasClient = true, linking = SyncLinking(code.userCode, code.verificationUrl)) }
-
-            val granted = waitForAnswer(client, code) ?: return
+            val granted = signIn(client, email) ?: return
             val refreshToken = granted.refreshToken
             if (refreshToken == null) {
-                failed(SyncProblem.FAILED)
+                failed(SyncProblem.FAILED, texts.linkFailed)
                 return
             }
+            // Google took these identifiers: they are kept, so that the person does not type them again if what follows fails.
+            if (builtIn != null || secrets.saveClient(client)) _state.update { it.copy(hasClient = true) }
             // Whose Drive it is, asked with the access Google just gave: nothing is saved before the account is known, so that a
             // failure here leaves no authorisation behind for an account the screen does not show.
             session.adopt(granted)
             val account = remote.account()
+            // Given up while Google was answering: nothing is kept of it.
+            currentCoroutineContext().ensureActive()
             if (!secrets.saveAuthorisation(client, refreshToken)) {
                 // A key storage that refuses everything may have lost the identifiers too: the screen then asks for them again.
                 // It is told so with the failure, not after it: the screen never shows the one without the other.
@@ -200,53 +221,61 @@ class LectioSync internal constructor(
             _state.update { it.copy(starting = false, linking = null) }
             throw e
         } catch (e: AuthException) {
-            failed(e.problem)
+            failed(e.problem, whileLinking(e.problem))
         } catch (e: RemoteException) {
-            failed(problemOf(e), if (e.failure == RemoteFailure.NOT_ENABLED) texts.apiDisabled else null)
+            val problem = problemOf(e)
+            failed(problem, if (e.failure == RemoteFailure.NOT_ENABLED) texts.apiDisabled else whileLinking(problem))
         } catch (_: SecretStorageException) {
             failed(SyncProblem.FAILED, texts.secretStorage)
         } catch (_: Exception) {
-            failed(SyncProblem.FAILED)
+            failed(SyncProblem.FAILED, texts.linkFailed)
         } finally {
             if (!linked) {
                 // The access taken for the question above is not kept when linking did not go to its end; and whatever ended it,
-                // the screen is not left waiting for a code that will never come.
+                // the screen is not left waiting for an answer that will never come.
                 withContext(NonCancellable) { session.forget() }
                 _state.update { if (it.starting || it.linking != null) it.copy(starting = false, linking = null) else it }
             }
         }
     }
 
-    /** Asks Google, at the pace it set, until the person has answered or the code has expired. Null when linking is over without an account. */
-    private suspend fun waitForAnswer(client: GoogleClient, code: DeviceCode): Poll.Granted? {
-        var interval = code.intervalSeconds
-        val deadline = clock() + code.expiresInSeconds * 1000
-        while (true) {
-            wait(interval * 1000)
-            if (clock() >= deadline) {
-                failed(SyncProblem.CODE_EXPIRED)
-                return null
-            }
-            val poll =
-                try {
-                    auth.poll(client, code.deviceCode)
-                } catch (e: AuthException) {
-                    // A network that drops while the person is on Google's page is no reason to throw the code away.
-                    if (e.problem != SyncProblem.OFFLINE) throw e
-                    Poll.Pending
+    /**
+     * The sentence for a linking that stopped: the ones of a synchronisation promise another try, which a linking never makes by
+     * itself. Null where the ordinary sentence says it right.
+     */
+    private fun whileLinking(problem: SyncProblem): String? =
+        when (problem) {
+            // Also what Drive may answer when asked whose account it is: there is no "saved authorisation" yet to speak of, and
+            // no book was being sent.
+            SyncProblem.FAILED, SyncProblem.SIGNED_OUT, SyncProblem.DRIVE_FULL -> texts.linkFailed
+            SyncProblem.OFFLINE -> texts.linkOffline
+            else -> null
+        }
+
+    /**
+     * Sends the person to Google's page, in the phone's browser, and waits for the browser to bring their answer back to this
+     * phone. Null when linking is over without an access; the screen has then been told why.
+     *
+     * Nothing tells the app that the page was closed, or that Google showed an error instead of the question (identifiers of the
+     * wrong kind): the wait ends when the person gives up, or by itself after [answerTimeoutMs].
+     */
+    private suspend fun signIn(client: GoogleClient, email: String): Granted? {
+        return door().use { door ->
+            val request = auth.request(client, door.redirectUri, email.ifEmpty { null })
+            _state.update { it.copy(starting = false, linking = SyncLinking(request.url)) }
+            when (val answer = withTimeoutOrNull(answerTimeoutMs) { door.await(request.state) }) {
+                null -> {
+                    failed(SyncProblem.TIMED_OUT)
+                    null
                 }
-            when (poll) {
-                Poll.Pending -> Unit
-                Poll.SlowDown -> interval += 5
-                Poll.Denied -> {
-                    failed(SyncProblem.DENIED)
-                    return null
+                is BrowserAnswer.Refused -> {
+                    if (answer.error == "access_denied") failed(SyncProblem.DENIED) else failed(SyncProblem.FAILED, texts.linkFailed)
+                    null
                 }
-                Poll.Expired -> {
-                    failed(SyncProblem.CODE_EXPIRED)
-                    return null
+                is BrowserAnswer.Agreed -> {
+                    _state.update { current -> current.linking?.let { current.copy(linking = it.copy(answered = true)) } ?: current }
+                    auth.exchange(client, request, answer.code)
                 }
-                is Poll.Granted -> return poll
             }
         }
     }
@@ -422,11 +451,15 @@ class LectioSync internal constructor(
     companion object {
         private const val AUTO_GAP_MS = 2 * 60 * 1000L
 
+        /** Time enough to type a password and fetch a second proof, and not so much that the door stays open for nothing. */
+        private const val ANSWER_TIMEOUT_MS = 10 * 60 * 1000L
+
         /**
          * The real service. [clientId] and [clientSecret] are the Google client this build carries, or blank: the person then types
-         * one in the settings. [data] is only called when a pass runs.
+         * one in the settings. [returnUrl] is an address that opens this app: the browser is sent to it once the person has
+         * answered on Google's page, which brings the app back to the front. [data] is only called when a pass runs.
          */
-        fun create(context: Context, data: () -> LectioData, clientId: String?, clientSecret: String?): LectioSync {
+        fun create(context: Context, data: () -> LectioData, clientId: String?, clientSecret: String?, returnUrl: String? = null): LectioSync {
             val app = context.applicationContext
             // The HTTP client is built at the first request, off the main thread: this may be called while a screen is being drawn.
             val http by lazy {
@@ -441,6 +474,7 @@ class LectioSync internal constructor(
             val calls = Call.Factory { request -> http.newCall(request) }
             val secrets = SyncSecrets.open(app)
             val auth = GoogleAuth(calls)
+            val texts = SyncTexts.from(app)
             val clock = System::currentTimeMillis
             val session = GoogleSession(auth, secrets, clock)
             val builtIn = if (clientId.isNullOrBlank() || clientSecret.isNullOrBlank()) null else GoogleClient(clientId.trim(), clientSecret.trim())
@@ -454,12 +488,13 @@ class LectioSync internal constructor(
                 remote = DriveStore(calls, session, uploader = { request -> uploader.newCall(request) }),
                 ledgers = LedgerStore(File(app.filesDir, "sync/ledger.json")),
                 workDirectory = File(app.cacheDir, "sync"),
-                texts = SyncTexts.from(app),
+                texts = texts,
                 builtIn = builtIn,
                 unmetered = { isUnmetered(app) },
                 clock = clock,
                 deviceName = Build.MODEL.orEmpty(),
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("lectio-sync") + quiet),
+                door = { LoopbackDoor(texts.pages, returnUrl) },
             )
         }
 

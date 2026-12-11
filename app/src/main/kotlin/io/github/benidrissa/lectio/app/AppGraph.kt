@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.benidrissa.lectio.ai.LectioAi
 import io.github.benidrissa.lectio.app.notifications.GatedAudio
 import io.github.benidrissa.lectio.app.notifications.NotificationGate
+import io.github.benidrissa.lectio.app.sync.SyncLinkingService
 import io.github.benidrissa.lectio.coach.LectioCoach
 import io.github.benidrissa.lectio.data.LectioData
 import io.github.benidrissa.lectio.importer.LectioImporter
@@ -54,7 +55,13 @@ internal class AppGraph(
     private val gate: NotificationGate,
     /** The synchronisation over the storage it is given; tests leave the real one, which does nothing until an account is linked. */
     private val syncFactory: (() -> LectioData) -> LectioSync = { storage ->
-        LectioSync.create(context, storage, BuildConfig.GOOGLE_CLIENT_ID, BuildConfig.GOOGLE_CLIENT_SECRET)
+        LectioSync.create(
+            context,
+            storage,
+            BuildConfig.GOOGLE_CLIENT_ID,
+            BuildConfig.GOOGLE_CLIENT_SECRET,
+            returnUrl = SyncLinkingService.returnUrl(BuildConfig.APPLICATION_ID),
+        )
     },
     dataFactory: () -> LectioData = { LectioData.create(context) },
 ) : LectioGraph {

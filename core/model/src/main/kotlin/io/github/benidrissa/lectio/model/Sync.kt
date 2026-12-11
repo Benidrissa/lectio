@@ -7,10 +7,14 @@ import kotlinx.coroutines.flow.StateFlow
 data class SyncAccount(val email: String, val name: String? = null)
 
 /**
- * The person is linking their Google account: Google gave a short code, to be typed on its own page ([verificationUrl]), on this
- * phone or on any other device. The app waits until Google says the person agreed, refused, or let the code expire.
+ * The person is linking their Google account: Google's own page ([url]) is open in the phone's browser, where they choose the
+ * account and agree. The app waits for the browser to bring Google's answer back.
  */
-data class SyncLinking(val userCode: String, val verificationUrl: String)
+data class SyncLinking(
+    val url: String,
+    /** True once the browser has brought Google's answer back: what is left, the app does alone. */
+    val answered: Boolean = false,
+)
 
 /** What a synchronisation is doing, for the line under the spinner. */
 enum class SyncStep { PREPARING, SETTINGS, DOCUMENTS, RECEIVING, SENDING }
@@ -49,8 +53,8 @@ enum class SyncProblem {
     /** The person said no on Google's page. */
     DENIED,
 
-    /** The code was not typed in time. */
-    CODE_EXPIRED,
+    /** No answer came back from Google's page in time. */
+    TIMED_OUT,
 
     /** Google no longer accepts the saved authorisation (withdrawn, expired): the person has to link the account again. */
     SIGNED_OUT,
@@ -80,9 +84,9 @@ data class SyncState(
     val hasClient: Boolean = false,
     /** The linked account, or null. */
     val account: SyncAccount? = null,
-    /** True from the touch on "connect" until Google has answered with a code. */
+    /** True from the touch on "connect" until Google's page is ready to be opened. */
     val starting: Boolean = false,
-    /** The code that is waiting to be typed on Google's page. */
+    /** Google's page is waiting for the person's answer. */
     val linking: SyncLinking? = null,
     /** A synchronisation is running. */
     val progress: SyncProgress? = null,
@@ -103,12 +107,13 @@ interface SyncService {
     val state: StateFlow<SyncState>
 
     /**
-     * Starts linking a Google account. [clientId] and [clientSecret] are the identifiers the person typed, when the app has none of
-     * its own; null uses the ones already known. Returns at once: [SyncState.linking] then carries the code to type.
+     * Starts linking a Google account. [email] is the address the person typed, if any: Google's page opens on that account.
+     * [clientId] and [clientSecret] are the identifiers the person typed, when the app has none of its own; null uses the ones
+     * already known. Returns at once: [SyncState.linking] then carries the page to open in the phone's browser.
      */
-    fun connect(clientId: String? = null, clientSecret: String? = null)
+    fun connect(email: String? = null, clientId: String? = null, clientSecret: String? = null)
 
-    /** Gives up a linking that is waiting for the code. */
+    /** Gives up a linking that is waiting for the person's answer. */
     fun cancelConnect()
 
     /** Starts a synchronisation now, if an account is linked and none is running. */
@@ -129,7 +134,7 @@ interface SyncService {
 object NoSync : SyncService {
     override val state: StateFlow<SyncState> = MutableStateFlow(SyncState(loaded = true))
 
-    override fun connect(clientId: String?, clientSecret: String?) = Unit
+    override fun connect(email: String?, clientId: String?, clientSecret: String?) = Unit
 
     override fun cancelConnect() = Unit
 
