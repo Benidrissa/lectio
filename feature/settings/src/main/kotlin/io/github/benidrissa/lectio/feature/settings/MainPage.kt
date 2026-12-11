@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -45,6 +46,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.NudgeMode
+import io.github.benidrissa.lectio.model.SyncState
 import io.github.benidrissa.lectio.ui.LocalGraph
 import io.github.benidrissa.lectio.ui.languageNameAsTitle
 
@@ -60,6 +62,7 @@ private val Entries: List<SettingsPage> =
         SettingsPage.DISPLAY,
         SettingsPage.REMINDERS,
         SettingsPage.PRONUNCIATION,
+        SettingsPage.SYNC,
         SettingsPage.BACKUP,
         SettingsPage.SOURCES,
         SettingsPage.ABOUT,
@@ -74,6 +77,7 @@ private fun SettingsPage.icon(): ImageVector =
         SettingsPage.DISPLAY -> Icons.Outlined.Palette
         SettingsPage.REMINDERS -> Icons.Outlined.NotificationsActive
         SettingsPage.PRONUNCIATION -> Icons.Outlined.Spellcheck
+        SettingsPage.SYNC -> Icons.Outlined.CloudSync
         SettingsPage.BACKUP -> Icons.Outlined.Backup
         SettingsPage.SOURCES -> Icons.Outlined.Science
         SettingsPage.ABOUT, SettingsPage.MAIN -> Icons.Outlined.Info
@@ -88,6 +92,7 @@ private fun SettingsPage.titleRes(): Int =
         SettingsPage.DISPLAY -> R.string.settings_main_display
         SettingsPage.REMINDERS -> R.string.settings_main_reminders
         SettingsPage.PRONUNCIATION -> R.string.settings_main_pronunciation
+        SettingsPage.SYNC -> R.string.settings_main_sync
         SettingsPage.BACKUP -> R.string.settings_main_backup
         SettingsPage.SOURCES -> R.string.settings_main_sources
         SettingsPage.ABOUT, SettingsPage.MAIN -> R.string.settings_main_about
@@ -101,6 +106,7 @@ internal fun MainPage(onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
             factory = viewModelFactory { initializer { MainViewModel(graph.settings, graph.voices, graph.ai, graph.pronunciation) } },
         )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sync by graph.sync.state.collectAsStateWithLifecycle()
     val version = rememberAppVersion()
 
     PageScaffold(SettingsPage.MAIN, stringResource(R.string.settings_title), onBack) {
@@ -114,7 +120,7 @@ internal fun MainPage(onOpen: (SettingsPage) -> Unit, onBack: (() -> Unit)?) {
                 Entries.forEachIndexed { index, page ->
                     MainRow(
                         page = page,
-                        stateLine = if (state.loaded) stateLine(page, state, version) else "",
+                        stateLine = if (state.loaded) stateLine(page, state, sync, version) else "",
                         onClick = { onOpen(page) },
                     )
                     if (index != Entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -149,7 +155,7 @@ private fun MainRow(page: SettingsPage, stateLine: String, onClick: () -> Unit) 
 }
 
 @Composable
-private fun stateLine(page: SettingsPage, state: MainState, version: String?): String {
+private fun stateLine(page: SettingsPage, state: MainState, sync: SyncState, version: String?): String {
     val settings = state.settings
     return when (page) {
         SettingsPage.VOICES -> voicesLine(state.chosenVoices)
@@ -164,7 +170,15 @@ private fun stateLine(page: SettingsPage, state: MainState, version: String?): S
         SettingsPage.TRANSLATION ->
             stringResource(if (settings.translation.phoneOnly) R.string.settings_main_translation_phone else R.string.settings_main_translation_cloud)
         SettingsPage.PRIVACY ->
-            stringResource(if (settings.wifiOnlyDownloads) R.string.settings_main_privacy_wifi else R.string.settings_main_privacy_mobile)
+            stringResource(
+                when {
+                    // With an account linked, "your documents stay on this phone" would no longer be true.
+                    sync.account != null && settings.wifiOnlyDownloads -> R.string.settings_main_privacy_synced_wifi
+                    sync.account != null -> R.string.settings_main_privacy_synced_mobile
+                    settings.wifiOnlyDownloads -> R.string.settings_main_privacy_wifi
+                    else -> R.string.settings_main_privacy_mobile
+                },
+            )
         SettingsPage.DISPLAY ->
             stringResource(
                 R.string.settings_main_display_state,
@@ -194,6 +208,16 @@ private fun stateLine(page: SettingsPage, state: MainState, version: String?): S
             } else {
                 pluralStringResource(R.plurals.settings_main_pronunciation_count, state.dictionaryEntries, state.dictionaryEntries)
             }
+        SettingsPage.SYNC -> {
+            val account = sync.account
+            when {
+                !sync.loaded -> ""
+                account == null -> stringResource(R.string.settings_main_sync_off)
+                // Google may give neither an address nor a name: the line still says that an account is linked.
+                account.email.isBlank() && account.name.isNullOrBlank() -> stringResource(R.string.settings_main_sync_on_unnamed)
+                else -> stringResource(R.string.settings_main_sync_on, account.email.ifBlank { account.name.orEmpty() })
+            }
+        }
         SettingsPage.BACKUP -> stringResource(R.string.settings_main_backup_state)
         SettingsPage.SOURCES -> stringResource(R.string.settings_main_sources_state)
         SettingsPage.ABOUT ->

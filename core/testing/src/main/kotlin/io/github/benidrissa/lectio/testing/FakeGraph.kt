@@ -72,6 +72,9 @@ import io.github.benidrissa.lectio.model.SourceKind
 import io.github.benidrissa.lectio.model.SpeechItem
 import io.github.benidrissa.lectio.model.SpeechKind
 import io.github.benidrissa.lectio.model.Suggestion
+import io.github.benidrissa.lectio.model.SyncLinking
+import io.github.benidrissa.lectio.model.SyncService
+import io.github.benidrissa.lectio.model.SyncState
 import io.github.benidrissa.lectio.model.Technique
 import io.github.benidrissa.lectio.model.TimeBudget
 import io.github.benidrissa.lectio.model.TranslatedBlock
@@ -131,6 +134,7 @@ class FakeGraph(
     override val progress: FakeProgress = FakeProgress()
     override val backup: FakeBackup = FakeBackup()
     override val keySentences: MemoryKeySentenceStore = MemoryKeySentenceStore()
+    override val sync: FakeSync = FakeSync()
     override val translator: FakeTranslator =
         FakeTranslator { id ->
             // FakeDocuments never suspends: reading the content here is not blocking anything.
@@ -774,6 +778,47 @@ class FakeProgress : ProgressRepository {
         )
 
     override fun observe(): Flow<ProgressSummary> = summary
+}
+
+/**
+ * The synchronisation in memory: no account is linked until a test sets one in [current]. [connect] shows a code at once, as Google
+ * gives one; a test then sets the account, a progress or a failure itself. Every call is remembered in [calls], in order.
+ */
+class FakeSync(initial: SyncState = SyncState(loaded = true)) : SyncService {
+    val current = MutableStateFlow(initial)
+    override val state: StateFlow<SyncState> = current
+
+    /** "connect <id> <secret>", "cancel", "sync", "disconnect", "auto true", "wifi false". */
+    val calls = ArrayList<String>()
+
+    override fun connect(clientId: String?, clientSecret: String?) {
+        calls.add("connect ${clientId.orEmpty()} ${clientSecret.orEmpty()}".trim())
+        current.update { it.copy(hasClient = true, failure = null, linking = SyncLinking("GQVQ-JKEC", "https://www.google.com/device")) }
+    }
+
+    override fun cancelConnect() {
+        calls.add("cancel")
+        current.update { it.copy(starting = false, linking = null) }
+    }
+
+    override fun syncNow() {
+        calls.add("sync")
+    }
+
+    override suspend fun disconnect() {
+        calls.add("disconnect")
+        current.update { it.copy(account = null, lastReport = null, progress = null, failure = null) }
+    }
+
+    override suspend fun setAuto(on: Boolean) {
+        calls.add("auto $on")
+        current.update { it.copy(auto = on) }
+    }
+
+    override suspend fun setWifiOnly(on: Boolean) {
+        calls.add("wifi $on")
+        current.update { it.copy(wifiOnly = on) }
+    }
 }
 
 class FakeBackup : BackupService {

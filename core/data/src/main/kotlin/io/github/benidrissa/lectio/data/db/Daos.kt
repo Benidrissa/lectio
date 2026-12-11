@@ -71,6 +71,10 @@ internal interface DocumentDao {
     @Query("UPDATE documents SET title = :title WHERE id = :id")
     suspend fun setTitle(id: String, title: String)
 
+    // What the synchronisation brings from another device, in one write.
+    @Query("UPDATE documents SET title = :title, language = :language, docTypeOverride = :docTypeOverride, finishedAt = :finishedAt WHERE id = :id")
+    suspend fun setSynced(id: String, title: String, language: String, docTypeOverride: String?, finishedAt: Long?)
+
     @Query("SELECT bits FROM document_seen WHERE documentId = :id")
     suspend fun seenBits(id: String): ByteArray?
 

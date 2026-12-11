@@ -24,6 +24,7 @@ import io.github.benidrissa.lectio.model.ReviewRepository
 import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.SourceKind
+import io.github.benidrissa.lectio.model.SyncService
 import io.github.benidrissa.lectio.model.KeySentenceStore
 import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.VoiceRepository
@@ -31,6 +32,7 @@ import io.github.benidrissa.lectio.parsing.LectioParsers
 import io.github.benidrissa.lectio.quiz.LectioQuestionService
 import io.github.benidrissa.lectio.quiz.LectioRecallService
 import io.github.benidrissa.lectio.speech.LectioSpeech
+import io.github.benidrissa.lectio.sync.LectioSync
 import io.github.benidrissa.lectio.translate.LectioTranslator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,10 @@ import kotlinx.coroutines.flow.flowOn
 internal class AppGraph(
     private val context: Context,
     private val gate: NotificationGate,
+    /** The synchronisation over the storage it is given; tests leave the real one, which does nothing until an account is linked. */
+    private val syncFactory: (() -> LectioData) -> LectioSync = { storage ->
+        LectioSync.create(context, storage, BuildConfig.GOOGLE_CLIENT_ID, BuildConfig.GOOGLE_CLIENT_SECRET)
+    },
     dataFactory: () -> LectioData = { LectioData.create(context) },
 ) : LectioGraph {
     private val dataLazy = lazy(dataFactory)
@@ -79,6 +85,9 @@ internal class AppGraph(
     private val recallLazy = lazy { LectioRecallService(data.documents, data.recallStore, aiLazy.value) }
     private val audioLazy = lazy { GatedAudio(speechLazy.value.audio, gate) }
 
+    // Building it reads nothing of the library: the storage is only opened when a synchronisation runs.
+    private val syncLazy = lazy { syncFactory { data } }
+
     override val documents: DocumentRepository get() = data.documents
     override val importer: ImportService get() = importerImpl
     override val coach: Coach get() = coachLazy.value
@@ -96,6 +105,10 @@ internal class AppGraph(
     override val pronunciation: PronunciationRepository get() = data.pronunciation
     override val progress: ProgressRepository get() = data.progress
     override val backup: BackupService get() = data.backup
+    override val sync: SyncService get() = syncLazy.value
+
+    /** The synchronisation itself, for what the app starts on its own: a pass when it comes to the front, one when it has left. */
+    val synchronisation: LectioSync get() = syncLazy.value
 
     /** True once the language model's holder exists (it is not built just to be told to free its memory). */
     val isAiCreated: Boolean get() = aiLazy.isInitialized()

@@ -115,7 +115,7 @@ internal fun BackupContent(
     PageScaffold(SettingsPage.BACKUP, stringResource(R.string.settings_backup_title), onBack) {
         PageHeading(stringResource(R.string.settings_backup_heading))
         Paragraph(stringResource(R.string.settings_backup_intro))
-        InfoNote(stringResource(R.string.settings_backup_replaces_sync))
+        InfoNote(stringResource(R.string.settings_backup_beside_sync))
 
         SectionHeading(stringResource(R.string.settings_backup_export_title))
         SettingsCard {

@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 /** The pages of the settings. The app opens any of them directly: the reader opens [VOICES], the evidence badges open [SOURCES]. */
-enum class SettingsPage { MAIN, VOICES, AI, TRANSLATION, PRIVACY, DISPLAY, REMINDERS, PRONUNCIATION, BACKUP, SOURCES, ABOUT }
+enum class SettingsPage { MAIN, VOICES, AI, TRANSLATION, PRIVACY, DISPLAY, REMINDERS, PRONUNCIATION, SYNC, BACKUP, SOURCES, ABOUT }
 
 /** The back stack survives a rotation and the death of the process: it is saved as the names of the pages. */
 private val StackSaver =
@@ -59,6 +59,7 @@ fun SettingsHost(
             SettingsPage.DISPLAY -> DisplayPage(onBack = onBack)
             SettingsPage.REMINDERS -> RemindersPage(onBack = onBack)
             SettingsPage.PRONUNCIATION -> PronunciationPage(onBack = onBack)
+            SettingsPage.SYNC -> SyncPage(onBack = onBack)
             SettingsPage.BACKUP -> BackupPage(onBack = onBack)
             SettingsPage.SOURCES -> SourcesPage(onBack = onBack)
             SettingsPage.ABOUT -> AboutPage(onBack = onBack)

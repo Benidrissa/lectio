@@ -53,7 +53,7 @@ class SettingsHostTest {
         assertOn(SettingsPage.MAIN)
         compose.onNodeWithText("Réglages").assertIsDisplayed()
         val pages = SettingsPage.entries.filter { it != SettingsPage.MAIN }
-        assertEquals(10, pages.size)
+        assertEquals(11, pages.size)
         pages.forEach { compose.onNodeWithTag(mainRowTag(it)).assertExists() }
         // The state lines of the fake app: no voice chosen, rules without AI, the default theme and reminders.
         compose.onNodeWithText("Aucune voix choisie$NB: l'audio reste désactivé").assertExists()
@@ -61,6 +61,7 @@ class SettingsHostTest {
         compose.onNodeWithText("Système · texte à 100$NB%").assertExists()
         compose.onNodeWithText("Chaque jour à 18${NB}h, si des fiches sont à revoir").assertExists()
         compose.onNodeWithText("Aucune entrée").assertExists()
+        compose.onNodeWithText("Google Drive$NB: non connecté").assertExists()
         compose.onNodeWithText("Un fichier chiffré, sans serveur").assertExists()
         compose.onNodeWithText("Niveaux de preuve et références").assertExists()
     }

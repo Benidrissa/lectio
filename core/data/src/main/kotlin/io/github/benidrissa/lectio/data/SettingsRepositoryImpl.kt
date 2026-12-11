@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.benidrissa.lectio.data.sync.portable
+import io.github.benidrissa.lectio.data.sync.withDeviceOf
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.ReaderSettings
 import io.github.benidrissa.lectio.model.SettingsRepository
@@ -74,6 +76,28 @@ internal class SettingsRepositoryImpl(val store: DataStore<Preferences>) : Setti
         } catch (_: IOException) {
             // see update
         }
+    }
+
+    /**
+     * Takes the settings the synchronisation worked out, keeping what belongs to this device (see `portable`), and returns what
+     * is now stored, without what belongs to this device. Nothing is written, and null is returned, when the settings are no
+     * longer [expected]: the person changed one in the meantime.
+     */
+    suspend fun applySynced(expected: AppSettings, merged: AppSettings): AppSettings? {
+        var stored: AppSettings? = null
+        try {
+            store.edit { preferences ->
+                val local = decodeSettings(preferences[KEY])
+                if (local.portable() == expected) {
+                    val next = merged.withDeviceOf(local).sanitized()
+                    preferences[KEY] = encodeSettings(next)
+                    stored = next.portable()
+                }
+            }
+        } catch (_: IOException) {
+            return null
+        }
+        return stored
     }
 
     companion object {

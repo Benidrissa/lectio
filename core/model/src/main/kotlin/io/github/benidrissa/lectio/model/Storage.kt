@@ -217,4 +217,7 @@ interface LectioGraph {
 
     /** Where the sentences an AI chose for the skim mode are kept, document by document. */
     val keySentences: KeySentenceStore
+
+    /** The synchronisation of the library through the person's Google Drive. Until the app wires `:core:sync`, nothing synchronises. */
+    val sync: SyncService get() = NoSync
 }

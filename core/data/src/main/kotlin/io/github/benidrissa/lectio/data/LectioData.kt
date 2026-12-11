@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import io.github.benidrissa.lectio.data.backup.BackupCrypto
 import io.github.benidrissa.lectio.data.backup.BackupServiceImpl
 import io.github.benidrissa.lectio.data.db.LectioDatabase
+import io.github.benidrissa.lectio.data.sync.LibrarySync
 import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.KeySentenceStore
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
@@ -46,6 +48,8 @@ class LectioData private constructor(
     val backup: BackupService,
     /** The sentences an AI chose for the skim mode, kept in each document's directory. */
     val keySentences: KeySentenceStore,
+    /** The library as the synchronisation reads and changes it. It never uses the network itself. */
+    val sync: LibrarySync,
     internal val database: LectioDatabase,
     private val scope: CoroutineScope,
     private val tracker: ReadingStateTracker,
@@ -167,6 +171,8 @@ class LectioData private constructor(
                     }
                 }
 
+            // Held by whatever adds a whole document from outside (a backup, a book received by the synchronisation).
+            val adding = Mutex()
             val tracker = ReadingStateTracker(database, scope, clock)
             val documents = DocumentRepositoryImpl(database, files, tracker, context.resources, clock, sweep)
             val settingsFile = File(root, "datastore/lectio_settings.preferences_pb")
@@ -181,8 +187,9 @@ class LectioData private constructor(
                 settings = settings,
                 pronunciation = PronunciationRepositoryImpl(database),
                 progress = ProgressRepositoryImpl(database, clock, zone),
-                backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations),
+                backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations, adding),
                 keySentences = KeySentenceStoreImpl(files),
+                sync = LibrarySync(database, files, tracker, documents, settings, sweep, adding),
                 database = database,
                 scope = scope,
                 tracker = tracker,

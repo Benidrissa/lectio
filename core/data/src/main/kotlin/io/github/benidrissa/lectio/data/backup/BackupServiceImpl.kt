@@ -59,9 +59,12 @@ internal class BackupServiceImpl(
     /** The start-up clean-up of staging directories: an import must not start before it is over. */
     private val startupSweep: Job,
     private val iterations: Int = BackupCrypto.DEFAULT_ITERATIONS,
+    /**
+     * One export or import at a time: both touch the same files and the same rows. The synchronisation holds the same lock while
+     * it adds a book it received, so that the two never put the same document in place at the same moment.
+     */
+    private val lock: Mutex = Mutex(),
 ) : BackupService {
-    // One export or import at a time: both touch the same files and the same rows.
-    private val lock = Mutex()
 
     override suspend fun export(targetUri: String, password: CharArray): Result<BackupReport> =
         guarded(writing = true) { exportNow(targetUri, password) }
