@@ -5,6 +5,7 @@ import io.github.benidrissa.lectio.data.sync.DocumentState
 import io.github.benidrissa.lectio.data.sync.LibrarySync
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.DocumentWork
+import io.github.benidrissa.lectio.model.LibraryWork
 import io.github.benidrissa.lectio.model.PortableSecret
 import io.github.benidrissa.lectio.model.PronunciationEntry
 import io.github.benidrissa.lectio.model.PronunciationRepository
@@ -95,8 +96,9 @@ internal data class WorkManifest(val format: Int = FORMAT, val document: String 
  *
  * In order: the settings and the person's secrets; then each document's small state file (reading position, blocks seen, title,
  * deletions), which is quick; then the books the folder has and this device has not; then what an AI wrote for the documents
- * (see [DocumentWork]); then the books this device has and the folder has not, which is the slow part. Each step leaves the
- * ledger true, so that a pass cut short (no more network, the app closed) loses nothing and the next one carries on.
+ * and what the person did with them (see [DocumentWork] and [Shelf]); then the books this device has and the folder has not,
+ * which is the slow part. Each step leaves the ledger true, so that a pass cut short (no more network, the app closed) loses
+ * nothing and the next one carries on.
  *
  * Nothing is ever deleted on this device unless another device of the person wrote, on purpose, that the document was deleted,
  * and this device had synchronised that document before. A folder emptied or thrown away in Drive makes this device send
@@ -117,6 +119,10 @@ internal class SyncEngine(
     private val works: List<DocumentWork> = emptyList(),
     /** The person's secrets, or null when this pass has none to carry. */
     private val secrets: SecretsPort? = null,
+    /** What the person did with the documents (answers, review cards, sessions): brought up to date on both sides at every pass. */
+    private val history: List<DocumentWork> = emptyList(),
+    /** The logs the app keeps for the person as a whole (the game's): brought up to date part by part. */
+    private val journals: List<LibraryWork> = emptyList(),
 ) {
     private class Tally {
         var sent = 0
@@ -127,7 +133,54 @@ internal class SyncEngine(
         var newer = false
         var aiSent = 0
         var aiReceived = 0
+        var historySent = 0
+        var historyReceived = 0
+        var gameSent = 0
+        var gameReceived = 0
     }
+
+    /**
+     * One kind of small archive the folder keeps for each document, which every device completes with what it has and takes
+     * what it lacks from (see [shelf]). There are two: what an AI wrote for the document, which changes when the person pays for
+     * more; and what the person did with it, which changes every day. Kept apart, a review made on the phone does not send the
+     * translations of a whole book again.
+     */
+    private class Shelf(
+        val kind: RemoteKind,
+        val parts: List<DocumentWork>,
+        val step: SyncStep,
+        /** How the archive's name ends in the folder, where the person can read it. */
+        val ending: String,
+        /** What the ledger remembers of the archive of one document, and how it is noted there. */
+        val md5: (DocumentMark) -> String?,
+        val stamp: (DocumentMark) -> String?,
+        val repeats: (DocumentMark) -> Int,
+        val marked: (mark: DocumentMark, md5: String?, stamp: String?, repeats: Int) -> DocumentMark,
+        val sent: (Tally) -> Unit,
+        val received: (Tally) -> Unit,
+    )
+
+    private val aiShelf =
+        Shelf(
+            RemoteKind.WORK, works, SyncStep.AI_WORK, "ia",
+            md5 = { it.workMd5 },
+            stamp = { it.workStamp },
+            repeats = { it.workRepeats },
+            marked = { mark, md5, stamp, repeats -> mark.copy(workMd5 = md5, workStamp = stamp, workRepeats = repeats) },
+            sent = { it.aiSent++ },
+            received = { it.aiReceived++ },
+        )
+
+    private val historyShelf =
+        Shelf(
+            RemoteKind.HISTORY, history, SyncStep.HISTORY, "historique",
+            md5 = { it.historyMd5 },
+            stamp = { it.historyStamp },
+            repeats = { it.historyRepeats },
+            marked = { mark, md5, stamp, repeats -> mark.copy(historyMd5 = md5, historyStamp = stamp, historyRepeats = repeats) },
+            sent = { it.historySent++ },
+            received = { it.historyReceived++ },
+        )
 
     /** What reading a small file of the folder gave. */
     private sealed interface Read<out T> {
@@ -171,16 +224,20 @@ internal class SyncEngine(
             val books = byDocument(RemoteKind.BOOK)
             val states = byDocument(RemoteKind.STATE)
             val written = byDocument(RemoteKind.WORK)
+            val histories = byDocument(RemoteKind.HISTORY)
             val local = library.states()
             val present = HashMap(local)
             val toReceive = ArrayList<String>()
             for (id in (local.keys + states.keys + ledger.documents.keys).sorted()) {
-                ledger = document(id, folder, local[id], states[id], books[id], written[id], ledger, present, toReceive, tally)
+                ledger = document(id, folder, local[id], states[id], books[id], listOfNotNull(written[id], histories[id]), ledger, present, toReceive, tally)
             }
 
             ledger = receive(toReceive, states, books, ledger, present, wifiOnly, tally, onProgress)
-            // Before the books are sent, which is the slow part: what was paid for is small, and is what must not be lost.
-            works(folder, written, listing.filter { it.kind == RemoteKind.WORK }, states, ledger, present, wifiOnly, tally, onProgress)
+            // Before the books are sent, which is the slow part: what was paid for is small, and is what must not be lost. So is
+            // what the person did, which the other device needs today, not when the last book has gone.
+            ledger = shelf(aiShelf, folder, written, listing.filter { it.kind == RemoteKind.WORK }, states, ledger, present, wifiOnly, tally, onProgress)
+            ledger = shelf(historyShelf, folder, histories, listing.filter { it.kind == RemoteKind.HISTORY }, states, ledger, present, wifiOnly, tally, onProgress)
+            journals(folder, listing, ledger, wifiOnly, tally)
             send(folder, present, books, wifiOnly, tally, onProgress)
 
             return SyncReport(
@@ -194,6 +251,10 @@ internal class SyncEngine(
                 newerVersionSeen = tally.newer,
                 aiSent = tally.aiSent,
                 aiReceived = tally.aiReceived,
+                historySent = tally.historySent,
+                historyReceived = tally.historyReceived,
+                gameSent = tally.gameSent,
+                gameReceived = tally.gameReceived,
             )
         } finally {
             workDirectory.deleteRecursively()
@@ -530,8 +591,8 @@ internal class SyncEngine(
         stored: DocumentState?,
         file: RemoteFile?,
         book: RemoteFile?,
-        /** The file that holds what an AI wrote for the document, when the folder has one. */
-        work: RemoteFile?,
+        /** The small archives the folder keeps beside the book: what an AI wrote for it, what the person did with it. */
+        archives: List<RemoteFile>,
         start: Ledger,
         present: MutableMap<String, DocumentState>,
         toReceive: MutableList<String>,
@@ -543,7 +604,7 @@ internal class SyncEngine(
         val here = stored?.let { state -> state.copy(positionAt = if (mark?.base != null && state.lastBlock == mark.base.lastBlock) mark.base.positionAt ?: mark.base.lastOpenedAt else state.lastOpenedAt) }
 
         /** Both sides now hold [base]. */
-        // What is remembered of the AI's work stays as it was: this is about the state file only.
+        // What is remembered of the document's small archives stays as it was: this is about the state file only.
         fun marked(md5: String?, base: DocumentState, extra: JsonObject?): Ledger =
             start.copy(documents = start.documents + (id to (mark ?: DocumentMark()).copy(stateMd5 = md5, base = base, extra = extra?.takeIf { it.isNotEmpty() }))).also(ledgers::save)
 
@@ -554,7 +615,7 @@ internal class SyncEngine(
                 // The person deleted it on this device since the last pass: the other devices are told, and the book goes to the bin.
                 if (file != null && !file.deleted) remote.update(file, stateBytes(DocumentState(deleted = true), mark.extra), deleted = true)
                 if (book != null) remote.trash(book)
-                if (work != null) remote.trash(work)
+                for (archive in archives) remote.trash(archive)
                 return forgotten()
             }
             // Never seen here. With its book it is one to receive; a state alone is a book another device is still sending.
@@ -757,19 +818,21 @@ internal class SyncEngine(
         }
     }
 
-    // ---- Documents: what an AI wrote for them -----------------------------------------------------------------------------------
+    // ---- Documents: what an AI wrote for them, what the person did with them ------------------------------------------------------
 
     /**
      * What an AI wrote for each document and the person paid for is kept the same on every device: one small archive per
      * document in the folder, which each device completes with what it has and takes what it lacks from. A book's own archive
-     * is written once and holds the work as it was that day; this one follows it afterwards.
+     * is written once and holds the work as it was that day; this one follows it afterwards. What the person did with each
+     * document (see [Shelf]) is kept the same on every device in the very same way, in an archive of its own.
      *
      * Nothing is ever sent before the folder's archive has been read and merged into this device (see [DocumentWork.merge]): what
      * goes up always holds everything that was there, so a device can only add to the folder. Two devices that write at the same
      * moment overwrite one another, as for every file of the folder; neither has lost anything, and the next pass of the one
      * whose archive was replaced puts its part back.
      */
-    private suspend fun works(
+    private suspend fun shelf(
+        shelf: Shelf,
         folder: String,
         /** The archive every device uses for each document. */
         files: Map<String, RemoteFile>,
@@ -781,84 +844,23 @@ internal class SyncEngine(
         wifiOnly: Boolean,
         tally: Tally,
         onProgress: (SyncProgress) -> Unit,
-    ) {
-        if (works.isEmpty()) return
+    ): Ledger {
+        val works = shelf.parts
+        if (works.isEmpty()) return start
         var ledger = start
-        onProgress(SyncProgress(SyncStep.AI_WORK))
+        onProgress(SyncProgress(shelf.step))
         for (id in present.keys.sorted()) {
             // A document the folder and this device have not agreed on yet waits for the pass that settles it.
             val mark = ledger.documents[id] ?: continue
-            val file = files[id]
-            val directory = File(workDirectory, "work-$id")
+            val directory = File(workDirectory, "${shelf.kind.tag}-$id")
             try {
                 currentCoroutineContext().ensureActive()
-                val stamp = stampOf(id)
-                if (file == null && stamp.isEmpty()) continue
-                // An archive of a newer version, met at an earlier pass and unchanged since: it is not fetched again, and the
-                // screen still says that another device is ahead.
-                if (file != null && file.md5 != null && file.md5 == mark.workMd5 && mark.workStamp == NEWER_STAMP) {
-                    tally.newer = true
-                    continue
-                }
-                // The same file as at the last pass, and the same work here: nothing is new on either side.
-                if (file != null && file.md5 != null && file.md5 == mark.workMd5 && stamp == mark.workStamp.orEmpty()) continue
-
-                var ahead = true
-                var took = false
-                var theirs: File? = null
-                if (file != null) {
-                    if (wifiOnly && !unmetered() && (file.size ?: 0L) > LIGHT_BYTES) {
-                        tally.waiting++
-                        continue
-                    }
-                    val archive = File(directory, "in.zip")
-                    remote.download(file, archive)
-                    val unpacked = File(directory, "in")
-                    when (unpack(archive, unpacked, id)) {
-                        Unpacked.NEWER -> {
-                            tally.newer = true
-                            ledger = ledger.copy(documents = ledger.documents + (id to (ledger.documents[id] ?: mark).copy(workMd5 = file.md5, workStamp = NEWER_STAMP)))
-                            ledgers.save(ledger)
-                            continue
-                        }
-                        // Not an archive this app wrote: what this device has replaces it.
-                        Unpacked.DAMAGED -> Unit
-                        Unpacked.OK -> {
-                            theirs = unpacked
-                            ahead = false
-                        }
-                    }
-                    archive.delete()
-                }
-                if (theirs != null) {
-                    for (work in works) {
-                        val merged = work.merge(id, File(theirs, work.name))
-                        took = took || merged.took
-                        ahead = ahead || merged.ahead
-                    }
-                }
-                // Read once what was taken is in place and before anything is packed: what the person has translated by then is
-                // in what is sent; what they translate afterwards changes the stamp, and the next pass sends it.
-                val held = stampOf(id)
-                var md5 = file?.md5
-                if (ahead && held.isNotEmpty()) {
-                    val outgoing = File(directory, "out")
-                    for (work in works) work.export(id, File(outgoing, work.name).apply { mkdirs() })
-                    // What a newer version of the app keeps there, and this one does not know, goes back as it came.
-                    theirs?.listFiles()?.filter { kept -> kept.isDirectory && works.none { it.name == kept.name } }?.forEach { it.copyRecursively(File(outgoing, it.name), overwrite = true) }
-                    val archive = File(directory, "out.zip")
-                    pack(outgoing, archive, id)
-                    if (wifiOnly && !unmetered() && archive.length() > LIGHT_BYTES) {
-                        // Nothing is noted: the next pass finds the same thing to send, and sends it when the network allows.
-                        if (took) tally.aiReceived++
-                        tally.waiting++
-                        continue
-                    }
-                    md5 = remote.upload(folder, workName(present[id]?.title.orEmpty(), id), id, archive, RemoteKind.WORK, replace = file).md5
-                    tally.aiSent++
-                }
-                if (took) tally.aiReceived++
-                ledger = ledger.copy(documents = ledger.documents + (id to (ledger.documents[id] ?: mark).copy(workMd5 = md5, workStamp = held)))
+                val noted =
+                    exchange(
+                        shelf.kind, works, id, files[id], Noted(shelf.md5(mark), shelf.stamp(mark), shelf.repeats(mark)), directory, folder,
+                        { archiveName(present[id]?.title.orEmpty(), id, shelf.ending) }, wifiOnly, tally, shelf.sent, shelf.received,
+                    ) ?: continue
+                ledger = ledger.copy(documents = ledger.documents + (id to shelf.marked(ledger.documents[id] ?: mark, noted.md5, noted.stamp, noted.repeats)))
                 ledgers.save(ledger)
             } catch (e: CancellationException) {
                 throw e
@@ -887,10 +889,173 @@ internal class SyncEngine(
             val second = files[id]?.let { it.id != file.id } ?: false
             if (gone || second) remote.trash(file)
         }
+        return ledger
+    }
+
+    // ---- What the app keeps for the person as a whole -------------------------------------------------------------------------
+
+    /**
+     * The logs the app keeps for the person as a whole and not for one document (see [LibraryWork]): each part of one is a
+     * small archive of its own in the folder, brought up to date as the small archives of a document are. A part another
+     * device wrote and this one has nothing for is taken like any other.
+     */
+    private suspend fun journals(folder: String, listing: List<RemoteFile>, start: Ledger, wifiOnly: Boolean, tally: Tally): Ledger {
+        if (journals.isEmpty()) return start
+        var ledger = start
+        // A file that names its part in a way no part is ever named is not one of the app's.
+        val all = listing.filter { it.kind == RemoteKind.JOURNAL && it.document != null && JOURNAL_KEY.matches(it.document) }
+        val files = all.groupBy { it.document!! }.mapValues { it.value.oldest() }
+        for (work in journals) {
+            if (!WORK_NAME.matches(work.name)) continue
+            val prefix = work.name + "."
+            val known = files.keys.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
+            // A log this device cannot read (its own file is damaged) is left for another day: the library still synchronises.
+            val held =
+                try {
+                    work.parts().filter { JOURNAL_PART.matches(it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue
+                }
+            for (part in (held + known).distinct().sorted()) {
+                val key = prefix + part
+                val directory = File(workDirectory, "journal-$key")
+                try {
+                    currentCoroutineContext().ensureActive()
+                    val mark = ledger.journals[key] ?: JournalMark()
+                    val noted =
+                        exchange(
+                            RemoteKind.JOURNAL, listOf(work), part, files[key], Noted(mark.md5, mark.stamp, mark.repeats), directory, folder,
+                            { "${work.name.replaceFirstChar { it.uppercase() }} $part.journal.zip" }, wifiOnly, tally, { it.gameSent++ }, { it.gameReceived++ },
+                            label = key,
+                        ) ?: continue
+                    ledger = ledger.copy(journals = ledger.journals + (key to JournalMark(noted.md5, noted.stamp, noted.repeats)))
+                    ledgers.save(ledger)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RemoteException) {
+                    if (e.failure != RemoteFailure.NOT_FOUND && e.failure != RemoteFailure.FAILED) throw e
+                } catch (e: IOException) {
+                    if (e is LocalStorageException || isNoSpace(e)) throw e
+                    // Not counted with the books that failed: the screen would speak of a book. It is tried again next time.
+                } catch (_: Exception) {
+                    // The same.
+                } finally {
+                    directory.deleteRecursively()
+                }
+            }
+        }
+        // A second archive of a part, made when two devices sent their first one at the same moment: every device uses the older.
+        for (file in all) if (files[file.document]?.id != file.id) remote.trash(file)
+        return ledger
+    }
+
+    /** What this device remembers of one small archive: the file as it was, what this device held, and how often it sent it again. */
+    private data class Noted(val md5: String?, val stamp: String?, val repeats: Int)
+
+    /**
+     * One small archive, brought up to date on both sides: the folder's is taken and merged first, then this device's is sent
+     * if it holds more. Returns what to remember of it, or null when there is nothing to note (it waits for an unmetered
+     * network, neither side keeps anything, or nothing changed on either).
+     */
+    private suspend fun exchange(
+        kind: RemoteKind,
+        works: List<DocumentWork>,
+        /** The document, or the part of a log, the archive is about: what the works are asked for. */
+        id: String,
+        file: RemoteFile?,
+        noted: Noted,
+        directory: File,
+        folder: String,
+        name: () -> String,
+        wifiOnly: Boolean,
+        tally: Tally,
+        sent: (Tally) -> Unit,
+        received: (Tally) -> Unit,
+        /** What the archive is marked with in the folder, and what its manifest says: the document, or the log and its part. */
+        label: String = id,
+    ): Noted? {
+        val stamp = stampOf(works, id)
+        if (file == null && stamp.isEmpty()) return null
+        // An archive of a newer version, met at an earlier pass and unchanged since: it is not fetched again, and the
+        // screen still says that another device is ahead.
+        if (file != null && file.md5 != null && file.md5 == noted.md5 && noted.stamp == NEWER_STAMP) {
+            tally.newer = true
+            return null
+        }
+        // The same file as at the last pass, and the same work here: nothing is new on either side.
+        if (file != null && file.md5 != null && file.md5 == noted.md5 && stamp == noted.stamp.orEmpty()) return null
+
+        var ahead = true
+        var took = false
+        var theirs: File? = null
+        if (file != null) {
+            if (wifiOnly && !unmetered() && (file.size ?: 0L) > LIGHT_BYTES) {
+                tally.waiting++
+                return null
+            }
+            val archive = File(directory, "in.zip")
+            remote.download(file, archive)
+            val unpacked = File(directory, "in")
+            when (unpack(archive, unpacked, label)) {
+                Unpacked.NEWER -> {
+                    tally.newer = true
+                    return Noted(file.md5, NEWER_STAMP, 0)
+                }
+                // Not an archive this app wrote: what this device has replaces it.
+                Unpacked.DAMAGED -> Unit
+                Unpacked.OK -> {
+                    theirs = unpacked
+                    ahead = false
+                }
+            }
+            archive.delete()
+        }
+        if (theirs != null) {
+            for (work in works) {
+                val merged = work.merge(id, File(theirs, work.name))
+                took = took || merged.took
+                ahead = ahead || merged.ahead
+            }
+        }
+        // Read once what was taken is in place and before anything is packed: what the person has translated by then is
+        // in what is sent; what they translate afterwards changes the stamp, and the next pass sends it.
+        val held = stampOf(works, id)
+        var md5 = file?.md5
+        // This device holds what it held when it last agreed with the folder, and took nothing: whatever it is ahead
+        // with, it has sent before. Sending it again puts back what a device that wrote at the same moment replaced.
+        // Sending it for ever would be two devices that each keep something the other refuses, and replace each
+        // other's archive at every pass: after a few times it is not sent again until something changes here.
+        val same = !took && held == noted.stamp.orEmpty()
+        var repeats = if (same) noted.repeats else 0
+        if (ahead && held.isNotEmpty() && repeats < MAX_REPEATS) {
+            val outgoing = File(directory, "out")
+            for (work in works) work.export(id, File(outgoing, work.name).apply { mkdirs() })
+            // What a newer version of the app keeps there, and this one does not know, goes back as it came.
+            theirs?.listFiles()?.filter { kept -> kept.isDirectory && works.none { it.name == kept.name } }?.forEach { it.copyRecursively(File(outgoing, it.name), overwrite = true) }
+            // Something changed here that is not worth a file (see `DocumentWork.export`): an archive that would hold
+            // nothing is not sent.
+            if (outgoing.walkTopDown().any { it.isFile }) {
+                val archive = File(directory, "out.zip")
+                pack(outgoing, archive, label)
+                if (wifiOnly && !unmetered() && archive.length() > LIGHT_BYTES) {
+                    // Nothing is noted: the next pass finds the same thing to send, and sends it when the network allows.
+                    if (took) received(tally)
+                    tally.waiting++
+                    return null
+                }
+                md5 = remote.upload(folder, name(), label, archive, kind, replace = file).md5
+                sent(tally)
+                if (same) repeats++
+            }
+        }
+        if (took) received(tally)
+        return Noted(md5, held, repeats)
     }
 
     /** The stamps of every part that keeps something for the document; empty when none does. */
-    private suspend fun stampOf(id: String): String =
+    private suspend fun stampOf(works: List<DocumentWork>, id: String): String =
         works.map { it.name to it.stamp(id) }.filter { it.second.isNotEmpty() }.joinToString(";") { "${it.first}=${it.second}" }
 
     private enum class Unpacked { OK, NEWER, DAMAGED }
@@ -994,7 +1159,7 @@ internal class SyncEngine(
     /** A name the person can recognise in Drive. What says which book it is, for the app, is a mark on the file, not its name. */
     private fun bookName(title: String, id: String): String = "${readable(title)} (${id.take(8)}).lectio.zip"
 
-    private fun workName(title: String, id: String): String = "${readable(title)} (${id.take(8)}).ia.zip"
+    private fun archiveName(title: String, id: String, ending: String): String = "${readable(title)} (${id.take(8)}).$ending.zip"
 
     private fun readable(title: String): String =
         title.map { if (it.isLetterOrDigit() || it in " -_.,'’()") it else ' ' }.joinToString("").replace(Regex("\\s+"), " ").trim().take(80).ifEmpty { "Document" }
@@ -1015,6 +1180,9 @@ internal class SyncEngine(
          */
         const val NEWER_STAMP = "?newer-than-${WorkManifest.FORMAT}"
 
+        /** How many times in a row a device sends an archive again without anything having changed on it. */
+        const val MAX_REPEATS = 3
+
         /** A 256-bit key. */
         const val SEAL_BYTES = 32
         const val MAX_SECRET_LENGTH = 512
@@ -1032,6 +1200,10 @@ internal class SyncEngine(
         const val MAX_ENTRIES = 20_000
         const val MAX_DEPTH = 6
         val WORK_NAME = Regex("[a-z]{1,24}")
+
+        /** How a part of a log is named, and how its archive is marked in the folder: the name of the log, a dot, the part. */
+        val JOURNAL_PART = Regex("[a-z0-9-]{1,20}")
+        val JOURNAL_KEY = Regex("[a-z]{1,24}\\.[a-z0-9-]{1,20}")
         val WORK_PART = Regex("[A-Za-z0-9._-]{1,80}")
 
         /** What a device that changed nothing has: the base of a first merge. */

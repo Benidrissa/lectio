@@ -59,7 +59,7 @@ internal class FeedKv(private val store: FeedEventStore) {
             null
         }
 
-    private companion object {
+    internal companion object {
         const val RUN_SEQ = "run_seq"
         const val USELESS = "useless"
         const val SKIPS = "skips"

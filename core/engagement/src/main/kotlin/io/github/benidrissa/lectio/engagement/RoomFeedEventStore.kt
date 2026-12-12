@@ -30,7 +30,7 @@ internal class RoomFeedEventStore(private val dao: EngagementDao) : FeedEventSto
         return id
     }
 
-    /** The latest events in id order, at most [Thresholds.REPLAY_MAX_EVENTS]. A row this version cannot read is left out. */
+    /** The latest events in the order they were given, at most [Thresholds.REPLAY_MAX_EVENTS]. A row this version cannot read is left out. */
     override suspend fun all(): List<FeedEvent> =
         dao.latestEvents(Thresholds.REPLAY_MAX_EVENTS).mapNotNull { it.toEventOrNull() }
 
@@ -55,7 +55,8 @@ internal class RoomFeedEventStore(private val dao: EngagementDao) : FeedEventSto
 
     override fun changes(): Flow<Long> = version.asStateFlow()
 
-    private fun changed() = version.update { it + 1 }
+    /** Says that the log changed by another way than this store: what another device did has just been taken. */
+    internal fun changed() = version.update { it + 1 }
 }
 
 private fun FeedEvent.toEntity(): FeedEventEntity =

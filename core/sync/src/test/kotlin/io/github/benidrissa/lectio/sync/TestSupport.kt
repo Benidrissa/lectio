@@ -11,6 +11,7 @@ import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.DocumentWork
+import io.github.benidrissa.lectio.model.LibraryWork
 import io.github.benidrissa.lectio.model.NewDocument
 import io.github.benidrissa.lectio.model.PortableSecret
 import io.github.benidrissa.lectio.model.SecretsPort
@@ -76,6 +77,8 @@ internal class FakeRemote(private val account: SyncAccount = SyncAccount("lectri
     fun workOf(document: String): RemoteFile? = all().firstOrNull { it.kind == RemoteKind.WORK && it.document == document }
 
     fun secretsFile(): RemoteFile? = all().firstOrNull { it.kind == RemoteKind.SECRETS }
+
+    fun historyOf(document: String): RemoteFile? = all().firstOrNull { it.kind == RemoteKind.HISTORY && it.document == document }
 
     fun bytes(file: RemoteFile): ByteArray = files.getValue(file.id).bytes
 
@@ -242,6 +245,12 @@ internal class FakeWork(override val name: String = "notes") : DocumentWork {
     /** When set, the next [merge] throws it. */
     var failure: Exception? = null
 
+    /** Lines this device never takes from another one, though it sends its own: two devices that do not agree on what is acceptable. */
+    var refused: (String) -> Boolean = { false }
+
+    /** Lines this device keeps and does not send: they change its stamp, and are not worth a file. */
+    var unsent: (String) -> Boolean = { false }
+
     fun add(document: String, vararg lines: String) {
         kept.getOrPut(document) { HashSet() }.addAll(lines)
     }
@@ -252,7 +261,7 @@ internal class FakeWork(override val name: String = "notes") : DocumentWork {
 
     override suspend fun export(documentId: String, directory: File) {
         exports++
-        val lines = of(documentId)
+        val lines = of(documentId).filterNot(unsent)
         if (lines.isEmpty()) return
         File(directory, "lines.txt").writeText(lines.sorted().joinToString("\n"))
         if (ballast > 0) File(directory, "ballast.bin").writeBytes(ByteArray(ballast).also { java.util.Random(7).nextBytes(it) })
@@ -261,6 +270,40 @@ internal class FakeWork(override val name: String = "notes") : DocumentWork {
     override suspend fun merge(documentId: String, directory: File): WorkMerge {
         merges++
         failure?.let { throw it }
+        val theirs = File(directory, "lines.txt").takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        val wanted = theirs.filterNot(refused)
+        val took = wanted.isNotEmpty() && kept.getOrPut(documentId) { HashSet() }.addAll(wanted)
+        return WorkMerge(took = took, ahead = (of(documentId).filterNot(unsent) - theirs).isNotEmpty())
+    }
+}
+
+/** A log kept for the person as a whole, in memory: lines, part by part. */
+internal class FakeJournal(override val name: String = "carnet") : LibraryWork {
+    val kept = java.util.TreeMap<String, MutableSet<String>>()
+
+    /** True: this device cannot read its own log (its file is damaged). */
+    var broken = false
+
+    fun add(part: String, vararg lines: String) {
+        kept.getOrPut(part) { HashSet() }.addAll(lines)
+    }
+
+    fun of(part: String): Set<String> = kept[part].orEmpty()
+
+    override suspend fun parts(): List<String> {
+        if (broken) throw IllegalStateException("the log cannot be read")
+        return kept.keys.toList()
+    }
+
+    override suspend fun stamp(documentId: String): String = of(documentId).sorted().joinToString(",")
+
+    override suspend fun export(documentId: String, directory: File) {
+        val lines = of(documentId)
+        if (lines.isNotEmpty()) File(directory, "lines.txt").writeText(lines.sorted().joinToString("\n"))
+    }
+
+    override suspend fun merge(documentId: String, directory: File): WorkMerge {
+        if (broken) throw IllegalStateException("the log cannot be read")
         val theirs = File(directory, "lines.txt").takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() }?.toSet().orEmpty()
         val took = theirs.isNotEmpty() && kept.getOrPut(documentId) { HashSet() }.addAll(theirs)
         return WorkMerge(took = took, ahead = (of(documentId) - theirs).isNotEmpty())
@@ -301,12 +344,19 @@ internal class Device(
     val secrets: FakeSecrets? = null,
     /** Which of the library's own works this device knows: an older version of the app knows fewer. */
     knows: (DocumentWork) -> Boolean = { true },
+    /** True for a device that carries what the person did with their documents; a version from before that one does not. */
+    history: Boolean = false,
+    /** The logs this device keeps for the person as a whole. */
+    journals: List<LibraryWork> = emptyList(),
     clock: () -> Long,
 ) {
     var unmetered = true
     val ledgers = LedgerStore(File(directory, "sync/ledger.json"))
     val engine =
-        SyncEngine(data.sync, data.pronunciation, remote, ledgers, File(directory, "sync-work"), clock, { unmetered }, name, if (notes == null) emptyList() else data.works.filter(knows) + notes, secrets)
+        SyncEngine(
+            data.sync, data.pronunciation, remote, ledgers, File(directory, "sync-work"), clock, { unmetered }, name,
+            if (notes == null) emptyList() else data.works.filter(knows) + notes, secrets, if (history) data.history else emptyList(), journals,
+        )
 
     suspend fun sync(wifiOnly: Boolean = false): SyncReport = engine.run(wifiOnly)
 
@@ -322,17 +372,17 @@ internal abstract class SyncTestBase {
     protected var now = 1_800_000_000_000L
     private val opened = ArrayList<LectioData>()
 
-    protected fun device(name: String, remote: RemoteStore = this.remote): Device {
+    protected fun device(name: String, remote: RemoteStore = this.remote, history: Boolean = false, journals: List<LibraryWork> = emptyList()): Device {
         val directory = folder.newFolder(name)
         val data = LectioData.createForTest(context, directory).also { opened += it }
-        return Device(name, data, directory, remote) { now }
+        return Device(name, data, directory, remote, history = history, journals = journals) { now }
     }
 
     /** A device that keeps what an AI wrote, and the key that paid for it. [knows] narrows it to what an older version carries. */
-    protected fun smartDevice(name: String, key: String? = null, keyAt: Long = 0, knows: (DocumentWork) -> Boolean = { true }): Device {
+    protected fun smartDevice(name: String, key: String? = null, keyAt: Long = 0, history: Boolean = false, knows: (DocumentWork) -> Boolean = { true }): Device {
         val directory = folder.newFolder(name)
         val data = LectioData.createForTest(context, directory).also { opened += it }
-        return Device(name, data, directory, remote, FakeWork(), FakeSecrets(key, keyAt), knows) { now }
+        return Device(name, data, directory, remote, FakeWork(), FakeSecrets(key, keyAt), knows, history) { now }
     }
 
     @After

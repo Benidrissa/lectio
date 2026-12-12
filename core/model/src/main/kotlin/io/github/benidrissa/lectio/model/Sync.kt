@@ -26,6 +26,9 @@ enum class SyncStep {
 
     /** What an AI wrote for the documents (translations, sentences put forward) is being brought up to date. */
     AI_WORK,
+
+    /** What the person did with the documents (answers, review cards, sessions) is being brought up to date. */
+    HISTORY,
     SENDING,
 }
 
@@ -54,6 +57,14 @@ data class SyncReport(
     val aiSent: Int = 0,
     /** Documents for which this device took AI work that another device had paid for. */
     val aiReceived: Int = 0,
+    /** Documents whose learning history (answers, review cards, sessions) this device sent to the folder. */
+    val historySent: Int = 0,
+    /** Documents for which this device took learning history from another device. */
+    val historyReceived: Int = 0,
+    /** Parts of the game's log (a month of answers, or its small state) this device sent to the folder. */
+    val gameSent: Int = 0,
+    /** Parts of the game's log this device took something from. */
+    val gameReceived: Int = 0,
 )
 
 /** Why linking or synchronising stopped. */
@@ -185,6 +196,16 @@ interface DocumentWork {
      * lacks. What comes from elsewhere is never trusted blindly: anything that does not make sense is left out.
      */
     suspend fun merge(documentId: String, directory: File): WorkMerge
+}
+
+/**
+ * Like [DocumentWork], for something the app keeps for the person as a whole and not for one document: a log too long to be
+ * sent whole each time, kept in parts (its months, and a part for what is not dated). Each part is carried as the work of a
+ * document is: [stamp], [export] and [merge] are given the name of a part where a [DocumentWork] is given a document.
+ */
+interface LibraryWork : DocumentWork {
+    /** The parts this device keeps something for. A name is lower-case letters, digits and dashes, twenty of them at most. */
+    suspend fun parts(): List<String>
 }
 
 /**

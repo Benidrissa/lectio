@@ -27,10 +27,19 @@ class FeedHistoryTest {
     }
 
     @Test
-    fun theOrderIsThatOfTheIdsWhenEveryEventHasOne() {
-        val first = Fx.event(0, Fx.at(3), id = 1)
-        val second = Fx.event(1, Fx.at(1), id = 2)
-        assertEquals(listOf(first, second), FeedHistory.inOrder(listOf(second, first)))
+    fun theOrderIsThatOfTheTimesWhateverTheIds() {
+        // An answer given on another device arrives later and gets a later id: it is still the earlier answer.
+        val arrivedFirst = Fx.event(0, Fx.at(3), id = 1)
+        val arrivedLater = Fx.event(1, Fx.at(1), id = 2)
+        assertEquals(listOf(arrivedLater, arrivedFirst), FeedHistory.inOrder(listOf(arrivedFirst, arrivedLater)))
+    }
+
+    @Test
+    fun atTheSameMomentTheOrderIsThatOfTheIds() {
+        // A contest writes its correcting row at the moment of the answer it corrects, after it.
+        val answer = Fx.event(0, Fx.at(2), id = 4)
+        val correction = Fx.event(0, Fx.at(2), id = 9)
+        assertEquals(listOf(answer, correction), FeedHistory.inOrder(listOf(correction, answer)))
     }
 
     @Test

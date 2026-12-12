@@ -139,15 +139,16 @@ class AttemptGateTest {
     }
 
     @Test
-    fun recentHashesFollowTheOrderOfTheIdsWhenTheyAreAllSet() {
+    fun recentHashesFollowTheOrderOfTheTimesWhateverTheIds() {
         val events =
             listOf(
                 Fx.event(1, Fx.at(0, 5), textHash = 11L, id = 1),
                 Fx.event(2, Fx.at(0, 1), textHash = 22L, id = 2),
             )
         assertEquals(setOf(11L, 22L), AttemptGate.recentHashes(events, Fx.factId(0)))
+        // The ids run against the times here, as when answers of another device arrive: the twenty most recent are kept.
         val many = (1..25).map { Fx.event(1 + it % 3, Fx.at(0, 25 - it), textHash = 100L + it, id = it.toLong()) }
-        assertEquals((106L..125L).toSet(), AttemptGate.recentHashes(many, Fx.factId(0)))
+        assertEquals((101L..120L).toSet(), AttemptGate.recentHashes(many, Fx.factId(0)))
     }
 
     @Test

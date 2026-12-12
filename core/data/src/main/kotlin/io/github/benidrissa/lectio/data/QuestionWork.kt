@@ -18,7 +18,7 @@ import java.io.File
 
 /**
  * A question an AI wrote, as it travels between the person's devices: what the AI wrote, the passage that answers it, and whether
- * the person reported it as wrong. Never what the person answered: that is their history, and it stays on each device.
+ * the person reported it as wrong. Never what the person answered: that is their history, which travels apart (see [HistoryWork]).
  */
 @Serializable
 internal data class TravellingQuestion(
@@ -45,7 +45,8 @@ internal data class TravellingQuestions(val v: Int = 1, val questions: List<Trav
  *
  * Only the questions of a model travel. Those the built-in rules wrote cost nothing, and carried to a device where a model is
  * ready they would take the place of the better ones it would write. What the person did with a question (their guess, whether
- * the answer was shown, their review cards) does not travel either: a question that arrives is a new one here, unanswered.
+ * the answer was shown, their review cards) does not travel here either: a question that arrives this way is a new one,
+ * unanswered. It travels with the person's history, in a file of its own (see [HistoryWork]).
  *
  * Merging adds: a question the other device has and this one lacks is taken; nothing is removed. Two devices that both had
  * questions written for the same section, before either knew of the other's, both end with all of them. « Question incorrecte »

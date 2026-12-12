@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import io.github.benidrissa.lectio.data.LectioData
 import io.github.benidrissa.lectio.model.DocumentWork
+import io.github.benidrissa.lectio.model.LibraryWork
 import io.github.benidrissa.lectio.model.SecretsPort
 import io.github.benidrissa.lectio.model.SyncFailure
 import io.github.benidrissa.lectio.model.SyncLinking
@@ -122,6 +123,8 @@ class LectioSync internal constructor(
     private val works: () -> List<DocumentWork> = { emptyList() },
     /** Who keeps the person's secrets (the key of the cloud AI), or null. Asked for when a pass runs. */
     private val secretsPort: () -> SecretsPort? = { null },
+    /** The logs other parts of the app keep for the person as a whole (the game's). Asked for when a pass runs. */
+    private val journals: () -> List<LibraryWork> = { emptyList() },
 ) : SyncService {
     private val _state = MutableStateFlow(SyncState(builtInClient = builtIn != null, hasClient = builtIn != null))
     override val state: StateFlow<SyncState> = _state
@@ -332,7 +335,7 @@ class LectioSync internal constructor(
         _state.update { it.copy(progress = SyncProgress(SyncStep.PREPARING), failure = null) }
         try {
             val storage = data()
-            val engine = SyncEngine(storage.sync, storage.pronunciation, remote, ledgers, workDirectory, clock, unmetered, deviceName, storage.works + works(), secretsPort())
+            val engine = SyncEngine(storage.sync, storage.pronunciation, remote, ledgers, workDirectory, clock, unmetered, deviceName, storage.works + works(), secretsPort(), storage.history, journals())
             val report = engine.run(_state.value.wifiOnly) { progress -> _state.update { it.copy(progress = progress) } }
             secrets.report = report
             _state.update { it.copy(progress = null, lastReport = report, failure = null) }
@@ -468,8 +471,8 @@ class LectioSync internal constructor(
          * The real service. [clientId] and [clientSecret] are the Google client this build carries, or blank: the person then types
          * one in the settings. [returnUrl] is an address that opens this app: the browser is sent to it once the person has
          * answered on Google's page, which brings the app back to the front. [data] is only called when a pass runs, and so are
-         * [works] (what other parts of the app keep that an AI wrote and the person paid for) and [secrets] (who keeps the key of
-         * the cloud AI): both follow the person to their other devices.
+         * [works] (what other parts of the app keep that an AI wrote and the person paid for), [secrets] (who keeps the key of
+         * the cloud AI) and [journals] (the logs kept for the person as a whole): all follow the person to their other devices.
          */
         fun create(
             context: Context,
@@ -479,6 +482,7 @@ class LectioSync internal constructor(
             returnUrl: String? = null,
             works: () -> List<DocumentWork> = { emptyList() },
             secrets: () -> SecretsPort? = { null },
+            journals: () -> List<LibraryWork> = { emptyList() },
         ): LectioSync {
             val app = context.applicationContext
             // The HTTP client is built at the first request, off the main thread: this may be called while a screen is being drawn.
@@ -517,6 +521,7 @@ class LectioSync internal constructor(
                 door = { LoopbackDoor(texts.pages, returnUrl) },
                 works = works,
                 secretsPort = secrets,
+                journals = journals,
             )
         }
 

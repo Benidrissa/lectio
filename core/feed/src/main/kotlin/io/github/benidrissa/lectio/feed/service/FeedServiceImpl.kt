@@ -110,6 +110,8 @@ class FeedServiceImpl(
                     // A pause that starts now is dated from now; one that is moved while it runs keeps the start it had.
                     after = after.copy(pausedFrom = if (active && before.pausedFrom > 0) before.pausedFrom else now)
                 }
+                // The choices that follow the person to their other devices are dated: the one made last holds on all of them.
+                bestEffort { FluxPortable.dated(store.kvGet(FluxPortable.PREFS_AT), before, after, now)?.let { store.kvPut(FluxPortable.PREFS_AT, it) } }
                 store.kvPut(PREFS, PrefsJson.encode(after))
             }
         }

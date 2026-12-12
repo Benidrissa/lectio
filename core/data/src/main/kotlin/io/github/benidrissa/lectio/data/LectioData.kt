@@ -51,6 +51,11 @@ class LectioData private constructor(
     val keySentences: KeySentenceStore,
     /** What this module keeps that an AI wrote and the person paid for, as the synchronisation carries it between their devices. */
     val works: List<DocumentWork>,
+    /**
+     * What the person did with each document (answers, review cards and their calendar, reviews, sessions, recalls), as the
+     * synchronisation carries it between their devices. It is carried apart from [works]: it changes every day and is small.
+     */
+    val history: List<DocumentWork>,
     /** The library as the synchronisation reads and changes it. It never uses the network itself. */
     val sync: LibrarySync,
     internal val database: LectioDatabase,
@@ -194,6 +199,7 @@ class LectioData private constructor(
                 backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations, adding),
                 keySentences = keySentences,
                 works = listOf(keySentences.work, QuestionWork(database)),
+                history = listOf(HistoryWork(database, clock)),
                 sync = LibrarySync(database, files, tracker, documents, settings, sweep, adding),
                 database = database,
                 scope = scope,

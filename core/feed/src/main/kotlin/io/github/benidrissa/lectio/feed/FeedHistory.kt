@@ -15,9 +15,12 @@ object FeedHistory {
     fun counted(events: List<FeedEvent>, prefs: EngagementPrefs, today: Long): List<FeedEvent> =
         events.filter { it.at > prefs.resetAt && it.day <= today + Thresholds.FUTURE_DAYS_TOLERATED }
 
-    /** Replay order: by id when every event has one, else by time (stable). */
-    fun inOrder(events: List<FeedEvent>): List<FeedEvent> =
-        if (events.all { it.id != 0L }) events.sortedWith(compareBy<FeedEvent>({ it.id }, { it.at })) else events.sortedBy { it.at }
+    /**
+     * Replay order: by time, then by id (stable for events that have none). On one device the two orders are the same. They are
+     * not once the log holds what the person did on another device: an answer of yesterday that arrives today gets a later id,
+     * and is still an answer of yesterday.
+     */
+    fun inOrder(events: List<FeedEvent>): List<FeedEvent> = events.sortedWith(compareBy<FeedEvent>({ it.at }, { it.id }))
 
     /**
      * A valid attempt: an answer that was judged right, partly right or wrong. "Je ne sais pas" (DECLINED), a refused answer

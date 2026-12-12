@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import io.github.benidrissa.lectio.engagement.db.EngagementDatabase
 import io.github.benidrissa.lectio.model.FeedEventStore
+import io.github.benidrissa.lectio.model.LibraryWork
 import java.util.concurrent.ConcurrentHashMap
 
 /** The game's database and its event store. Obtain it with [create]. */
@@ -15,7 +16,12 @@ class LectioEngagement private constructor(
     internal val database: EngagementDatabase,
     private val instanceKey: String?,
 ) {
-    val store: FeedEventStore = RoomFeedEventStore(database.engagement())
+    private val events = RoomFeedEventStore(database.engagement())
+
+    val store: FeedEventStore = events
+
+    /** The log and the small state of the game, as the synchronisation carries them between the person's devices. */
+    val journal: LibraryWork = FluxJournal(database, events)
 
     /** Closes the database and forgets this instance, so that the next [create] opens the file again. */
     fun close() {

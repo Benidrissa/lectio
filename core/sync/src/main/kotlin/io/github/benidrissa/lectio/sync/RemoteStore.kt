@@ -23,6 +23,12 @@ internal enum class RemoteKind(val tag: String) {
 
     /** The person's secrets (the key of the cloud AI), sealed: the file alone cannot be read. */
     SECRETS("secrets"),
+
+    /** What the person did with one document (answers, review cards and their calendar, sessions, recalls): replaced when it grows. */
+    HISTORY("history"),
+
+    /** One part of a log the app keeps for the person as a whole (a month of the game's answers): replaced when it grows. */
+    JOURNAL("journal"),
     ;
 
     companion object {
@@ -113,8 +119,8 @@ internal interface RemoteStore {
     suspend fun update(file: RemoteFile, bytes: ByteArray, deleted: Boolean? = null): RemoteFile
 
     /**
-     * Sends an archive that belongs to [document]: its book, or ([kind]) what an AI wrote for it. With [replace], the content of
-     * that file is replaced instead of a new file being created.
+     * Sends an archive that belongs to [document]: its book, or ([kind]) what an AI wrote for it or what the person did with it.
+     * With [replace], the content of that file is replaced instead of a new file being created.
      */
     suspend fun upload(folderId: String, name: String, document: String, archive: File, kind: RemoteKind = RemoteKind.BOOK, replace: RemoteFile? = null): RemoteFile
 

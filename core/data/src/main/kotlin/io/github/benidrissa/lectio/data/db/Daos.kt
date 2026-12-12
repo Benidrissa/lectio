@@ -127,7 +127,34 @@ internal interface SessionDao {
 
     @Query("UPDATE sessions SET recallFound = :found, recallTotal = :total WHERE id = :id")
     suspend fun setRecall(id: Long, found: Int, total: Int)
+
+    @Query("SELECT * FROM sessions WHERE documentId = :documentId ORDER BY id")
+    suspend fun ofDocument(documentId: String): List<SessionEntity>
+
+    @Update
+    suspend fun update(entity: SessionEntity)
+
+    /** The finished sessions of a document, in a few figures that change whenever one of them does: see `HistoryWork`. */
+    @Query(
+        "SELECT COUNT(*) AS count, SUM(endedAt) AS ended, SUM(activeSeconds) AS active, " +
+            "SUM(CASE rating WHEN 'USEFUL' THEN 2 WHEN 'NOT_USEFUL' THEN 1 ELSE 0 END) AS ratings, " +
+            "SUM(COALESCE(quizCorrect, -1) + 1000 * COALESCE(quizTotal, -1)) AS quiz, " +
+            "SUM(COALESCE(recallFound, -1) + 1000 * COALESCE(recallTotal, -1)) AS recall " +
+            "FROM sessions WHERE documentId = :documentId AND endedAt IS NOT NULL",
+    )
+    suspend fun stamp(documentId: String): SessionStamp
 }
+
+/** What the person did with a document, table by table, as counts and sums: asked at every synchronisation, never the rows. */
+internal data class SessionStamp(val count: Int, val ended: Long?, val active: Long?, val ratings: Long?, val quiz: Long?, val recall: Long?)
+
+internal data class AnswerStamp(val count: Int, val guessed: Long?, val letters: Long?, val revealed: Long?, val judged: Long?, val flagged: Long?)
+
+internal data class CardStamp(val count: Int, val due: Long?, val steps: Long?, val reviews: Long?, val lapses: Long?, val reviewed: Long?)
+
+internal data class LogStamp(val count: Int, val times: Long?)
+
+internal data class RecallStamp(val count: Int, val times: Long?, val linked: Long?)
 
 /** What tells how much of a document's questions travels between devices, without reading them: asked at every synchronisation. */
 internal data class QuestionStamp(val count: Int, val newest: Long?, val flagged: Int?)
@@ -162,6 +189,15 @@ internal interface QuestionDao {
     )
     suspend fun travelling(documentId: String): QuestionStamp
 
+    /** The questions of a document the person answered, saw the answer of, judged or reported, in a few figures: see `HistoryWork`. */
+    @Query(
+        "SELECT COUNT(*) AS count, SUM(guessedAt) AS guessed, SUM(LENGTH(COALESCE(guess, ''))) AS letters, SUM(revealed) AS revealed, " +
+            "SUM(CASE guessWasRight WHEN 1 THEN 2 WHEN 0 THEN 1 ELSE 0 END) AS judged, SUM(flagged) AS flagged FROM questions " +
+            "WHERE documentId = :documentId AND (guessedAt IS NOT NULL OR guess IS NOT NULL OR guessMode IS NOT NULL OR revealed = 1 " +
+            "OR guessWasRight IS NOT NULL OR flagged = 1)",
+    )
+    suspend fun answered(documentId: String): AnswerStamp
+
     @Query("SELECT * FROM questions ORDER BY id")
     suspend fun all(): List<QuestionEntity>
 }
@@ -176,6 +212,15 @@ internal interface RecallDao {
 
     @Query("SELECT * FROM recalls WHERE documentId = :documentId ORDER BY createdAt DESC, id DESC LIMIT 1")
     suspend fun latest(documentId: String): RecallEntity?
+
+    @Query("SELECT * FROM recalls WHERE documentId = :documentId ORDER BY id")
+    suspend fun ofDocument(documentId: String): List<RecallEntity>
+
+    @Query("UPDATE recalls SET sessionId = :sessionId WHERE id = :id")
+    suspend fun setSession(id: Long, sessionId: Long)
+
+    @Query("SELECT COUNT(*) AS count, SUM(createdAt) AS times, COUNT(sessionId) AS linked FROM recalls WHERE documentId = :documentId")
+    suspend fun stamp(documentId: String): RecallStamp
 
     @Query("SELECT * FROM recalls ORDER BY id")
     suspend fun all(): List<RecallEntity>
@@ -239,6 +284,21 @@ internal interface ReviewDao {
 
     @Insert
     suspend fun insertLog(entity: ReviewLogEntity): Long
+
+    @Query("SELECT * FROM review_cards WHERE documentId = :documentId ORDER BY id")
+    suspend fun cardsOf(documentId: String): List<ReviewCardEntity>
+
+    @Query("SELECT * FROM review_log WHERE documentId = :documentId ORDER BY id")
+    suspend fun logOf(documentId: String): List<ReviewLogEntity>
+
+    @Query(
+        "SELECT COUNT(*) AS count, SUM(dueAt) AS due, SUM(step) AS steps, SUM(reviews) AS reviews, SUM(lapses) AS lapses, " +
+            "SUM(lastReviewedAt) AS reviewed FROM review_cards WHERE documentId = :documentId",
+    )
+    suspend fun cardStamp(documentId: String): CardStamp
+
+    @Query("SELECT COUNT(*) AS count, SUM(reviewedAt) AS times FROM review_log WHERE documentId = :documentId")
+    suspend fun logStamp(documentId: String): LogStamp
 
     @Query("SELECT * FROM review_cards ORDER BY id")
     suspend fun all(): List<ReviewCardEntity>
