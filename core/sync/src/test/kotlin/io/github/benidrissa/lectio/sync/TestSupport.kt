@@ -299,12 +299,14 @@ internal class Device(
     /** With it, the device keeps AI work beside the library's own; without, it synchronises as a device that keeps none does. */
     val notes: FakeWork? = null,
     val secrets: FakeSecrets? = null,
+    /** Which of the library's own works this device knows: an older version of the app knows fewer. */
+    knows: (DocumentWork) -> Boolean = { true },
     clock: () -> Long,
 ) {
     var unmetered = true
     val ledgers = LedgerStore(File(directory, "sync/ledger.json"))
     val engine =
-        SyncEngine(data.sync, data.pronunciation, remote, ledgers, File(directory, "sync-work"), clock, { unmetered }, name, if (notes == null) emptyList() else data.works + notes, secrets)
+        SyncEngine(data.sync, data.pronunciation, remote, ledgers, File(directory, "sync-work"), clock, { unmetered }, name, if (notes == null) emptyList() else data.works.filter(knows) + notes, secrets)
 
     suspend fun sync(wifiOnly: Boolean = false): SyncReport = engine.run(wifiOnly)
 
@@ -326,11 +328,11 @@ internal abstract class SyncTestBase {
         return Device(name, data, directory, remote) { now }
     }
 
-    /** A device that keeps what an AI wrote, and the key that paid for it. */
-    protected fun smartDevice(name: String, key: String? = null, keyAt: Long = 0): Device {
+    /** A device that keeps what an AI wrote, and the key that paid for it. [knows] narrows it to what an older version carries. */
+    protected fun smartDevice(name: String, key: String? = null, keyAt: Long = 0, knows: (DocumentWork) -> Boolean = { true }): Device {
         val directory = folder.newFolder(name)
         val data = LectioData.createForTest(context, directory).also { opened += it }
-        return Device(name, data, directory, remote, FakeWork(), FakeSecrets(key, keyAt)) { now }
+        return Device(name, data, directory, remote, FakeWork(), FakeSecrets(key, keyAt), knows) { now }
     }
 
     @After

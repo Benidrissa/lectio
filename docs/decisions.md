@@ -77,7 +77,8 @@ La synchronisation entre appareils (feuille de route, version 3) supposerait un 
 de passe (AES-256-GCM, clé dérivée par PBKDF2), que l'on peut déposer dans Drive et réimporter sur un autre téléphone.
 
 Depuis la version 0.4.13, les livres, la position de lecture et les réglages se synchronisent par le Drive de la personne, sans
-serveur de Lectio (voir 28). La sauvegarde chiffrée reste le seul moyen d'emporter les questions, les fiches et l'historique.
+serveur de Lectio (voir 28). La sauvegarde chiffrée reste le seul moyen d'emporter ce que la personne a répondu aux questions,
+les fiches et l'historique ; les questions que l'IA a écrites, elles, suivent par la synchronisation depuis la version 0.4.21.
 
 ## 10. Une seule clé de signature, deux APK
 
@@ -918,12 +919,33 @@ partent avec les autres. Le texte de confirmation des traductions le dit. Ce que
 qui a été dépensé sur les deux au même moment, entre deux synchronisations, n'est compté qu'une fois ; le chiffre reste une
 estimation, comme avant. Ce qui a été payé sans être fini (quelques phrases d'un paragraphe dont la traduction a été
 interrompue) reste sur l'appareil qui l'a demandé. La façon d'afficher un document (original, traduction, les deux) n'est
-prise d'un autre appareil que par celui qui n'en a aucune : c'est une manière de lire, choisie sur chacun. Les questions
-écrites par l'IA et l'appréciation des rappels vivent avec l'historique d'apprentissage, qui n'est pas synchronisé : elles
-ne voyagent pas encore. Le son préparé par les voix non plus : aucune voix de Lectio n'est payante (elles tournent toutes
+prise d'un autre appareil que par celui qui n'en a aucune : c'est une manière de lire, choisie sur chacun. L'appréciation
+des rappels vit avec l'historique d'apprentissage, qui n'est pas synchronisé : elle ne voyage pas. Le son préparé par les
+voix non plus : aucune voix de Lectio n'est payante (elles tournent toutes
 sur l'appareil), et ce son pèse des centaines de mégaoctets. Tant que ce fichier pèse moins de deux mégaoctets, il passe par
 tout réseau, comme les positions de lecture : c'est du texte, et ne pas l'envoyer, c'est le payer de nouveau. Au-delà (un
 très gros livre traduit presque en entier), il suit la règle des livres.
+
+**Les questions écrites par l'IA.** Demandé le même jour, à la suite. Les questions d'un document sont dans la base, avec
+ce que la personne en a fait (sa réponse, « réponse montrée », ses fiches) ; seul ce que le modèle a écrit voyage, dans le
+même fichier « travail de l'IA », sous un nom à lui : la question, sa réponse, le passage qui y répond, et le signalement
+« Question incorrecte ». Une question qui arrive est une question neuve sur l'appareil, sans réponse : ce que la personne a
+répondu reste son historique, sur chaque appareil. Comme l'application n'écrit de questions que pour une section qui n'en a
+pas, une section payée sur un appareil n'est pas payée sur l'autre. Les questions des règles intégrées ne voyagent pas :
+elles ne coûtent rien, et portées sur un appareil où un modèle est prêt elles prendraient la place de celles, meilleures,
+qu'il écrirait. La règle est la même que pour les traductions : l'ajout. Deux appareils qui ont chacun fait écrire les
+questions d'une même section avant de se connaître les gardent toutes ; rien de payé n'est retiré. L'inverse arrive aussi :
+un appareil qui avait déjà les questions des règles pour une section reçoit en plus celles du modèle, et la section porte
+alors les deux. Ce qu'aucun appareil ne prendrait du dossier (voir plus bas) n'est pas envoyé non plus, pour que deux
+appareils ne se renvoient pas le fichier sans fin. Un signalement est la
+parole de la personne sur la question : il suit, et la fiche de la question disparaît aussi là-bas. Ce qui vient du dossier
+n'est pas cru sur parole : un passage au-delà de la fin du texte, un genre de question inconnu, un texte démesuré ou plus de
+soixante questions pour une section sont laissés de côté. Un appareil resté à la version 0.4.20 ne connaît pas ces
+questions : il les renvoie telles qu'il les a trouvées quand il complète le fichier. Une conséquence à connaître : à la fin
+d'une séance où les révisions sont allumées, l'application fait une fiche pour chaque question du document qui n'en a pas,
+celles venues d'un autre appareil comprises. Les fiches et leurs révisions ne sont pas synchronisées : une même question
+peut donc être révisée sur deux appareils, chacun avec son calendrier. N'avoir qu'un seul calendrier demande de synchroniser
+l'historique d'apprentissage (fiches, journal des révisions, séances), ce qui reste à faire.
 
 **La clé d'API suit la personne.** Demandé le même jour. Saisie une fois, la clé de l'IA cloud est sur tous les appareils
 reliés. Celui qui a entendu la personne en dernier l'emporte : la clé a été donnée, changée ou retirée là à un moment plus
@@ -987,8 +1009,8 @@ requête en cours sur-le-champ.
 **Écarts et limites.** La conception parlait d'une synchronisation « facultative et chiffrée » : elle est facultative, mais les
 fichiers du dossier ne sont pas chiffrés par un mot de passe. Ils sont protégés par le compte Google de la personne, comme ses
 autres fichiers ; un mot de passe à saisir sur chaque appareil, et dont la perte rend la copie illisible, a paru un prix trop
-élevé pour une première version. Les séances, les questions, les fiches de révision et le journal de Flux ne sont pas
-synchronisés : ils ne sont dans le dossier d'aucune façon, et la sauvegarde chiffrée (voir 9) reste le moyen de les emporter.
+élevé pour une première version. Les séances, ce que la personne a répondu aux questions, les fiches de révision et le
+journal de Flux ne sont pas synchronisés : ils ne sont dans le dossier d'aucune façon, et la sauvegarde chiffrée (voir 9) reste le moyen de les emporter.
 Les traductions faites après l'envoi d'un livre ne rejoignent pas son archive : elles voyagent dans le fichier « travail de
 l'IA » du document (voir plus haut). Un appareil resté à une version d'avant la 0.4.20 ne connaît ni ce fichier ni celui de
 la clé : il les laisse intacts, ne reçoit pas ce qu'ils contiennent, et laisse derrière lui le fichier de travail d'un livre

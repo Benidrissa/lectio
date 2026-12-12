@@ -193,7 +193,7 @@ class LectioData private constructor(
                 progress = ProgressRepositoryImpl(database, clock, zone),
                 backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations, adding),
                 keySentences = keySentences,
-                works = listOf(keySentences.work),
+                works = listOf(keySentences.work, QuestionWork(database)),
                 sync = LibrarySync(database, files, tracker, documents, settings, sweep, adding),
                 database = database,
                 scope = scope,

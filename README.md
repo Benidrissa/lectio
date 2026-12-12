@@ -41,13 +41,14 @@ pour les livres qui portent un ISBN.
 
 **Retrouver ses livres sur ses autres appareils** — en reliant votre compte Google, vos livres, l'endroit où vous vous êtes
 arrêté et vos réglages se synchronisent entre votre téléphone, votre tablette et vos autres appareils, sans rien réimporter.
-Ce que l'IA a écrit pour vous et que vous avez payé suit aussi : les traductions et les repères IA sont tenus à jour sur
-chaque appareil, si bien qu'un passage traduit sur l'un n'est jamais payé une seconde fois sur l'autre. Votre clé d'API,
+Ce que l'IA a écrit pour vous et que vous avez payé suit aussi : les traductions, les repères IA et les questions sont
+tenus à jour sur chaque appareil, si bien qu'un passage traduit ou une section questionnée sur l'un n'est jamais payé une
+seconde fois sur l'autre. Votre clé d'API,
 saisie une fois, est sur tous vos appareils ; l'accord pour envoyer du texte à l'IA se donne sur chacun.
 Tout est rangé dans un dossier « Lectio » de votre propre Drive ; l'application ne voit que ce dossier, et aucun serveur de
 Lectio n'existe. Pour se connecter, on indique son adresse Google (ou on laisse Google demander quel compte utiliser) et l'on
 autorise l'accès sur la page de Google, qui s'ouvre dans le navigateur du téléphone ; Lectio ne voit jamais le mot de passe.
-Les questions, les fiches et l'historique ne sont pas synchronisés : la sauvegarde chiffrée les emporte.
+Vos réponses aux questions, les fiches et l'historique ne sont pas synchronisés : la sauvegarde chiffrée les emporte.
 
 **Recevoir une suggestion** — l'application reconnaît le type de document (article scientifique, manuel, rapport, essai, récit),
 sa longueur et sa structure. Vous indiquez votre objectif (*trier*, *comprendre*, *retenir*) et le temps disponible ; elle
@@ -132,8 +133,8 @@ affichée comme un score.
 
 Vos documents restent sur le téléphone, sauf si vous reliez votre compte Google pour la synchronisation : ils sont alors
 aussi copiés dans un dossier « Lectio » de votre propre Google Drive, le seul endroit de votre Drive que l'application peut
-voir, avec votre position de lecture, vos réglages, les traductions et les repères IA de vos documents, et votre clé
-d'API. Ces copies ne sont pas chiffrées par un mot de passe : elles sont protégées par votre compte Google. La clé d'API y
+voir, avec votre position de lecture, vos réglages, les traductions, les repères IA et les questions de l'IA pour vos
+documents, et votre clé d'API. Ces copies ne sont pas chiffrées par un mot de passe : elles sont protégées par votre compte Google. La clé d'API y
 est chiffrée, et ce qui l'ouvre n'est remis par Drive qu'à Lectio : elle n'est lisible ni dans Drive ni dans une copie du
 dossier, mais qui entrerait dans votre compte Google pourrait la retrouver. Vous déconnecter, ou désinstaller l'application, ne les efface pas : supprimez le dossier
 dans Drive. Pas de compte Lectio, pas de serveur de Lectio, pas de statistiques d'usage, pas de publicité. Les rappels sont

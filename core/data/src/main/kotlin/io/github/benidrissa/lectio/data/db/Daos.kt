@@ -129,6 +129,9 @@ internal interface SessionDao {
     suspend fun setRecall(id: Long, found: Int, total: Int)
 }
 
+/** What tells how much of a document's questions travels between devices, without reading them: asked at every synchronisation. */
+internal data class QuestionStamp(val count: Int, val newest: Long?, val flagged: Int?)
+
 @Dao
 internal interface QuestionDao {
     @Query("SELECT * FROM questions WHERE documentId = :documentId ORDER BY id")
@@ -151,6 +154,13 @@ internal interface QuestionDao {
 
     @Query("DELETE FROM questions WHERE documentId = :documentId")
     suspend fun deleteForDocument(documentId: String)
+
+    /** How many questions of a model the document has, the date of the newest and how many are reported: see `QuestionWork`. */
+    @Query(
+        "SELECT COUNT(*) AS count, MAX(createdAt) AS newest, SUM(flagged) AS flagged FROM questions " +
+            "WHERE documentId = :documentId AND origin IN ('CLOUD', 'LOCAL_MODEL')",
+    )
+    suspend fun travelling(documentId: String): QuestionStamp
 
     @Query("SELECT * FROM questions ORDER BY id")
     suspend fun all(): List<QuestionEntity>

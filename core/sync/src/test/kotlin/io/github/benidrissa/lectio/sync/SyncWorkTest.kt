@@ -1,8 +1,12 @@
 package io.github.benidrissa.lectio.sync
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.DocumentKeySentences
 import io.github.benidrissa.lectio.model.KeyPick
+import io.github.benidrissa.lectio.model.Passage
+import io.github.benidrissa.lectio.model.Question
+import io.github.benidrissa.lectio.model.QuestionKind
 import io.github.benidrissa.lectio.model.SyncProgress
 import io.github.benidrissa.lectio.model.SyncStep
 import kotlinx.coroutines.runBlocking
@@ -189,6 +193,65 @@ internal class SyncWorkTest : SyncTestBase() {
         assertEquals(emptyMap<Int, KeyPick>(), tablet.data.keySentences.read(id).picks)
         // What they cost is not forgotten.
         assertEquals(0.03, tablet.data.keySentences.read(id).spentUsd, 1e-9)
+    }
+
+    private fun asked(documentId: String, text: String, block: Int, origin: AiEngineKind = AiEngineKind.CLOUD) =
+        Question(documentId = documentId, section = 0, kind = QuestionKind.FACTUAL, origin = origin, text = text, answer = "Une réponse.", passage = Passage(block, 0, 12), quote = "Paragraphe n")
+
+    @Test
+    fun theQuestionsAModelWroteFollowAndAreNotAnsweredForThePerson() = runBlocking {
+        val (phone, tablet, id) = twoDevicesWithOneBook()
+        val written = phone.data.questionStore.insert(listOf(asked(id, "Que dit le paragraphe 2 ?", 2), asked(id, "Écrite par les règles ?", 3, AiEngineKind.RULES)))
+        phone.data.questionStore.update(written[0].copy(guess = "je crois que…", revealed = true))
+
+        val sent = phone.sync()
+        val received = tablet.sync()
+
+        assertEquals(1, sent.aiSent)
+        assertEquals(1, received.aiReceived)
+        val there = tablet.data.questionStore.list(id)
+        // The question of the model, and not the one of the rules: those cost nothing, and a model on the tablet would do better.
+        assertEquals(listOf("Que dit le paragraphe 2 ?"), there.map { it.text })
+        assertNull(there.single().guess)
+        assertFalse(there.single().revealed)
+
+        // The tablet has more written for another passage; the phone finds it without paying for it.
+        tablet.data.questionStore.insert(listOf(asked(id, "Que dit le paragraphe 5 ?", 5)))
+        tablet.sync()
+        phone.sync()
+        assertEquals(setOf("Que dit le paragraphe 2 ?", "Écrite par les règles ?", "Que dit le paragraphe 5 ?"), phone.data.questionStore.list(id).map { it.text }.toSet())
+        // What the person answered on the phone is still theirs, there.
+        assertEquals("je crois que…", phone.data.questionStore.list(id).single { it.text == "Que dit le paragraphe 2 ?" }.guess)
+
+        remote.writes.clear()
+        phone.sync()
+        tablet.sync()
+        assertEquals(emptyList<String>(), remote.writes)
+    }
+
+    @Test
+    fun aDeviceOfTheVersionBeforeCarriesTheQuestionsWithoutKnowingThem() = runBlocking {
+        val (phone, _, id) = twoDevicesWithOneBook()
+        phone.data.questionStore.insert(listOf(asked(id, "Que dit le paragraphe 2 ?", 2)))
+        phone.sync()
+
+        // The version before this one keeps the sentences of the skim mode and knows nothing of the questions.
+        val older = smartDevice("older") { it.name != "questions" }
+        older.sync()
+        older.data.questionStore.insert(listOf(asked(id, "Restée sur l'ancien appareil ?", 4)))
+        older.notes!!.add(id, "traduit sur l'ancien appareil")
+        older.sync()
+
+        // It sent what it has, and what it does not know went back as it came.
+        val archive = entries(remote.bytes(remote.workOf(id)!!))
+        assertTrue(archive.getValue("questions/questions.json").contains("Que dit le paragraphe 2 ?"))
+        assertTrue(archive.getValue("notes/lines.txt").contains("traduit sur l'ancien appareil"))
+        assertEquals(emptyList<String>(), older.data.questionStore.list(id).filter { it.text == "Que dit le paragraphe 2 ?" }.map { it.text })
+
+        // And the device that knows them has lost nothing.
+        phone.sync()
+        assertEquals(listOf("Que dit le paragraphe 2 ?"), phone.data.questionStore.list(id).map { it.text })
+        assertEquals(setOf("traduit sur l'ancien appareil"), phone.notes!!.of(id))
     }
 
     @Test
