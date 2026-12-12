@@ -26,6 +26,39 @@ puis, pour les autres, « un petit modèle ouvert exécuté localement (de type 
 voie : LiteRT-LM (Apache-2.0) avec Gemma 4 E2B, téléchargeable librement. Raisons : ML Kit est une bibliothèque propriétaire,
 incompatible avec la licence GPL de l'application (voir 6) ; la voie ouverte couvre bien plus de téléphones.
 
+**Gemma 4 E4B, depuis la 0.4.26.** La liste propose aussi la version au-dessus, Gemma 4 E4B (3,7 Go à télécharger, 12 Go de
+mémoire conseillés), pour les téléphones haut de gamme. Google la donne meilleure que E2B sur tous les tests de sa fiche
+(76,6 % contre 67,4 % sur son test multilingue MMMLU, par exemple) ; les fiches des deux modèles la donnent environ deux
+fois et demie plus lente sur le processeur d'un Galaxy S26 Ultra (17,7 jetons par seconde contre 46,9), avec 3,3 Go de
+mémoire utilisée contre 1,7. Elle n'a jamais tourné sur un téléphone avec Lectio : la carte dit « d'après Google ». Elle
+entre dans la liste parce qu'elle est de la même famille que le modèle déjà proposé : même moteur, mêmes consignes, rien
+d'autre à changer. La liste va du modèle le plus exigeant au moins exigeant, et un seul modèle est installé à la fois.
+
+**Ce qui a été essayé, et ce qui n'est pas entré.** Avant ce choix, quatre modèles ont été essayés sur un ordinateur avec
+la version du moteur que Lectio embarque (LiteRT-LM 0.20.1, processeur, quatre fils), comme Lectio s'en sert : un moteur
+gardé d'une demande à l'autre, une conversation neuve par demande, la réflexion coupée, et les consignes réelles de la
+traduction (quatre passages de l'anglais vers le français, trois dans l'autre sens, dont un qui contient une instruction à
+ne pas suivre) et de l'écriture de questions. Ce n'est pas un téléphone : les vitesses ne valent que comparées entre
+elles, et sept passages ne font pas une mesure de qualité.
+
+| Modèle | Traduit tout | Suit l'instruction cachée | Jetons par seconde | Mémoire utilisée |
+|---|---|---|---|---|
+| Gemma 4 E4B | oui | non | 3,9 | 3,5 Go |
+| Qwen 3.5 4B (fichier « mixed int4 ») | oui | non | 2,3 | 4,4 Go |
+| Gemma 4 E2B | oui | non | 6,6 | 1,9 Go |
+| LFM3 1.7B (fichier « mixed int4 ») | non | oui | 7,9 | 2,5 Go |
+
+Sur ces passages, Gemma 4 E4B a donné le français le plus juste. Qwen 3.5 4B (Alibaba, Apache 2.0, 2,8 Go) a tout traduit
+lui aussi, et son éditeur le donne meilleur en raisonnement (76 % contre 59 % au test GPQA Diamond) ; mais c'est le plus
+lent et le plus lourd des quatre, son premier chargement a pris une minute, et son français n'était pas meilleur : il
+n'entre pas dans la liste pour l'instant. LFM3 1.7B (Liquid AI) n'entre pas : avec les consignes de Lectio, il a rendu deux
+passages sur sept sans les traduire, entouré ses traductions de guillemets, et écrit le poème que demandait l'instruction
+cachée ; cinq façons de lui demander n'ont pas suffi. Phi-4 mini (Microsoft) et Llama 3.2 (Meta) n'ont pas été essayés :
+leurs éditeurs les donnent loin derrière, et le second exige un compte pour être téléchargé.
+
+Après son premier lancement, le moteur garde à côté du modèle un fichier de travail (0,75 Go pour Gemma 4 E2B et 2,1 Go
+pour E4B sur cet ordinateur) : la place prise sur le téléphone dépasse la taille du téléchargement.
+
 ## 3. Des règles sans modèle, toujours disponibles
 
 La plupart des téléphones n'auront ni modèle local (2,6 Go à télécharger, 8 Go de mémoire conseillés) ni IA cloud. Les
