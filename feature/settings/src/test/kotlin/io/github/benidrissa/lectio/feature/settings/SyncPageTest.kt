@@ -72,7 +72,7 @@ class SyncPageTest {
         compose.onNodeWithText("Lectio ne voit que ce dossier$NB: il n'a aucun accès au reste de votre Drive", substring = true).assertExists()
         compose.onNodeWithText("La position de lecture, les passages déjà vus", substring = true).assertExists()
         compose.onNodeWithText("Les réglages (affichage, lecture, rappels, traduction) et le dictionnaire de prononciation.").assertExists()
-        compose.onNodeWithText("Ne sont pas synchronisés pour l'instant$NB: les séances, les questions, les fiches de révision et Flux", substring = true).assertExists()
+        compose.onNodeWithText("Ne sont pas synchronisés pour l'instant$NB: les séances, vos réponses aux questions, les fiches de révision et Flux", substring = true).assertExists()
     }
 
     @Test
@@ -281,7 +281,9 @@ class SyncPageTest {
     fun `the page says that the AI's work and its key follow, and that the agreement does not`() {
         sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
         open()
-        compose.onNodeWithText("Un passage déjà traduit sur un appareil n'est pas payé une seconde fois sur un autre.", substring = true).assertExists()
+        compose.onNodeWithText("Un passage déjà traduit sur un appareil n'est pas payé une seconde fois sur un autre, ni les questions d'une section déjà écrites.", substring = true).assertExists()
+        // What the person answered is their history: it is said not to travel.
+        compose.onNodeWithText("vos réponses aux questions", substring = true).assertExists()
         compose.onNodeWithText("Votre clé d'API, chiffrée", substring = true).assertExists()
         compose.onNodeWithText("L'accord pour envoyer du texte à l'IA, lui, se donne sur chaque appareil.", substring = true).assertExists()
     }
@@ -346,7 +348,7 @@ class SyncPageTest {
         set { it.copy(progress = SyncProgress(SyncStep.PREPARING)) }
         compose.onNodeWithText("Connexion à Google Drive…").assertExists()
         set { it.copy(progress = SyncProgress(SyncStep.AI_WORK)) }
-        compose.onNodeWithText("Traductions et repères IA…").assertExists()
+        compose.onNodeWithText("Traductions, repères et questions de l'IA…").assertExists()
 
         set { it.copy(progress = null) }
         compose.onNodeWithTag(SyncWorkingTag).assertDoesNotExist()
@@ -360,7 +362,7 @@ class SyncPageTest {
         open()
         compose.onNodeWithTag(SyncAutoTag).assertIsOn()
         compose.onNodeWithTag(SyncWifiTag).assertIsOn()
-        compose.onNodeWithText("Les positions de lecture, les réglages, les traductions et les repères IA, légers, passent aussi par les données mobiles.").assertExists()
+        compose.onNodeWithText("Les positions de lecture, les réglages et ce que l'IA a écrit (traductions, repères, questions), légers, passent aussi par les données mobiles.").assertExists()
 
         compose.tap(SyncAutoTag)
         compose.tap(SyncWifiTag)
