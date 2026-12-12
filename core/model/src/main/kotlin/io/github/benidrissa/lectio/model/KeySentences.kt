@@ -41,6 +41,11 @@ data class DocumentKeySentences(
     val acceptedUsd: Double = 0.0,
     /** Requests the service answered and billed. */
     val requests: Int = 0,
+    /**
+     * How many times the person erased the choices of this document. It follows them to their other devices: choices kept there
+     * from before the last erasing are erased too, instead of coming back from there.
+     */
+    val erased: Int = 0,
 )
 
 /** What tells one text from another in [KeyPick.text]. Stable from one run to the next and from one phone to another. */

@@ -10,12 +10,16 @@ import io.github.benidrissa.lectio.model.DocStats
 import io.github.benidrissa.lectio.model.DocType
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
+import io.github.benidrissa.lectio.model.DocumentWork
 import io.github.benidrissa.lectio.model.NewDocument
+import io.github.benidrissa.lectio.model.PortableSecret
+import io.github.benidrissa.lectio.model.SecretsPort
 import io.github.benidrissa.lectio.model.Section
 import io.github.benidrissa.lectio.model.SectionRole
 import io.github.benidrissa.lectio.model.SourceKind
 import io.github.benidrissa.lectio.model.SyncAccount
 import io.github.benidrissa.lectio.model.SyncReport
+import io.github.benidrissa.lectio.model.WorkMerge
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -69,6 +73,22 @@ internal class FakeRemote(private val account: SyncAccount = SyncAccount("lectri
 
     fun settingsFile(): RemoteFile? = all().firstOrNull { it.kind == RemoteKind.SETTINGS }
 
+    fun workOf(document: String): RemoteFile? = all().firstOrNull { it.kind == RemoteKind.WORK && it.document == document }
+
+    fun secretsFile(): RemoteFile? = all().firstOrNull { it.kind == RemoteKind.SECRETS }
+
+    fun bytes(file: RemoteFile): ByteArray = files.getValue(file.id).bytes
+
+    /** How many times the content of a file was asked for, small or big. */
+    var reads = 0
+
+    /** Puts a file in the folder as another device, or another version of the app, would. */
+    fun put(name: String, kind: RemoteKind, document: String?, bytes: ByteArray, seal: String? = null, createdTime: String = "2026-12-11T09:00:%02d.000Z".format(nextId % 60)): RemoteFile {
+        val file = RemoteFile(newId(), name, kind, document, deleted = false, md5 = md5(bytes), size = bytes.size.toLong(), createdTime = createdTime, seal = seal)
+        files[file.id] = Stored(file, bytes)
+        return file
+    }
+
     fun text(file: RemoteFile): String = files.getValue(file.id).bytes.toString(Charsets.UTF_8)
 
     /** Replaces the content of a file as another device would. */
@@ -117,20 +137,26 @@ internal class FakeRemote(private val account: SyncAccount = SyncAccount("lectri
     override suspend fun read(file: RemoteFile): ByteArray {
         check()
         beforeRead?.invoke(file)
+        reads++
         return files[file.id]?.bytes ?: throw RemoteException(RemoteFailure.NOT_FOUND, "gone")
     }
 
     override suspend fun download(file: RemoteFile, target: File) {
         check()
-        beforeBook?.invoke(file)
+        if (file.kind == RemoteKind.BOOK) beforeBook?.invoke(file)
+        reads++
         val stored = files[file.id] ?: throw RemoteException(RemoteFailure.NOT_FOUND, "gone")
         target.parentFile?.mkdirs()
         target.writeBytes(stored.bytes)
+        afterDownload?.invoke(file, target)
     }
 
-    override suspend fun create(folderId: String, name: String, kind: RemoteKind, document: String?, bytes: ByteArray): RemoteFile {
+    /** When set, called once a file has been written to the device: a test makes the device's own storage misbehave. */
+    var afterDownload: ((RemoteFile, File) -> Unit)? = null
+
+    override suspend fun create(folderId: String, name: String, kind: RemoteKind, document: String?, bytes: ByteArray, seal: String?): RemoteFile {
         check()
-        val file = RemoteFile(newId(), name, kind, document, deleted = false, md5 = md5(bytes), size = bytes.size.toLong(), createdTime = "2026-12-11T10:00:%02d.000Z".format(nextId % 60))
+        val file = RemoteFile(newId(), name, kind, document, deleted = false, md5 = md5(bytes), size = bytes.size.toLong(), createdTime = "2026-12-11T10:00:%02d.000Z".format(nextId % 60), seal = seal)
         files[file.id] = Stored(file, bytes)
         writes += "create ${kind.tag} ${document.orEmpty()}".trim()
         return file
@@ -147,13 +173,21 @@ internal class FakeRemote(private val account: SyncAccount = SyncAccount("lectri
         return stored.file
     }
 
-    override suspend fun upload(folderId: String, name: String, document: String, archive: File): RemoteFile {
+    override suspend fun upload(folderId: String, name: String, document: String, archive: File, kind: RemoteKind, replace: RemoteFile?): RemoteFile {
         check()
-        beforeBook?.invoke(null)
+        if (kind == RemoteKind.BOOK) beforeBook?.invoke(null)
         val bytes = archive.readBytes()
-        val file = RemoteFile(newId(), name, RemoteKind.BOOK, document, deleted = false, md5 = md5(bytes), size = bytes.size.toLong(), createdTime = "2026-12-11T11:00:%02d.000Z".format(nextId % 60))
+        if (replace != null) {
+            // As in Drive: the file keeps its id, its marks and its date; its content and its name change.
+            val stored = files[replace.id] ?: throw RemoteException(RemoteFailure.NOT_FOUND, "gone")
+            stored.bytes = bytes
+            stored.file = stored.file.copy(name = name, md5 = md5(bytes), size = bytes.size.toLong())
+            writes += "replace ${kind.tag} $document"
+            return stored.file
+        }
+        val file = RemoteFile(newId(), name, kind, document, deleted = false, md5 = md5(bytes), size = bytes.size.toLong(), createdTime = "2026-12-11T11:00:%02d.000Z".format(nextId % 60))
         files[file.id] = Stored(file, bytes)
-        writes += "upload book $document"
+        writes += "upload ${kind.tag} $document"
         return file
     }
 
@@ -193,17 +227,84 @@ internal class SoftwareBox(private val key: SecretKey = KeyGenerator.getInstance
     }
 }
 
+/**
+ * Something an AI wrote, in memory: lines kept for each document, merged by adding those the other side has. It stands for a
+ * part of the app that keeps paid work, and counts what the synchronisation asks of it.
+ */
+internal class FakeWork(override val name: String = "notes") : DocumentWork {
+    val kept = HashMap<String, MutableSet<String>>()
+    var merges = 0
+    var exports = 0
+
+    /** When set, [export] also writes this many bytes that do not compress: a work too heavy for a metered network. */
+    var ballast = 0
+
+    /** When set, the next [merge] throws it. */
+    var failure: Exception? = null
+
+    fun add(document: String, vararg lines: String) {
+        kept.getOrPut(document) { HashSet() }.addAll(lines)
+    }
+
+    fun of(document: String): Set<String> = kept[document].orEmpty()
+
+    override suspend fun stamp(documentId: String): String = of(documentId).sorted().joinToString(",")
+
+    override suspend fun export(documentId: String, directory: File) {
+        exports++
+        val lines = of(documentId)
+        if (lines.isEmpty()) return
+        File(directory, "lines.txt").writeText(lines.sorted().joinToString("\n"))
+        if (ballast > 0) File(directory, "ballast.bin").writeBytes(ByteArray(ballast).also { java.util.Random(7).nextBytes(it) })
+    }
+
+    override suspend fun merge(documentId: String, directory: File): WorkMerge {
+        merges++
+        failure?.let { throw it }
+        val theirs = File(directory, "lines.txt").takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        val took = theirs.isNotEmpty() && kept.getOrPut(documentId) { HashSet() }.addAll(theirs)
+        return WorkMerge(took = took, ahead = (of(documentId) - theirs).isNotEmpty())
+    }
+}
+
+/** Who keeps the key of the cloud AI on a device, in memory. */
+internal class FakeSecrets(var value: String? = null, var at: Long = 0) : SecretsPort {
+    /** True: the device's key storage refuses to keep anything. */
+    var refusing = false
+
+    /** True: the key cannot even be read just now. */
+    var unreadable = false
+    var adopted = 0
+
+    override suspend fun cloudKey(): PortableSecret {
+        if (unreadable) throw IllegalStateException("Keystore operation failed")
+        return PortableSecret(value, at)
+    }
+
+    override suspend fun adoptCloudKey(secret: PortableSecret): Boolean {
+        if (refusing) return false
+        adopted++
+        value = secret.value
+        at = secret.at
+        return true
+    }
+}
+
 /** One device of the person: its own storage, its own ledger, and the folder it shares with the others. */
 internal class Device(
     val name: String,
     val data: LectioData,
     val directory: File,
     remote: RemoteStore,
+    /** With it, the device keeps AI work beside the library's own; without, it synchronises as a device that keeps none does. */
+    val notes: FakeWork? = null,
+    val secrets: FakeSecrets? = null,
     clock: () -> Long,
 ) {
     var unmetered = true
     val ledgers = LedgerStore(File(directory, "sync/ledger.json"))
-    val engine = SyncEngine(data.sync, data.pronunciation, remote, ledgers, File(directory, "sync-work"), clock, { unmetered }, name)
+    val engine =
+        SyncEngine(data.sync, data.pronunciation, remote, ledgers, File(directory, "sync-work"), clock, { unmetered }, name, if (notes == null) emptyList() else data.works + notes, secrets)
 
     suspend fun sync(wifiOnly: Boolean = false): SyncReport = engine.run(wifiOnly)
 
@@ -223,6 +324,13 @@ internal abstract class SyncTestBase {
         val directory = folder.newFolder(name)
         val data = LectioData.createForTest(context, directory).also { opened += it }
         return Device(name, data, directory, remote) { now }
+    }
+
+    /** A device that keeps what an AI wrote, and the key that paid for it. */
+    protected fun smartDevice(name: String, key: String? = null, keyAt: Long = 0): Device {
+        val directory = folder.newFolder(name)
+        val data = LectioData.createForTest(context, directory).also { opened += it }
+        return Device(name, data, directory, remote, FakeWork(), FakeSecrets(key, keyAt)) { now }
     }
 
     @After

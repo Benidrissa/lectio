@@ -16,6 +16,7 @@ import io.github.benidrissa.lectio.model.Coach
 import io.github.benidrissa.lectio.model.CoverService
 import io.github.benidrissa.lectio.model.Dictation
 import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.DocumentWork
 import io.github.benidrissa.lectio.model.ImportProgress
 import io.github.benidrissa.lectio.model.ImportService
 import io.github.benidrissa.lectio.model.LectioGraph
@@ -23,6 +24,7 @@ import io.github.benidrissa.lectio.model.ProgressRepository
 import io.github.benidrissa.lectio.model.PronunciationRepository
 import io.github.benidrissa.lectio.model.QuestionService
 import io.github.benidrissa.lectio.model.RecallService
+import io.github.benidrissa.lectio.model.SecretsPort
 import io.github.benidrissa.lectio.model.ReviewRepository
 import io.github.benidrissa.lectio.model.SessionRepository
 import io.github.benidrissa.lectio.model.SettingsRepository
@@ -55,14 +57,19 @@ import kotlinx.coroutines.flow.flowOn
 internal class AppGraph(
     private val context: Context,
     private val gate: NotificationGate,
-    /** The synchronisation over the storage it is given; tests leave the real one, which does nothing until an account is linked. */
-    private val syncFactory: (() -> LectioData) -> LectioSync = { storage ->
+    /**
+     * The synchronisation over the storage it is given, with what else follows the person from device to device: what the AI
+     * wrote for their documents, and its key. Tests leave the real one, which does nothing until an account is linked.
+     */
+    private val syncFactory: (storage: () -> LectioData, works: () -> List<DocumentWork>, secrets: () -> SecretsPort?) -> LectioSync = { storage, works, secrets ->
         LectioSync.create(
             context,
             storage,
             BuildConfig.GOOGLE_CLIENT_ID,
             BuildConfig.GOOGLE_CLIENT_SECRET,
             returnUrl = SyncLinkingService.returnUrl(BuildConfig.APPLICATION_ID),
+            works = works,
+            secrets = secrets,
         )
     },
     dataFactory: () -> LectioData = { LectioData.create(context) },
@@ -101,7 +108,7 @@ internal class AppGraph(
     private val audioLazy = lazy { GatedAudio(speechLazy.value.audio, gate) }
 
     // Building it reads nothing of the library: the storage is only opened when a synchronisation runs.
-    private val syncLazy = lazy { syncFactory { data } }
+    private val syncLazy = lazy { syncFactory({ data }, { listOf(translatorLazy.value.work) }, { aiLazy.value }) }
 
     // Built when a cover is changed for the first time: it only holds the context and the library.
     private val coversLazy = lazy { LectioCovers(context, data.documents) }

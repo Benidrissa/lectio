@@ -5,6 +5,7 @@ import io.github.benidrissa.lectio.model.AiManager
 import io.github.benidrissa.lectio.model.AiStatus
 import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.DocumentWork
 import io.github.benidrissa.lectio.model.DocumentTranslation
 import io.github.benidrissa.lectio.model.LlmClient
 import io.github.benidrissa.lectio.model.LlmDetail
@@ -22,6 +23,7 @@ import io.github.benidrissa.lectio.model.TranslationProblem
 import io.github.benidrissa.lectio.model.TranslationSession
 import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.WordMeaning
+import io.github.benidrissa.lectio.model.WorkMerge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 /** The numbers that shape how the translator behaves. Tests shrink the delays; the app keeps the defaults. */
@@ -82,7 +85,7 @@ class LectioTranslator internal constructor(
     private val settings: SettingsRepository,
     directoryFor: (String) -> File,
     private val scope: CoroutineScope,
-    clock: () -> Long,
+    private val clock: () -> Long,
     private val tuning: Tuning,
     private val newId: () -> String,
     private val io: CoroutineDispatcher,
@@ -105,7 +108,7 @@ class LectioTranslator internal constructor(
     ) : this(documents, ai, { ai.status.value }, settings, directoryFor, scope, clock, Tuning(), ::randomId, Dispatchers.IO)
 
     private val store = TranslationStore(directoryFor, clock, io)
-    private val states = DocumentStates(directoryFor, io)
+    private val states = DocumentStates(directoryFor, io, clock)
     private val env = Env(documents, llm, settings, store, states, scope, clock, tuning, newId)
     private var trimmed = false
 
@@ -286,8 +289,83 @@ class LectioTranslator internal constructor(
 
     override suspend fun clear(documentId: String?) {
         synchronized(lookupLock) { meanings.clear() }
-        if (documentId != null) store.clear(documentId) else documents.observeAll().first().forEach { store.clear(it.id) }
+        val ids = if (documentId != null) listOf(documentId) else documents.observeAll().first().map { it.id }
+        for (id in ids) {
+            if (store.sizeBytes(listOf(id)) == 0L) continue
+            // Erasing is the person's wish, and it is dated: the synchronisation then carries it to their other devices, instead of
+            // bringing back from them what was just erased here. Dated first, erased second: a synchronisation that comes in
+            // between already knows, and takes nothing back.
+            states.update(id) { it.copy(erasedAt = maxOf(clock(), it.erasedAt + 1)) }
+            store.clear(id)
+        }
     }
+
+    // ---- what follows the person to their other devices ------------------------------------------------------------------------
+
+    /**
+     * The translations as the synchronisation carries them from device to device (see [DocumentWork]): everything kept for a
+     * document, of both engines, with its glossary, what it has cost and the language the person corrected. How the document is
+     * shown is taken from another device only by one that remembers nothing of its own: it is a way of reading, chosen on each.
+     *
+     * The spending is the larger of the two devices' figures: what was spent on both at the very same time, between two
+     * synchronisations, is counted once. It stays an estimate, as it always was.
+     */
+    val work: DocumentWork =
+        object : DocumentWork {
+            override val name: String = "translations"
+
+            override suspend fun stamp(documentId: String): String {
+                val files = store.stamp(documentId)
+                val state = states.state(documentId).value
+                val about = if (state.travels()) "${state.erasedAt}:${state.spentUsd}:${state.acceptedUsd}:${state.sourceLanguage.orEmpty()}" else ""
+                if (files.isEmpty() && about.isEmpty()) return ""
+                val digest = MessageDigest.getInstance("SHA-256").digest("$files#$about".toByteArray(Charsets.UTF_8))
+                return digest.take(12).joinToString("") { "%02x".format(it) }
+            }
+
+            override suspend fun export(documentId: String, directory: File) {
+                store.exportTo(documentId, directory)
+                val state = states.state(documentId).value
+                if (state.travels() || state.display != TranslationDisplay.ORIGINAL) states.export(state, File(directory, TranslationStore.STATE_FILE))
+            }
+
+            override suspend fun merge(documentId: String, directory: File): WorkMerge {
+                if (documents.get(documentId) == null) return WorkMerge()
+                val theirs = states.foreign(File(directory, TranslationStore.STATE_FILE)) ?: StoredState()
+                val fresh = !states.exists(documentId)
+                val mine = states.state(documentId).value
+                val files =
+                    store.mergeFrom(
+                        documentId,
+                        directory.takeIf { it.isDirectory },
+                        erasedAt = maxOf(mine.erasedAt, theirs.erasedAt),
+                        // Erased on the other device since: the terms settled by what is erased go with it.
+                        forgetGlossary = theirs.erasedAt > mine.erasedAt,
+                        // Erased here since: the other side's terms are those of what was erased.
+                        ignoreTheirGlossary = mine.erasedAt > theirs.erasedAt,
+                    )
+                var took = files.took
+                var ahead = files.ahead
+                states.update(documentId) { now ->
+                    val spent = maxOf(now.spentUsd, theirs.spentUsd)
+                    val next =
+                        now.copy(
+                            display = if (fresh) theirs.display else now.display,
+                            sourceLanguage = now.sourceLanguage ?: theirs.sourceLanguage,
+                            spentUsd = spent,
+                            acceptedUsd = maxOf(now.acceptedUsd, theirs.acceptedUsd).coerceAtMost(spent),
+                            erasedAt = maxOf(now.erasedAt, theirs.erasedAt),
+                        )
+                    if (next != now) took = true
+                    if (next.erasedAt > theirs.erasedAt || next.spentUsd > theirs.spentUsd || next.acceptedUsd > theirs.acceptedUsd || (next.sourceLanguage != null && theirs.sourceLanguage == null)) ahead = true
+                    next
+                }
+                return WorkMerge(took, ahead)
+            }
+        }
+
+    /** True when the state says something worth carrying to another device. */
+    private fun StoredState.travels(): Boolean = erasedAt != 0L || spentUsd != 0.0 || acceptedUsd != 0.0 || sourceLanguage != null
 }
 
 private const val MAX_MEANINGS = 300

@@ -265,6 +265,28 @@ class SyncPageTest {
     }
 
     @Test
+    fun `what the AI wrote and was sent or received is said, and is not nothing`() {
+        sync.current.value =
+            SyncState(loaded = true, account = account, lastReport = SyncReport(at = at(9, 5), documents = 7, aiSent = 1, aiReceived = 3))
+        open()
+        compose.onNodeWithTag(SyncStatusTag).assertTextContains(
+            "7 livres dans la bibliothèque · travail de l'IA envoyé pour 1 document · travail de l'IA reçu pour 3 documents.",
+            substring = true,
+        )
+        // Something moved: "all is up to date" would hide it.
+        compose.onNodeWithText("Tout est à jour.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the page says that the AI's work and its key follow, and that the agreement does not`() {
+        sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
+        open()
+        compose.onNodeWithText("Un passage déjà traduit sur un appareil n'est pas payé une seconde fois sur un autre.", substring = true).assertExists()
+        compose.onNodeWithText("Votre clé d'API, chiffrée", substring = true).assertExists()
+        compose.onNodeWithText("L'accord pour envoyer du texte à l'IA, lui, se donne sur chaque appareil.", substring = true).assertExists()
+    }
+
+    @Test
     fun `books that wait for Wi-Fi, books that failed and a newer version elsewhere are each said`() {
         sync.current.value =
             SyncState(
@@ -273,7 +295,7 @@ class SyncPageTest {
                 lastReport = SyncReport(at = at(9, 5), documents = 7, waitingForWifi = 3, failed = 1, newerVersionSeen = true),
             )
         open()
-        compose.onNodeWithTag(SyncStatusTag).assertTextContains("3 livres attendent le Wi-Fi.", substring = true)
+        compose.onNodeWithTag(SyncStatusTag).assertTextContains("3 envois attendent le Wi-Fi.", substring = true)
         compose.onNodeWithTag(SyncStatusTag).assertTextContains("1 livre n'a pas pu être synchronisé$NB; il sera retenté la prochaine fois.", substring = true)
         compose.onNodeWithTag(SyncStatusTag).assertTextContains("Un autre de vos appareils utilise une version plus récente de Lectio.", substring = true)
         // Something is waiting: "all is up to date" would be untrue.
@@ -323,6 +345,8 @@ class SyncPageTest {
         compose.onNodeWithText("Réception de «${NB}Germinal${NB}» (1 sur 4)…").assertExists()
         set { it.copy(progress = SyncProgress(SyncStep.PREPARING)) }
         compose.onNodeWithText("Connexion à Google Drive…").assertExists()
+        set { it.copy(progress = SyncProgress(SyncStep.AI_WORK)) }
+        compose.onNodeWithText("Traductions et repères IA…").assertExists()
 
         set { it.copy(progress = null) }
         compose.onNodeWithTag(SyncWorkingTag).assertDoesNotExist()
@@ -336,7 +360,7 @@ class SyncPageTest {
         open()
         compose.onNodeWithTag(SyncAutoTag).assertIsOn()
         compose.onNodeWithTag(SyncWifiTag).assertIsOn()
-        compose.onNodeWithText("Les positions de lecture et les réglages, très légers, passent aussi par les données mobiles.").assertExists()
+        compose.onNodeWithText("Les positions de lecture, les réglages, les traductions et les repères IA, légers, passent aussi par les données mobiles.").assertExists()
 
         compose.tap(SyncAutoTag)
         compose.tap(SyncWifiTag)

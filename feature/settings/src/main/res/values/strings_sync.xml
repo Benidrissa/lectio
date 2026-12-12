@@ -15,10 +15,12 @@
     <string name="settings_sync_only_folder">Lectio ne voit que ce dossier&#160;: il n\'a aucun accès au reste de votre Drive, et rien ne passe par un autre serveur que celui de Google.</string>
 
     <string name="settings_sync_what_title">Ce qui est synchronisé</string>
-    <string name="settings_sync_what_books">Les livres et documents, avec leurs images, leur fichier d\'origine et les traductions déjà enregistrées au moment de l\'envoi.</string>
+    <string name="settings_sync_what_books">Les livres et documents, avec leurs images et leur fichier d\'origine.</string>
     <string name="settings_sync_what_reading">La position de lecture, les passages déjà vus, le titre, la langue, le type et l\'état «&#160;terminé&#160;».</string>
     <string name="settings_sync_what_settings">Les réglages (affichage, lecture, rappels, traduction) et le dictionnaire de prononciation.</string>
-    <string name="settings_sync_what_not">Ne sont pas synchronisés pour l\'instant&#160;: les séances, les questions, les fiches de révision et Flux (la sauvegarde chiffrée les emporte), ainsi que les voix téléchargées, le choix des voix, la clé d\'API et le choix de traduire uniquement sur l\'appareil, propres à chaque appareil.</string>
+    <string name="settings_sync_what_ai">Ce que l\'IA a écrit pour vous et que vous avez payé&#160;: les traductions et les repères IA, tenus à jour à chaque synchronisation. Un passage déjà traduit sur un appareil n\'est pas payé une seconde fois sur un autre.</string>
+    <string name="settings_sync_what_key">Votre clé d\'API, chiffrée&#160;: saisie une fois, elle est sur tous vos appareils. La changer ou la retirer sur l\'un la change ou la retire sur les autres. L\'accord pour envoyer du texte à l\'IA, lui, se donne sur chaque appareil.</string>
+    <string name="settings_sync_what_not">Ne sont pas synchronisés pour l\'instant&#160;: les séances, les questions, les fiches de révision et Flux (la sauvegarde chiffrée les emporte), ainsi que les voix téléchargées, le choix des voix, le son déjà préparé par les voix et le choix de traduire uniquement sur l\'appareil, propres à chaque appareil.</string>
 
     <string name="settings_sync_connect_title">Connexion</string>
     <string name="settings_sync_client_help">Cette version de Lectio n\'a pas ses propres identifiants Google. Collez ici les deux identifiants du client créé pour Lectio dans Google Cloud&#160;: ce sont les mêmes sur tous vos appareils.</string>
@@ -71,9 +73,17 @@
         <item quantity="one">%1$d supprimé</item>
         <item quantity="other">%1$d supprimés</item>
     </plurals>
+    <plurals name="settings_sync_ai_sent">
+        <item quantity="one">travail de l\'IA envoyé pour %1$d document</item>
+        <item quantity="other">travail de l\'IA envoyé pour %1$d documents</item>
+    </plurals>
+    <plurals name="settings_sync_ai_received">
+        <item quantity="one">travail de l\'IA reçu pour %1$d document</item>
+        <item quantity="other">travail de l\'IA reçu pour %1$d documents</item>
+    </plurals>
     <plurals name="settings_sync_waiting">
-        <item quantity="one">%1$d livre attend le Wi-Fi.</item>
-        <item quantity="other">%1$d livres attendent le Wi-Fi.</item>
+        <item quantity="one">%1$d envoi attend le Wi-Fi.</item>
+        <item quantity="other">%1$d envois attendent le Wi-Fi.</item>
     </plurals>
     <plurals name="settings_sync_failed">
         <item quantity="one">%1$d livre n\'a pas pu être synchronisé&#160;; il sera retenté la prochaine fois.</item>
@@ -85,15 +95,16 @@
     <string name="settings_sync_step_settings">Réglages…</string>
     <string name="settings_sync_step_documents">Positions de lecture…</string>
     <string name="settings_sync_step_receiving">Réception de «&#160;%1$s&#160;» (%2$d sur %3$d)…</string>
+    <string name="settings_sync_step_ai">Traductions et repères IA…</string>
     <string name="settings_sync_step_sending">Envoi de «&#160;%1$s&#160;» (%2$d sur %3$d)…</string>
 
     <string name="settings_sync_options_title">Options</string>
     <string name="settings_sync_auto">Synchroniser automatiquement</string>
     <string name="settings_sync_auto_help">À l\'ouverture de Lectio et quand vous le quittez.</string>
     <string name="settings_sync_wifi">Livres en Wi-Fi uniquement</string>
-    <string name="settings_sync_wifi_help">Les positions de lecture et les réglages, très légers, passent aussi par les données mobiles.</string>
+    <string name="settings_sync_wifi_help">Les positions de lecture, les réglages, les traductions et les repères IA, légers, passent aussi par les données mobiles.</string>
     <string name="settings_sync_deletion">Un livre supprimé sur un appareil est supprimé sur les autres à la synchronisation suivante, avec ses questions et ses fiches. Son fichier reste 30 jours dans la corbeille de Google Drive.</string>
-    <string name="settings_sync_plain">Dans votre Drive, les livres ne sont pas chiffrés par un mot de passe&#160;: ils sont protégés par votre compte Google, comme vos autres fichiers.</string>
+    <string name="settings_sync_plain">Dans votre Drive, les livres ne sont pas chiffrés par un mot de passe&#160;: ils sont protégés par votre compte Google, comme vos autres fichiers. La clé d\'API y est chiffrée, et ce qui l\'ouvre n\'est remis qu\'à Lectio&#160;; qui entrerait dans votre compte Google pourrait toutefois la retrouver.</string>
     <string name="settings_sync_disconnect">Se déconnecter</string>
     <string name="settings_sync_disconnect_help">Vos livres restent sur cet appareil et dans votre Drive, et vos autres appareils restent connectés. Pour retirer l\'accès de Lectio partout, supprimez-le des applications de votre compte Google.</string>
 </resources>

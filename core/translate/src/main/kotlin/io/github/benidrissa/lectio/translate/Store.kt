@@ -9,6 +9,7 @@ import io.github.benidrissa.lectio.model.TranslationDirection
 import io.github.benidrissa.lectio.model.TranslationDisplay
 import io.github.benidrissa.lectio.model.TranslationFailure
 import io.github.benidrissa.lectio.model.TranslationFlag
+import io.github.benidrissa.lectio.model.WorkMerge
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.TreeMap
 
 /** What a stored block must be to be believed: a file restored from a backup is not trusted blindly. */
 internal fun StoredBlock.makesSense(): Boolean {
@@ -106,6 +108,11 @@ internal data class StoredState(
     val spentUsd: Double = 0.0,
     /** The spending at which the person last accepted to carry on: see [Spending]. */
     val acceptedUsd: Double = 0.0,
+    /**
+     * When the person last erased the translations of this document, in milliseconds since 1970, or 0. It follows them to their
+     * other devices: a translation written before that moment is erased there too, instead of coming back from there.
+     */
+    val erasedAt: Long = 0,
 ) {
     fun toPublic() = DocumentTranslation(display, sourceLanguage, spentUsd)
 }
@@ -147,7 +154,7 @@ internal class TranslationStore(
     private fun shardFile(doc: String, direction: TranslationDirection, engine: AiEngineKind, block: Int): File =
         File(File(File(rootFor(doc), direction.name.lowercase()), engine.name.lowercase()), "${block / SHARD}.json")
 
-    private fun glossaryFile(doc: String, direction: TranslationDirection) = File(File(rootFor(doc), direction.name.lowercase()), "glossary.json")
+    private fun glossaryFile(doc: String, direction: TranslationDirection) = File(File(rootFor(doc), direction.name.lowercase()), GLOSSARY)
 
     private fun pendingFile(doc: String, direction: TranslationDirection, block: Int): File =
         File(File(File(rootFor(doc), direction.name.lowercase()), "pending"), "${block / SHARD}.json")
@@ -414,19 +421,173 @@ internal class TranslationStore(
      * Forgets the translations of a document, and keeps [STATE_FILE]: what a document has cost, and how the person reads it, do not
      * become untrue because the space was freed. Deleting the document itself deletes everything, the state with it.
      */
-    suspend fun clear(doc: String) {
+    suspend fun clear(doc: String): Boolean =
         lock.withLock {
             withContext(io) {
                 val root = rootFor(doc)
-                root.listFiles()?.filter { it.name != STATE_FILE }?.forEach { it.deleteRecursively() }
+                val kept = root.listFiles()?.filter { it.name != STATE_FILE }.orEmpty()
+                kept.forEach { it.deleteRecursively() }
                 // With the separator: the files of "doc1" are not those of "doc12".
                 val inside = root.path + File.separator
                 cache.keys.removeAll { it.startsWith(inside) }
                 glossaries.keys.removeAll { it.startsWith(inside) }
                 pendingCache.keys.removeAll { it.startsWith(inside) }
+                kept.isNotEmpty()
+            }
+        }
+
+    // ---- what follows the person to their other devices ------------------------------------------------------------------------
+
+    /**
+     * The files that travel: the translations of both engines (`<direction>/<engine>/<n>.json`) and the glossaries, each with its
+     * name in the archive. What was paid for and is not finished (`pending`) stays on the device that asked for it: it is a few
+     * sentences at most, and merging two devices' halves of a paragraph is not worth what could go wrong.
+     */
+    private fun travelling(root: File): List<Pair<String, File>> {
+        val out = ArrayList<Pair<String, File>>()
+        for (direction in DIRECTIONS) {
+            val base = File(root, direction)
+            for (engine in ENGINES) {
+                val name = engine.name.lowercase()
+                shardNames(File(base, name)).forEach { out += "$direction/$name/$it" to File(File(base, name), it) }
+            }
+            File(base, GLOSSARY).takeIf { it.isFile }?.let { out += "$direction/$GLOSSARY" to it }
+        }
+        return out
+    }
+
+    private fun shardNames(directory: File?): List<String> =
+        directory?.list()?.filter { SHARD_NAME.matches(it) && File(directory, it).isFile }?.sorted().orEmpty()
+
+    /** Changes whenever a travelling file does; empty when there is none. Cheap: names, sizes and dates, nothing is read. */
+    suspend fun stamp(doc: String): String =
+        withContext(io) { travelling(rootFor(doc)).joinToString("|") { (name, file) -> "$name:${file.length()}:${file.lastModified()}" } }
+
+    /** Copies the travelling files into [target], under the names they have here. */
+    suspend fun exportTo(doc: String, target: File) {
+        lock.withLock {
+            withContext(io) {
+                for ((name, file) in travelling(rootFor(doc))) {
+                    val copy = File(target, name)
+                    copy.parentFile?.mkdirs()
+                    file.copyTo(copy, overwrite = true)
+                }
             }
         }
     }
+
+    /**
+     * Takes from [from] (another device's travelling files, or null when it has none) the translations this device lacks. Where
+     * both translated the same paragraph, the later translation is kept, on both devices alike: the person asked for it again.
+     * Nothing written at or before [erasedAt] is kept, here or from there: the person erased it. [forgetGlossary] drops this
+     * device's settled terms first (they were settled by translations that have just been erased); [ignoreTheirGlossary] leaves
+     * the other side's alone (theirs are the erased ones).
+     *
+     * It goes through the same lock and the same memory as every other write: a session that is translating this very document
+     * never writes an older file over what was just taken.
+     */
+    suspend fun mergeFrom(doc: String, from: File?, erasedAt: Long, forgetGlossary: Boolean, ignoreTheirGlossary: Boolean): WorkMerge =
+        lock.withLock {
+            withContext(io) {
+                if (!canWrite(doc)) return@withContext WorkMerge()
+                var took = false
+                var ahead = false
+                val root = rootFor(doc)
+                for (direction in TranslationDirection.entries) {
+                    val base = File(root, direction.name.lowercase())
+                    val theirBase = from?.let { File(it, direction.name.lowercase()) }
+                    val taken = ArrayList<Int>()
+                    for (engine in ENGINES) {
+                        val mine = File(base, engine.name.lowercase())
+                        val theirs = theirBase?.let { File(it, engine.name.lowercase()) }
+                        for (name in (shardNames(mine) + shardNames(theirs)).toSortedSet()) {
+                            val number = name.removeSuffix(".json").toInt()
+                            val file = File(mine, name)
+                            // A shard that cannot be read now is left alone: nothing is taken into it, and nothing is said of it.
+                            val local = readShard(file) ?: continue
+                            val remote = theirs?.let { foreignShard(File(it, name), number, erasedAt) }.orEmpty()
+                            val merged = TreeMap<Int, StoredBlock>()
+                            var changed = false
+                            for (block in local.blocks) if (survives(block, erasedAt)) merged[block.b] = block else changed = true
+                            for ((index, theirBlock) in remote) {
+                                val here = merged[index]
+                                if (here == null || (!sameWork(here, theirBlock) && later(theirBlock, here))) {
+                                    merged[index] = theirBlock
+                                    changed = true
+                                    taken += index
+                                }
+                            }
+                            if (changed) {
+                                val updated = Shard(blocks = merged.values.toList())
+                                try {
+                                    // A file that holds nothing any more (everything in it was erased) is not left behind.
+                                    if (merged.isEmpty()) file.delete() else writeAtomically(file, json.encodeToString(Shard.serializer(), updated))
+                                } catch (e: IOException) {
+                                    // Disk full or read-only: nothing was taken, and the next synchronisation tries again.
+                                    continue
+                                }
+                                cache[file.path] = updated
+                                took = true
+                            }
+                            if (merged.values.any { block -> remote[block.b]?.let { !sameWork(it, block) } ?: true }) ahead = true
+                        }
+                    }
+                    // A translation of a block replaces what was kept of its unfinished work, as when it is translated here.
+                    clearPending(doc, direction, taken.distinct())
+
+                    val file = glossaryFile(doc, direction)
+                    val before = readGlossary(doc, direction)
+                    val kept = if (forgetGlossary) emptyList() else before
+                    val theirTerms = if (ignoreTheirGlossary || theirBase == null) emptyList() else foreignGlossary(File(theirBase, GLOSSARY))
+                    val known = kept.map { it.first.lowercase() }.toHashSet()
+                    // The first translation of a term stays, here as everywhere: only terms this device never settled are taken.
+                    val all = (kept + theirTerms.filter { known.add(it.first.lowercase()) }).takeLast(MAX_TERMS)
+                    if (all != before) {
+                        try {
+                            if (all.isEmpty()) file.delete() else writeAtomically(file, json.encodeToString(StoredGlossary.serializer(), StoredGlossary(terms = all.map { listOf(it.first, it.second) })))
+                            glossaries[file.path] = all
+                            took = true
+                        } catch (e: IOException) {
+                            // The terms only steer the next requests: losing them costs nothing that was paid for.
+                        }
+                    }
+                    val theirKeys = theirTerms.map { it.first.lowercase() }.toHashSet()
+                    if (all.any { it.first.lowercase() !in theirKeys }) ahead = true
+                }
+                WorkMerge(took, ahead)
+            }
+        }
+
+    /** The translations of another device's shard [number], by block. What does not make sense, or is not of that shard, is left out. */
+    private fun foreignShard(file: File, number: Int, erasedAt: Long): Map<Int, StoredBlock> =
+        try {
+            if (!file.isFile || file.length() > MAX_FOREIGN_BYTES) emptyMap() else decodeShard(file.readText()).blocks.filter { it.b / SHARD == number && survives(it, erasedAt) }.associateBy { it.b }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    private fun foreignGlossary(file: File): List<Pair<String, String>> =
+        try {
+            if (!file.isFile || file.length() > MAX_FOREIGN_BYTES) {
+                emptyList()
+            } else {
+                json.decodeFromString(StoredGlossary.serializer(), file.readText()).terms
+                    .mapNotNull { if (it.size == 2 && it.all { term -> term.isNotBlank() && term.length <= MAX_TERM_LENGTH }) it[0] to it[1] else null }
+                    .takeLast(MAX_TERMS)
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+    /** False for a translation written at or before the moment the person erased them. Zero: they never erased any. */
+    private fun survives(block: StoredBlock, erasedAt: Long): Boolean = erasedAt <= 0L || block.at > erasedAt
+
+    /** The same paragraph translated the same way: when and by which model does not make two translations of it. */
+    private fun sameWork(a: StoredBlock, b: StoredBlock): Boolean = a.h == b.h && a.t == b.t && a.u == b.u && a.o == b.o && a.fl == b.fl
+
+    /** True when [a] is the one both devices keep: the later of the two, and something both work out alike when they are of the same moment. */
+    private fun later(a: StoredBlock, b: StoredBlock): Boolean =
+        if (a.at != b.at) a.at > b.at else json.encodeToString(StoredBlock.serializer(), a) > json.encodeToString(StoredBlock.serializer(), b)
 
     /**
      * Keeps the stored translations of [docs] under [maxBytes] by removing whole documents, least recently written first. Nothing is
@@ -492,6 +653,14 @@ internal class TranslationStore(
 
         /** The state file of a document, in the same directory as its translations. */
         const val STATE_FILE = "state.json"
+        private const val GLOSSARY = "glossary.json"
+        private val SHARD_NAME = Regex("\\d{1,6}\\.json")
+        private val DIRECTIONS = TranslationDirection.entries.map { it.name.lowercase() }
+        private val ENGINES = listOf(AiEngineKind.CLOUD, AiEngineKind.LOCAL_MODEL)
+
+        /** Far above any real file of translations: a bigger one was not written by the app. */
+        private const val MAX_FOREIGN_BYTES = 32L * 1024 * 1024
+        private const val MAX_TERM_LENGTH = 200
 
         fun hash(block: Block): String {
             val digest = MessageDigest.getInstance("SHA-256").digest((block.kind.name + "\u0000" + block.text).toByteArray(Charsets.UTF_8))
@@ -508,6 +677,7 @@ internal class TranslationStore(
 internal class DocumentStates(
     private val rootFor: (String) -> File,
     private val io: CoroutineDispatcher,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
     private val flows = HashMap<String, MutableStateFlow<StoredState>>()
@@ -527,11 +697,41 @@ internal class DocumentStates(
             StoredState()
         }
 
-    /** A restored file is not trusted: the spending is a finite number of dollars that is not negative, and nothing is accepted beyond it. */
+    /**
+     * A restored file is not trusted: the spending is a finite number of dollars that is not negative, and nothing is accepted
+     * beyond it. A language that is not one of the two is no correction, and an erasing dated in the future never happened: it
+     * would erase, on every device, translations that are not written yet.
+     */
     private fun sane(state: StoredState): StoredState {
         val spent = state.spentUsd.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         val accepted = state.acceptedUsd.takeIf { it.isFinite() && it >= 0.0 }?.coerceAtMost(spent) ?: 0.0
-        return state.copy(spentUsd = spent, acceptedUsd = accepted)
+        return state.copy(
+            spentUsd = spent,
+            acceptedUsd = accepted,
+            sourceLanguage = state.sourceLanguage?.takeIf { it == "fr" || it == "en" },
+            erasedAt = state.erasedAt.takeIf { it in 0..clock() + ONE_DAY_MS } ?: 0L,
+        )
+    }
+
+    /** True when this device remembers something about the translation of [doc]. */
+    suspend fun exists(doc: String): Boolean = withContext(io) { file(doc).isFile }
+
+    /** What another device remembers, as its file says it, or null when it has no file or the file cannot be read. */
+    suspend fun foreign(file: File): StoredState? =
+        withContext(io) {
+            try {
+                if (file.isFile && file.length() <= MAX_STATE_BYTES) sane(json.decodeFromString(StoredState.serializer(), file.readText())) else null
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+    /** Writes [state] to [file], for another device to read. */
+    suspend fun export(state: StoredState, file: File) = withContext(io) { file.writeText(json.encodeToString(StoredState.serializer(), state)) }
+
+    private companion object {
+        const val ONE_DAY_MS = 24L * 60 * 60 * 1000
+        const val MAX_STATE_BYTES = 64L * 1024
     }
 
     /** Changes the state and writes it. Nothing is written for a document whose directory is gone. */
