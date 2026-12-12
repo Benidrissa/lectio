@@ -178,7 +178,7 @@ internal class DriveStore(
         }
     }
 
-    override suspend fun create(folderId: String, name: String, kind: RemoteKind, document: String?, bytes: ByteArray): RemoteFile {
+    override suspend fun create(folderId: String, name: String, kind: RemoteKind, document: String?, bytes: ByteArray, seal: String?): RemoteFile {
         val metadata =
             buildJsonObject {
                 put("name", name)
@@ -187,6 +187,7 @@ internal class DriveStore(
                 putJsonObject("appProperties") {
                     put(KIND, kind.tag)
                     if (document != null) put(DOCUMENT, document)
+                    if (seal != null) put(SEAL, seal)
                 }
             }
         return send({
@@ -216,11 +217,11 @@ internal class DriveStore(
 
     // ---- A book: sent in one piece, and carried on from where it stopped when the network drops -------------------------------
 
-    override suspend fun upload(folderId: String, name: String, document: String, archive: File): RemoteFile {
+    override suspend fun upload(folderId: String, name: String, document: String, archive: File, kind: RemoteKind, replace: RemoteFile?): RemoteFile {
         val total = archive.length()
         var restarts = 0
         while (true) {
-            val session = openSession(folderId, name, document, total)
+            val session = openSession(folderId, name, document, total, kind, replace)
             val sent = sendTo(session, archive, total)
             if (sent != null) return sent
             // The service forgot the session (it keeps one for a week at most): once more, from the start.
@@ -228,22 +229,27 @@ internal class DriveStore(
         }
     }
 
-    private suspend fun openSession(folderId: String, name: String, document: String, total: Long): String {
+    private suspend fun openSession(folderId: String, name: String, document: String, total: Long, kind: RemoteKind, replace: RemoteFile?): String {
+        // A file that is replaced keeps its place and its marks: only its name follows the title of the document.
         val metadata =
             buildJsonObject {
                 put("name", name)
-                put("mimeType", ZIP_TYPE)
-                putJsonArray("parents") { add(JsonPrimitive(folderId)) }
-                putJsonObject("appProperties") {
-                    put(KIND, RemoteKind.BOOK.tag)
-                    put(DOCUMENT, document)
+                if (replace == null) {
+                    put("mimeType", ZIP_TYPE)
+                    putJsonArray("parents") { add(JsonPrimitive(folderId)) }
+                    putJsonObject("appProperties") {
+                        put(KIND, kind.tag)
+                        put(DOCUMENT, document)
+                    }
                 }
             }
         return send({
-            it.url(url("$uploads/files") { uploadOf("resumable") })
+            val target = if (replace == null) "$uploads/files" else "$uploads/files/${replace.id}"
+            val body = metadata.toString().toRequestBody(JSON)
+            it.url(url(target) { uploadOf("resumable") })
                 .header("X-Upload-Content-Type", ZIP_TYPE)
                 .header("X-Upload-Content-Length", total.toString())
-                .post(metadata.toString().toRequestBody(JSON))
+                .let { request -> if (replace == null) request.post(body) else request.patch(body) }
         }) { response -> response.header("Location") ?: throw RemoteException(RemoteFailure.FAILED, "Drive opened no upload session") }
     }
 
@@ -423,6 +429,7 @@ internal class DriveStore(
             md5 = json.text("md5Checksum"),
             size = json.text("size")?.toLongOrNull(),
             createdTime = json.text("createdTime"),
+            seal = marks.text(SEAL),
         )
     }
 
@@ -455,6 +462,9 @@ internal class DriveStore(
         const val KIND = "lectioKind"
         const val DOCUMENT = "lectioDoc"
         const val DELETED = "lectioDeleted"
+
+        /** What opens the secrets file: 43 characters, well under what a mark may hold. */
+        const val SEAL = "lectioSeal"
 
         const val MAX_SMALL_BYTES = 8L * 1024 * 1024
         const val BUFFER = 64 * 1024

@@ -522,4 +522,98 @@ class DriveStoreTest {
         }
         assertEquals(listOf(1, 2, 3, 4), pauses)
     }
+
+    // ---- What an AI wrote, and the person's secrets ------------------------------------------------------------------------------
+
+    @Test
+    fun theWorkOfADocumentIsSentAsItsOwnKindOfFile() = runBlocking {
+        val archive = archive(4_000)
+        server.enqueue(session())
+        server.enqueue(json("""{"id":"travail","name":"Un livre (12345678).ia.zip","md5Checksum":"abc","size":"4000","appProperties":{"lectioKind":"work","lectioDoc":"doc-1"}}"""))
+
+        val sent = store.upload("dossier", "Un livre (12345678).ia.zip", "doc-1", archive, RemoteKind.WORK)
+
+        assertEquals(RemoteKind.WORK, sent.kind)
+        assertEquals("doc-1", sent.document)
+        val open = next()
+        assertEquals("POST", open.method)
+        assertEquals("/upload/drive/v3/files", open.requestUrl!!.encodedPath)
+        val metadata = open.body.readUtf8()
+        assertTrue(metadata, metadata.contains(""""parents":["dossier"]"""))
+        assertTrue(metadata, metadata.contains(""""appProperties":{"lectioKind":"work","lectioDoc":"doc-1"}"""))
+        assertArrayEquals(archive.readBytes(), next().body.readByteArray())
+    }
+
+    @Test
+    fun aWorkThatGrewReplacesTheContentOfItsFileAndKeepsItsPlaceAndItsMarks() = runBlocking {
+        val archive = archive(9_000)
+        server.enqueue(session())
+        server.enqueue(json("""{"id":"travail","name":"Nouveau titre (12345678).ia.zip","md5Checksum":"def","size":"9000","appProperties":{"lectioKind":"work","lectioDoc":"doc-1"}}"""))
+        val before = RemoteFile("travail", "Un livre (12345678).ia.zip", RemoteKind.WORK, "doc-1", md5 = "abc", size = 4_000)
+
+        val sent = store.upload("dossier", "Nouveau titre (12345678).ia.zip", "doc-1", archive, RemoteKind.WORK, replace = before)
+
+        assertEquals("travail", sent.id)
+        assertEquals("def", sent.md5)
+        val open = next()
+        // The same file, by its id: a second one is never created beside it.
+        assertEquals("PATCH", open.method)
+        assertEquals("/upload/drive/v3/files/travail", open.requestUrl!!.encodedPath)
+        assertEquals("resumable", open.requestUrl!!.queryParameter("uploadType"))
+        assertEquals("9000", open.getHeader("X-Upload-Content-Length"))
+        val metadata = open.body.readUtf8()
+        // Only its name follows the title: the folder it is in and what says whose it is are not named, and so not touched.
+        assertEquals("""{"name":"Nouveau titre (12345678).ia.zip"}""", metadata)
+        val put = next()
+        assertEquals("PUT", put.method)
+        assertArrayEquals(archive.readBytes(), put.body.readByteArray())
+    }
+
+    @Test
+    fun aWorkWhoseFileIsGoneIsNotSentIntoTheVoid() {
+        server.enqueue(json("""{"error":{"errors":[{"reason":"notFound"}]}}""", 404))
+        val gone = RemoteFile("travail", "Un livre.ia.zip", RemoteKind.WORK, "doc-1")
+        val failure = failureOf { store.upload("dossier", "Un livre.ia.zip", "doc-1", archive(100), RemoteKind.WORK, replace = gone) }
+        // The next pass no longer finds the file in the folder, and creates it.
+        assertEquals(RemoteFailure.NOT_FOUND, failure.failure)
+    }
+
+    @Test
+    fun whatOpensTheSecretsIsAPrivateMarkOfTheFileAndNeverPartOfItsContent() = runBlocking {
+        server.enqueue(json("""{"id":"cles","name":"cles.json","md5Checksum":"abc","appProperties":{"lectioKind":"secrets","lectioSeal":"ce-qui-ouvre"}}"""))
+
+        val created = store.create("dossier", "cles.json", RemoteKind.SECRETS, null, """{"format":1,"sealed":"AAAA"}""".toByteArray(), seal = "ce-qui-ouvre")
+
+        assertEquals(RemoteKind.SECRETS, created.kind)
+        assertEquals("ce-qui-ouvre", created.seal)
+        val sent = next().body.readUtf8()
+        assertTrue(sent, sent.contains(""""appProperties":{"lectioKind":"secrets","lectioSeal":"ce-qui-ouvre"}"""))
+        // Once in the description of the file, and nowhere in what the file holds.
+        assertEquals(1, Regex("ce-qui-ouvre").findAll(sent).count())
+
+        // Rewriting the content does not name the mark: Drive leaves it as it is.
+        server.enqueue(json("""{"id":"cles","name":"cles.json","md5Checksum":"def","appProperties":{"lectioKind":"secrets","lectioSeal":"ce-qui-ouvre"}}"""))
+        val updated = store.update(created, """{"format":1,"sealed":"BBBB"}""".toByteArray())
+        assertEquals("ce-qui-ouvre", updated.seal)
+        assertFalse(next().body.readUtf8().contains("ce-qui-ouvre"))
+    }
+
+    @Test
+    fun theListingGivesTheMarkThatOpensTheSecretsAndTheNewKindsOfFiles() = runBlocking {
+        server.enqueue(
+            json(
+                """{"files":[
+                    {"id":"k","name":"cles.json","md5Checksum":"kkk","appProperties":{"lectioKind":"secrets","lectioSeal":"ce-qui-ouvre"}},
+                    {"id":"w","name":"Un livre (12345678).ia.zip","md5Checksum":"www","size":"512","appProperties":{"lectioKind":"work","lectioDoc":"doc-1"}}
+                ]}""",
+            ),
+        )
+        val files = store.list("dossier")
+        assertEquals(RemoteKind.SECRETS, files[0].kind)
+        assertEquals("ce-qui-ouvre", files[0].seal)
+        assertEquals(RemoteKind.WORK, files[1].kind)
+        assertEquals("doc-1", files[1].document)
+        assertNull(files[1].seal)
+        assertEquals(512L, files[1].size)
+    }
 }

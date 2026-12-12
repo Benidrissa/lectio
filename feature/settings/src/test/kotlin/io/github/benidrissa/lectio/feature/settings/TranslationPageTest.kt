@@ -167,7 +167,7 @@ class TranslationPageTest {
         graph.translator.stored = 3L * 1024 * 1024
         open()
         compose.onNodeWithText("Espace utilisé${NB}: 3${NB}Mo").assertExists()
-        compose.onNodeWithText("Les traductions enregistrées sont supprimées avec leur document.").assertExists()
+        compose.onNodeWithText("Les traductions enregistrées sont supprimées avec leur document. Avec la synchronisation, elles suivent vos autres appareils.").assertExists()
 
         // Cancelling erases nothing.
         compose.tap(TranslationClearTag)

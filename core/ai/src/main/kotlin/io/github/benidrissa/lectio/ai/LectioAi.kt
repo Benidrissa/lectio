@@ -12,6 +12,8 @@ import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
+import io.github.benidrissa.lectio.model.PortableSecret
+import io.github.benidrissa.lectio.model.SecretsPort
 import io.github.benidrissa.lectio.model.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,7 +52,7 @@ import kotlin.math.abs
  *
  * Build one with [create] and keep it for the life of the app.
  */
-class LectioAi private constructor(private val parts: Parts) : AiManager {
+class LectioAi private constructor(private val parts: Parts) : AiManager, SecretsPort {
     /** Everything this class works with. The app gets the real ones from [create]; tests bring their own. */
     internal class Parts(
         val settings: SettingsRepository,
@@ -68,6 +70,8 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
         val downloader: ModelDownloader,
         val scope: CoroutineScope,
         val io: CoroutineDispatcher,
+        /** Dates the giving and the removal of the cloud key. */
+        val clock: () -> Long = System::currentTimeMillis,
     )
 
     private val texts = parts.texts
@@ -387,25 +391,80 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
         keyLock.withLock {
             val clean = key?.trim().orEmpty()
             when {
-                clean.isEmpty() -> {
-                    cachedKey = null
-                    stopCloudCalls(R.string.ai_error_cloud_key_removed)
-                    withContext(io) { parts.keys.erase() }
-                    parts.cloud.reset()
-                    state.update { it.copy(cloudKeySet = false) }
-                }
-                // A key goes into an HTTP header: printable characters only, and no space. Anything else cannot be a real key.
-                !clean.all { it in '!'..'~' } -> fail(R.string.ai_error_key_format)
+                clean.isEmpty() -> removeKey(parts.clock())
+                // A key goes into an HTTP header: printable characters only, and no space. Anything else cannot be a real key,
+                // and neither can something many times longer than any key.
+                clean.length > MAX_KEY_LENGTH || !clean.all { it in '!'..'~' } -> fail(R.string.ai_error_key_format)
+                else -> if (!keepKey(clean, parts.clock())) fail(R.string.ai_error_key_storage)
+            }
+        }
+    }
+
+    /** Called with [keyLock] held. The removal is dated: it is the person's wish, and it follows them to their other devices. */
+    private suspend fun removeKey(at: Long) {
+        cachedKey = null
+        stopCloudCalls(R.string.ai_error_cloud_key_removed)
+        withContext(io) {
+            parts.keys.erase()
+            parts.preferences.setCloudKeyMark(at, removed = true)
+        }
+        parts.cloud.reset()
+        state.update { it.copy(cloudKeySet = false) }
+    }
+
+    /** Called with [keyLock] held. False when the phone's key storage refused the key: nothing has changed then. */
+    private suspend fun keepKey(clean: String, at: Long): Boolean {
+        val saved =
+            withContext(io) {
+                parts.keys.save(clean).also { if (it) parts.preferences.setCloudKeyMark(at, removed = false) }
+            }
+        if (!saved) return false
+        cachedKey = clean
+        parts.cloud.reset()
+        state.update { it.copy(cloudKeySet = true, lastError = null) }
+        return true
+    }
+
+    // ---- the key, as it follows the person to their other devices ----------------------------------------------------------
+
+    /**
+     * The key as the synchronisation carries it: the only door by which it leaves this module, and it leads to the person's own
+     * Drive folder, sealed. The agreement to send text to the cloud is not part of it: it is given on each device.
+     */
+    override suspend fun cloudKey(): PortableSecret {
+        loaded.join()
+        return keyLock.withLock {
+            val key = cachedKey ?: withContext(io) { parts.keys.load() }?.also { cachedKey = it }
+            val at = withContext(io) { parts.preferences.cloudKeyAt() }
+            when {
+                key != null -> PortableSecret(key, at)
+                // No key and the mark of a removal: the person removed it, then. Without the mark it was never given, or was lost
+                // with the phone's key storage, which is nobody's wish: nothing is removed anywhere for that.
+                withContext(io) { parts.preferences.cloudKeyRemoved() } -> PortableSecret(null, at)
                 else -> {
-                    val saved = withContext(io) { parts.keys.save(clean) }
-                    if (saved) {
-                        cachedKey = clean
-                        parts.cloud.reset()
-                        state.update { it.copy(cloudKeySet = true, lastError = null) }
-                    } else {
-                        fail(R.string.ai_error_key_storage)
-                    }
+                    if (state.value.cloudKeySet) state.update { it.copy(cloudKeySet = false) }
+                    PortableSecret(null, 0L)
                 }
+            }
+        }
+    }
+
+    override suspend fun adoptCloudKey(secret: PortableSecret): Boolean {
+        loaded.join()
+        return keyLock.withLock {
+            // What the person said on this device after the moment the folder speaks of is what counts (they may have typed a key
+            // while the synchronisation was looking): it is not undone here, and the next synchronisation carries it.
+            val said = withContext(io) { parts.keys.hasKey() || parts.preferences.cloudKeyRemoved() }
+            if (said && withContext(io) { parts.preferences.cloudKeyAt() } > secret.at) return@withLock false
+            val clean = secret.value?.trim().orEmpty()
+            when {
+                secret.value == null -> {
+                    removeKey(secret.at)
+                    true
+                }
+                // What comes from the folder is held to the same rule as what is typed: anything else is not a key, and is not kept.
+                clean.isEmpty() || clean.length > MAX_KEY_LENGTH || !clean.all { it in '!'..'~' } -> false
+                else -> keepKey(clean, secret.at)
             }
         }
     }
@@ -522,5 +581,8 @@ class LectioAi private constructor(private val parts: Parts) : AiManager {
         internal fun create(parts: Parts): LectioAi = LectioAi(parts)
 
         private const val WORKER_STACK_BYTES = 8L * 1024 * 1024
+
+        /** Far above the length of any real key. */
+        private const val MAX_KEY_LENGTH = 512
     }
 }

@@ -18,6 +18,10 @@ internal data class DocumentMark(
      * written back with every change this device makes, so that an older version never erases what a newer one keeps there.
      */
     val extra: JsonObject? = null,
+    /** MD5 of the file that holds what an AI wrote for the document, when this device last merged it or wrote it. */
+    val workMd5: String? = null,
+    /** What this device itself held of that work at that moment (see `DocumentWork.stamp`): another stamp means it changed here since. */
+    val workStamp: String? = null,
 )
 
 /**
@@ -41,6 +45,10 @@ internal data class Ledger(
     val settingsLocal: JsonObject? = null,
     /** What the settings file held beside the settings that this version does not know: written back as it is, like [DocumentMark.extra]. */
     val settingsExtra: JsonObject? = null,
+    /** MD5 of the secrets file when this device last agreed with it. */
+    val secretsMd5: String? = null,
+    /** A fingerprint of the secrets this device held at that moment, never the secrets themselves: this file is not sealed. */
+    val secretsMark: String? = null,
 )
 
 /**

@@ -17,6 +17,12 @@ internal enum class RemoteKind(val tag: String) {
 
     /** The settings and the pronunciation dictionary. */
     SETTINGS("settings"),
+
+    /** What an AI wrote for one document and the person paid for (translations, sentences put forward): replaced when it grows. */
+    WORK("work"),
+
+    /** The person's secrets (the key of the cloud AI), sealed: the file alone cannot be read. */
+    SECRETS("secrets"),
     ;
 
     companion object {
@@ -38,7 +44,15 @@ internal data class RemoteFile(
     val size: Long? = null,
     /** RFC 3339 time, which sorts as text. When two devices created the same file at once, the older one is the one both use. */
     val createdTime: String? = null,
-)
+    /**
+     * For the secrets file: what opens its content. It is a private mark of the file, which only this app, authorised by the
+     * person, is given: it is not in the content, not shown in Drive, and not in a copy of the file made by another tool.
+     */
+    val seal: String? = null,
+) {
+    // The seal opens the person's secrets: it never goes into a text that could be printed.
+    override fun toString(): String = "RemoteFile($id, ${kind?.tag}, ${document.orEmpty()})"
+}
 
 /** Why the store could not do what it was asked. */
 internal enum class RemoteFailure {
@@ -88,8 +102,8 @@ internal interface RemoteStore {
     /** Writes the content of a file to [target]. */
     suspend fun download(file: RemoteFile, target: File)
 
-    /** Creates a small file. */
-    suspend fun create(folderId: String, name: String, kind: RemoteKind, document: String?, bytes: ByteArray): RemoteFile
+    /** Creates a small file. [seal] is kept as a private mark of the file (see [RemoteFile.seal]), never in its content. */
+    suspend fun create(folderId: String, name: String, kind: RemoteKind, document: String?, bytes: ByteArray, seal: String? = null): RemoteFile
 
     /**
      * Replaces the content of a small file. [deleted] true marks it as the trace of a deleted document, false removes that mark,
@@ -98,8 +112,11 @@ internal interface RemoteStore {
      */
     suspend fun update(file: RemoteFile, bytes: ByteArray, deleted: Boolean? = null): RemoteFile
 
-    /** Sends the archive of a book. */
-    suspend fun upload(folderId: String, name: String, document: String, archive: File): RemoteFile
+    /**
+     * Sends an archive that belongs to [document]: its book, or ([kind]) what an AI wrote for it. With [replace], the content of
+     * that file is replaced instead of a new file being created.
+     */
+    suspend fun upload(folderId: String, name: String, document: String, archive: File, kind: RemoteKind = RemoteKind.BOOK, replace: RemoteFile? = null): RemoteFile
 
     /** Moves a file to the Drive's bin, where the person can still take it back for a while. */
     suspend fun trash(file: RemoteFile)
