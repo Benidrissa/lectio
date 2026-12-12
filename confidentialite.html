@@ -12,7 +12,7 @@
 <p class="kicker"><a href="./">Lectio</a></p>
 <h1>Règles de confidentialité</h1>
 <p class="lead">Ce que Lectio fait, et ne fait pas, de vos données.</p>
-<p>Dernière mise à jour : 11 décembre 2026.</p>
+<p>Dernière mise à jour : 12 décembre 2026.</p>
 </header>
 <main>
 <h2>En bref</h2>
@@ -34,11 +34,13 @@
 <p><strong>Ce que Lectio y enregistre.</strong> Dans un dossier « Lectio » de votre propre Drive :</p>
 <ul>
 <li>pour chaque livre ou document, une archive qui porte son titre dans son nom et contient son texte, ses images, sa couverture, son fichier d'origine, et les traductions et les « repères IA » déjà enregistrés ;</li>
+<li>pour chaque livre pour lequel l'IA a écrit quelque chose, un fichier « travail de l'IA » qui porte son titre dans son nom et est tenu à jour : ses traductions, les termes qu'elles ont fixés, la langue que vous avez corrigée, les « repères IA », ce que ces demandes ont coûté selon l'estimation de l'application, le modèle de l'appareil qui l'a écrit en dernier et la date. Il sert à ce qu'un passage déjà traduit sur un appareil ne soit pas payé une seconde fois sur un autre ;</li>
 <li>pour chaque livre, un petit fichier d'état : titre, langue, type, position de lecture, passages déjà vus, dates de dernière ouverture et de fin de lecture ;</li>
-<li>un fichier de réglages : vos réglages, votre dictionnaire de prononciation, le modèle de l'appareil qui les a écrits en dernier et la date.</li>
+<li>un fichier de réglages : vos réglages, votre dictionnaire de prononciation, le modèle de l'appareil qui les a écrits en dernier et la date ;</li>
+<li>si vous avez saisi une clé d'API pour l'IA cloud, un fichier qui la contient chiffrée, avec la date à laquelle vous l'avez saisie ou retirée et le modèle de l'appareil : c'est ce qui vous évite de la ressaisir sur chaque appareil. Ce qui ouvre ce fichier est une marque privée que Google Drive ne remet qu'à Lectio, autorisé par vous : la clé n'est lisible ni dans la page de Drive, ni dans une copie du dossier. Elle n'est pas protégée par un mot de passe à vous : une personne qui entrerait dans votre compte Google pourrait la retrouver. Changer ou retirer la clé sur un appareil la change ou la retire sur les autres.</li>
 </ul>
-<p>Votre clé d'API, vos accords pour l'IA cloud, vos questions, vos fiches et votre historique n'y sont pas. Ces fichiers ne sont pas chiffrés par un mot de passe : ils sont protégés par votre compte Google, comme vos autres fichiers.</p>
-<p><strong>Ce que Lectio en fait.</strong> Il ne s'en sert que pour vous rendre vos livres, votre position et vos réglages sur vos autres appareils. Les échanges ont lieu directement entre votre appareil et Google ; rien n'est envoyé à un serveur de Lectio (il n'en existe pas). Lectio ne vend pas ces données, ne s'en sert pas pour de la publicité et ne s'en sert pas pour entraîner des modèles.</p>
+<p>Vos accords pour l'IA cloud, vos questions, vos fiches et votre historique n'y sont pas : l'accord pour envoyer du texte à l'IA se donne sur chaque appareil, et la clé arrivée par la synchronisation ne sert à rien tant qu'il n'est pas donné là. À part la clé d'API, ces fichiers ne sont pas chiffrés par un mot de passe : ils sont protégés par votre compte Google, comme vos autres fichiers.</p>
+<p><strong>Ce que Lectio en fait.</strong> Il ne s'en sert que pour vous rendre, sur vos autres appareils, vos livres, votre position, vos réglages, ce que l'IA a déjà écrit pour vous et votre clé d'API. Les échanges ont lieu directement entre votre appareil et Google ; rien n'est envoyé à un serveur de Lectio (il n'en existe pas). Lectio ne vend pas ces données, ne s'en sert pas pour de la publicité et ne s'en sert pas pour entraîner des modèles.</p>
 <p><strong>Partage.</strong> Ces données ne sont partagées avec personne, à une exception près, qui dépend de vous : si vous activez l'IA cloud et l'utilisez sur un livre, des extraits de ce livre sont envoyés au fournisseur d'IA, que le livre vienne de l'appareil ou du dossier synchronisé (voir « IA cloud » plus bas). L'usage que ce fournisseur en fait relève de ses propres conditions.</p>
 <p>L'utilisation par Lectio des informations reçues des API Google respecte le <a href="https://developers.google.com/terms/api-services-user-data-policy">Règlement sur les données utilisateur dans les services d'API Google</a>, y compris ses exigences d'utilisation limitée.</p>
 <p><strong>Ce qui est gardé sur l'appareil.</strong> L'autorisation que Google délivre est conservée sur votre appareil, chiffrée par le coffre de clés d'Android. L'adresse et le nom du compte relié y sont notés pour l'affichage. Lectio ne voit jamais votre mot de passe Google.</p>
@@ -47,11 +49,12 @@
 <li>« Se déconnecter », dans Réglages › Synchronisation, fait oublier l'autorisation à cet appareil. Vos livres restent sur l'appareil et dans votre Drive.</li>
 <li>Pour retirer l'accès de Lectio sur tous vos appareils, supprimez-le dans votre compte Google, à la page <a href="https://myaccount.google.com/connections">des applications et services tiers</a>.</li>
 <li>Pour effacer les copies, supprimez le dossier « Lectio » dans Google Drive. Se déconnecter ou désinstaller l'application ne le supprime pas.</li>
-<li>Un livre supprimé sur un appareil est supprimé sur les autres à la synchronisation suivante ; son archive reste trente jours dans la corbeille de Google Drive. Un petit fichier qui dit seulement « supprimé », sans le titre, reste dans le dossier pour que vos autres appareils le sachent, jusqu'à ce que vous supprimiez le dossier.</li>
+<li>Un livre supprimé sur un appareil est supprimé sur les autres à la synchronisation suivante ; son archive et son fichier « travail de l'IA » restent trente jours dans la corbeille de Google Drive. Un petit fichier qui dit seulement « supprimé », sans le titre, reste dans le dossier pour que vos autres appareils le sachent, jusqu'à ce que vous supprimiez le dossier.</li>
+<li>« Effacer les traductions » et « Effacer les repères de ce document » les effacent aussi du dossier et de vos autres appareils à la synchronisation suivante. Retirer votre clé d'API dans l'application la retire du dossier et de vos autres appareils (Google Drive garde toutefois les versions précédentes d'un fichier pendant trente jours) ; pour qu'elle ne puisse plus servir du tout, révoquez-la chez le fournisseur d'IA.</li>
 </ul>
 
 <h2>IA cloud (facultative)</h2>
-<p>Les fonctions d'IA cloud sont désactivées par défaut. Elles ne fonctionnent qu'avec votre propre clé d'API, que vous saisissez vous-même ; la clé est conservée chiffrée sur l'appareil. Quand vous les utilisez, des extraits de ce que vous lisez sont envoyés au fournisseur d'IA (Anthropic), sous les conditions de celui-ci :</p>
+<p>Les fonctions d'IA cloud sont désactivées par défaut. Elles ne fonctionnent qu'avec votre propre clé d'API, que vous saisissez vous-même ; la clé est conservée chiffrée sur l'appareil et, si vous avez relié Google Drive, chiffrée dans votre dossier « Lectio » (voir plus haut). Quand vous les utilisez, des extraits de ce que vous lisez sont envoyés au fournisseur d'IA (Anthropic), sous les conditions de celui-ci :</p>
 <ul>
 <li>la traduction envoie le passage affiché, avec le titre du document, celui de la section, le type du document, les paragraphes qui précèdent et ceux qui suivent, et les termes déjà traduits ; tant que « Traduire quelques pages d'avance » est activé (c'est le réglage par défaut), elle envoie aussi les trois ou quatre pages qui suivent ; quand la voix lit la traduction, les passages qu'elle prépare sont envoyés de la même façon, y compris écran éteint ; un appui long sur un mot envoie ce mot et sa phrase ;</li>
 <li>le tuteur envoie le passage affiché, le titre du document, celui de la section et vos messages, seulement quand vous lui écrivez ;</li>
