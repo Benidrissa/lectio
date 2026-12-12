@@ -2,6 +2,8 @@
 <!-- Texts of :core:ai that reach the person through AiStatus.lastError, the model catalogue and the errors of the contract. -->
 <resources>
     <!-- Model catalogue -->
+    <string name="ai_model_gemma_e4b_name">Gemma 4 E4B</string>
+    <string name="ai_model_gemma_e4b_note">Pour les téléphones haut de gamme avec 12&#160;Go de mémoire ou plus. Téléchargement de 3,7&#160;Go. Version plus grande de Gemma 4 E2B&#160;: plus capable d\'après Google, mais plus lente.</string>
     <string name="ai_model_gemma_name">Gemma 4 E2B</string>
     <string name="ai_model_gemma_note">Pour les téléphones récents avec 8&#160;Go de mémoire ou plus. Téléchargement de 2,6&#160;Go. Modèle ouvert de Google, qui comprend bien le français.</string>
     <string name="ai_model_qwen_name">Qwen 2.5 1,5B</string>

@@ -64,7 +64,16 @@ class DeviceAndCatalogTest {
     @Test
     fun `the catalogue holds the verified models`() {
         val entries = ModelCatalog.build(texts)
-        assertEquals(listOf("gemma-4-e2b", "qwen2.5-1.5b"), entries.map { it.info.id })
+        assertEquals(listOf("gemma-4-e4b", "gemma-4-e2b", "qwen2.5-1.5b"), entries.map { it.info.id })
+
+        val large = entries.first { it.info.id == ModelCatalog.GEMMA_E4B_ID }
+        assertEquals(
+            "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
+            large.url,
+        )
+        assertEquals(3_659_530_240L, large.info.sizeBytes)
+        assertEquals(12, large.info.minRamGb)
+        assertEquals(8192, large.contextTokens)
 
         val gemma = entries.first { it.info.id == ModelCatalog.GEMMA_ID }
         assertEquals(
@@ -81,6 +90,8 @@ class DeviceAndCatalogTest {
         assertEquals(4096, qwen.contextTokens)
         assertTrue(qwen.info.minRamGb < gemma.info.minRamGb)
         assertTrue(qwen.info.sizeBytes < gemma.info.sizeBytes)
+        assertTrue(gemma.info.minRamGb < large.info.minRamGb)
+        assertTrue(gemma.info.sizeBytes < large.info.sizeBytes)
 
         for (entry in entries) {
             assertEquals("Apache 2.0", entry.info.license)
@@ -90,11 +101,25 @@ class DeviceAndCatalogTest {
     }
 
     @Test
+    fun `the list goes from the model that asks the most of the phone to the one that asks the least`() {
+        val entries = ModelCatalog.build(texts)
+        assertEquals(entries.map { it.info.minRamGb }.sortedDescending(), entries.map { it.info.minRamGb })
+        assertEquals(entries.map { it.info.sizeBytes }.sortedDescending(), entries.map { it.info.sizeBytes })
+        assertEquals(entries.size, entries.map { it.info.id }.toSet().size)
+        assertEquals(entries.size, entries.map { it.url }.toSet().size)
+        assertEquals(entries.size, entries.map { it.info.name }.toSet().size)
+    }
+
+    @Test
     fun `the notes say honestly what each model needs, in French`() {
         val notes = ModelCatalog.build(texts).associate { it.info.id to it.info.note }
         assertEquals(
             "Pour les téléphones récents avec 8 Go de mémoire ou plus. Téléchargement de 2,6 Go. Modèle ouvert de Google, qui comprend bien le français.",
             notes.getValue(ModelCatalog.GEMMA_ID),
+        )
+        assertEquals(
+            "Pour les téléphones haut de gamme avec 12 Go de mémoire ou plus. Téléchargement de 3,7 Go. Version plus grande de Gemma 4 E2B : plus capable d'après Google, mais plus lente.",
+            notes.getValue(ModelCatalog.GEMMA_E4B_ID),
         )
         assertTrue(notes.getValue(ModelCatalog.QWEN_ID).contains("6 Go"))
         assertTrue(notes.getValue(ModelCatalog.QWEN_ID).contains("1,6 Go"))
@@ -102,6 +127,7 @@ class DeviceAndCatalogTest {
 
     @Test
     fun `sizes are written the French way`() {
+        assertEquals("3,7 Go", texts.size(3_659_530_240L))
         assertEquals("2,6 Go", texts.size(2_588_147_712L))
         assertEquals("1,6 Go", texts.size(1_597_922_856L))
         assertEquals("480 Mo", texts.size(480_000_000L))

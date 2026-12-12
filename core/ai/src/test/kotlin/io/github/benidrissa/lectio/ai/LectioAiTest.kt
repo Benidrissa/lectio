@@ -113,7 +113,7 @@ class LectioAiTest {
             assertFalse(status.busy)
             assertNull(status.lastError)
         }
-        assertEquals(listOf("gemma-4-e2b", "qwen2.5-1.5b"), ai.catalog.map { it.id })
+        assertEquals(listOf("gemma-4-e4b", "gemma-4-e2b", "qwen2.5-1.5b"), ai.catalog.map { it.id })
     }
 
     @Test
@@ -798,7 +798,7 @@ class LectioAiTest {
         val first = LectioAi.create(context, FakeSettings())
         run {
             assertNull(first.ready())
-            assertEquals(2, first.catalog.size)
+            assertEquals(3, first.catalog.size)
             assertEquals("claude-opus-5-5", first.status.value.cloudModel)
             first.setCloudConsent(true)
             first.setPreference(AiPreference.LOCAL_ONLY)
