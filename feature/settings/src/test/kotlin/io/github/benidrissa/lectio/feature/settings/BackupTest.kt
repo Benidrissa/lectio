@@ -60,8 +60,9 @@ class BackupTest {
         open()
         compose.onNodeWithText("Sauvegarde et transfert").assertExists()
         compose.onNodeWithText("La synchronisation garde vos livres, vos réglages et votre historique d'apprentissage à jour entre vos appareils.", substring = true).assertExists()
-        compose.onNodeWithText("Cette sauvegarde est une copie de tout, à une date, dans un fichier à vous", substring = true).assertExists()
-        compose.onNodeWithText("gardez le fichier dans Drive ou envoyez-le sur un autre téléphone", substring = true).assertExists()
+        compose.onNodeWithText("Cette sauvegarde est une copie de votre bibliothèque, à une date, dans un fichier à vous", substring = true).assertExists()
+        compose.onNodeWithText("Flux (vos points, votre série) n'y est pas.", substring = true).assertExists()
+        compose.onNodeWithText("Gardez le fichier dans Drive ou envoyez-le sur un autre téléphone", substring = true).assertExists()
         compose.onNodeWithText("Seul le mot de passe l'ouvre.", substring = true).assertExists()
     }
 

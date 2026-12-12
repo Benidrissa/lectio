@@ -79,7 +79,8 @@ de passe (AES-256-GCM, clé dérivée par PBKDF2), que l'on peut déposer dans D
 Depuis la version 0.4.13, les livres, la position de lecture et les réglages se synchronisent par le Drive de la personne, sans
 serveur de Lectio (voir 28). Les questions que l'IA a écrites suivent par la synchronisation depuis la version 0.4.21, et
 ce que la personne a répondu aux questions, ses fiches et son historique depuis la version 0.4.22. La sauvegarde chiffrée
-reste une copie de tout dans un fichier, pour qui n'utilise pas de compte Google ou veut une copie à lui.
+reste une copie de la bibliothèque dans un fichier (sans le journal de Flux, voir 28), pour qui n'utilise pas de compte
+Google ou veut une copie à lui.
 
 ## 10. Une seule clé de signature, deux APK
 
