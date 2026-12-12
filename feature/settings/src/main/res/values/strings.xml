@@ -121,7 +121,7 @@
     <string name="settings_ai_consent">J\'accepte d\'envoyer le texte de mes documents à ce service</string>
     <string name="settings_ai_key_label">Clé d\'API</string>
     <string name="settings_ai_key_replace">Nouvelle clé d\'API</string>
-    <string name="settings_ai_key_help">La clé est chiffrée et gardée sur ce téléphone. Elle n\'est jamais affichée.</string>
+    <string name="settings_ai_key_help">La clé est chiffrée et gardée sur ce téléphone. Elle n\'est jamais affichée. Si vous synchronisez Lectio avec votre Google Drive, elle y est rangée chiffrée et suit vos autres appareils.</string>
     <string name="settings_ai_key_saved">Clé enregistrée</string>
     <string name="settings_ai_key_clear">Effacer</string>
     <string name="settings_ai_cloud_model">Modèle utilisé&#160;: %1$s</string>

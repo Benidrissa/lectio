@@ -175,7 +175,7 @@ internal class KeySentenceController(
         asking = true
         scope.launch {
             try {
-                val kept = withContext(NonCancellable) { record { DocumentKeySentences(spentUsd = it.spentUsd, acceptedUsd = it.acceptedUsd, requests = it.requests) } }
+                val kept = withContext(NonCancellable) { record { DocumentKeySentences(spentUsd = it.spentUsd, acceptedUsd = it.acceptedUsd, requests = it.requests, erased = it.erased + 1) } }
                 change {
                     it.copy(picks = emptyMap(), asked = emptySet(), shown = true, last = null, phase = KeyPhase.IDLE, error = null, failedBilled = false, spentUsd = kept.spentUsd, requests = kept.requests)
                 }
@@ -184,6 +184,33 @@ internal class KeySentenceController(
                 asking = false
             }
             follow()
+        }
+    }
+
+    /**
+     * What another device of the person asked and paid for may have arrived since this document was opened (a synchronisation
+     * ran meanwhile): the store is looked at again before anything is sent, so that those paragraphs are not asked a second time.
+     * An erasing that arrived the same way is taken too.
+     */
+    private suspend fun takeWhatArrived(engine: KeySentences, content: DocumentContent) {
+        val kept = safe { store.read(documentId) } ?: return
+        if (kept == known) return
+        // What this visit knows and the store does not (a write that the disk refused) is not forgotten, unless it was erased since.
+        val all =
+            if (kept.erased > known.erased) {
+                kept
+            } else {
+                kept.copy(
+                    picks = known.picks + kept.picks,
+                    spentUsd = maxOf(known.spentUsd, kept.spentUsd),
+                    acceptedUsd = maxOf(known.acceptedUsd, kept.acceptedUsd),
+                    requests = maxOf(known.requests, kept.requests),
+                )
+            }
+        known = all
+        val restored = withContext(compute) { engine.restore(content, all.picks) }
+        change {
+            it.copy(picks = restored.picks, asked = restored.asked, spentUsd = all.spentUsd, requests = all.requests, paused = it.paused || KeySentences.mustPause(all.spentUsd, all.acceptedUsd))
         }
     }
 
@@ -214,6 +241,7 @@ internal class KeySentenceController(
             if (before.keys.held && !mayRetry()) return false
             if (!readReady(engine)) return false
         }
+        takeWhatArrived(engine, content)
         val plan = planNow(engine, ahead = auto) ?: return false
         if (plan.isEmpty) {
             if (!auto) showOffer(plan)

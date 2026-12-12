@@ -98,9 +98,9 @@ internal class KeystoreCipher(private val alias: String = DEFAULT_ALIAS) :
 }
 
 /**
- * The person's API key: encrypted with [cipher], the ciphertext in a private preferences file. The key is never logged, never
- * returned to another module, and a ciphertext that cannot be read (the phone was restored from a backup, the Keystore key was
- * lost) is treated as no key at all.
+ * The person's API key: encrypted with [cipher], the ciphertext in a private preferences file. The key is never logged. It leaves
+ * this module by one door only, [LectioAi.cloudKey], for the synchronisation to seal it into the person's own Drive folder. A
+ * ciphertext that cannot be read (the phone was restored from a backup, the Keystore key was lost) is treated as no key at all.
  */
 internal class CloudKeyStore(private val preferences: SharedPreferences, private val cipher: SecretCipher) {
     /** True when something is stored. It does not decrypt it: whether it can be read is found out when it is used. */

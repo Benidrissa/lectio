@@ -9,6 +9,7 @@ import io.github.benidrissa.lectio.data.db.LectioDatabase
 import io.github.benidrissa.lectio.data.sync.LibrarySync
 import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.DocumentRepository
+import io.github.benidrissa.lectio.model.DocumentWork
 import io.github.benidrissa.lectio.model.KeySentenceStore
 import io.github.benidrissa.lectio.model.PronunciationRepository
 import io.github.benidrissa.lectio.model.ProgressRepository
@@ -48,6 +49,8 @@ class LectioData private constructor(
     val backup: BackupService,
     /** The sentences an AI chose for the skim mode, kept in each document's directory. */
     val keySentences: KeySentenceStore,
+    /** What this module keeps that an AI wrote and the person paid for, as the synchronisation carries it between their devices. */
+    val works: List<DocumentWork>,
     /** The library as the synchronisation reads and changes it. It never uses the network itself. */
     val sync: LibrarySync,
     internal val database: LectioDatabase,
@@ -178,6 +181,7 @@ class LectioData private constructor(
             val settingsFile = File(root, "datastore/lectio_settings.preferences_pb")
             val store = SettingsStores.acquire(settingsFile)
             val settings = SettingsRepositoryImpl(store)
+            val keySentences = KeySentenceStoreImpl(files)
             return LectioData(
                 documents = documents,
                 sessions = SessionRepositoryImpl(database, clock),
@@ -188,7 +192,8 @@ class LectioData private constructor(
                 pronunciation = PronunciationRepositoryImpl(database),
                 progress = ProgressRepositoryImpl(database, clock, zone),
                 backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations, adding),
-                keySentences = KeySentenceStoreImpl(files),
+                keySentences = keySentences,
+                works = listOf(keySentences.work),
                 sync = LibrarySync(database, files, tracker, documents, settings, sweep, adding),
                 database = database,
                 scope = scope,

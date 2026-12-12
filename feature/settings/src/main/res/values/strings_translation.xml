@@ -44,10 +44,10 @@
     <string name="settings_translation_stored">Traductions enregistrées</string>
     <string name="settings_translation_stored_size">Espace utilisé&#160;: %1$s</string>
     <string name="settings_translation_stored_none">Aucune traduction enregistrée.</string>
-    <string name="settings_translation_stored_help">Les traductions enregistrées sont supprimées avec leur document.</string>
+    <string name="settings_translation_stored_help">Les traductions enregistrées sont supprimées avec leur document. Avec la synchronisation, elles suivent vos autres appareils.</string>
     <string name="settings_translation_clear">Effacer les traductions</string>
     <string name="settings_translation_clear_title">Effacer les traductions&#160;?</string>
-    <string name="settings_translation_clear_text">Les traductions de tous vos documents sont supprimées de ce téléphone. Les documents ne changent pas. Retraduire un passage coûtera de nouveau quelques centimes.</string>
+    <string name="settings_translation_clear_text">Les traductions de tous vos documents sont supprimées de ce téléphone et, si vous synchronisez Lectio, de votre Drive et de vos autres appareils. Les documents ne changent pas. Retraduire un passage coûtera de nouveau quelques centimes.</string>
     <string name="settings_translation_clear_confirm">Effacer</string>
 
     <!-- Display page -->

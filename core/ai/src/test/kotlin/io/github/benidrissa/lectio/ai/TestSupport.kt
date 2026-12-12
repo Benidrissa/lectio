@@ -184,6 +184,9 @@ internal class Harness(
     )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The time the module dates the giving and the removal of the key with. */
+    var now: Long = 1_800_000_000_000L
+
     fun build(keys: CloudKeyStore = this.keys): LectioAi =
         LectioAi.create(
             LectioAi.Parts(
@@ -201,6 +204,7 @@ internal class Harness(
                 downloader = ModelDownloader(OkHttpClient(), store, retryDelayMillis = 0, maxAttempts = attempts),
                 scope = scope,
                 io = Dispatchers.IO,
+                clock = { now },
             ),
         )
 

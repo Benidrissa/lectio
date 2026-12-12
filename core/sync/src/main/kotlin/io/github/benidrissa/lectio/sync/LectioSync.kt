@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import io.github.benidrissa.lectio.data.LectioData
+import io.github.benidrissa.lectio.model.DocumentWork
+import io.github.benidrissa.lectio.model.SecretsPort
 import io.github.benidrissa.lectio.model.SyncFailure
 import io.github.benidrissa.lectio.model.SyncLinking
 import io.github.benidrissa.lectio.model.SyncProblem
@@ -116,6 +118,10 @@ class LectioSync internal constructor(
     private val door: () -> LoopbackDoor = { LoopbackDoor(texts.pages, returnUrl = null) },
     /** How long the person is given to answer on Google's page. */
     private val answerTimeoutMs: Long = ANSWER_TIMEOUT_MS,
+    /** What other parts of the app keep that an AI wrote and the person paid for (the library's own is added to it). Asked for when a pass runs. */
+    private val works: () -> List<DocumentWork> = { emptyList() },
+    /** Who keeps the person's secrets (the key of the cloud AI), or null. Asked for when a pass runs. */
+    private val secretsPort: () -> SecretsPort? = { null },
 ) : SyncService {
     private val _state = MutableStateFlow(SyncState(builtInClient = builtIn != null, hasClient = builtIn != null))
     override val state: StateFlow<SyncState> = _state
@@ -326,7 +332,7 @@ class LectioSync internal constructor(
         _state.update { it.copy(progress = SyncProgress(SyncStep.PREPARING), failure = null) }
         try {
             val storage = data()
-            val engine = SyncEngine(storage.sync, storage.pronunciation, remote, ledgers, workDirectory, clock, unmetered, deviceName)
+            val engine = SyncEngine(storage.sync, storage.pronunciation, remote, ledgers, workDirectory, clock, unmetered, deviceName, storage.works + works(), secretsPort())
             val report = engine.run(_state.value.wifiOnly) { progress -> _state.update { it.copy(progress = progress) } }
             secrets.report = report
             _state.update { it.copy(progress = null, lastReport = report, failure = null) }
@@ -461,9 +467,19 @@ class LectioSync internal constructor(
         /**
          * The real service. [clientId] and [clientSecret] are the Google client this build carries, or blank: the person then types
          * one in the settings. [returnUrl] is an address that opens this app: the browser is sent to it once the person has
-         * answered on Google's page, which brings the app back to the front. [data] is only called when a pass runs.
+         * answered on Google's page, which brings the app back to the front. [data] is only called when a pass runs, and so are
+         * [works] (what other parts of the app keep that an AI wrote and the person paid for) and [secrets] (who keeps the key of
+         * the cloud AI): both follow the person to their other devices.
          */
-        fun create(context: Context, data: () -> LectioData, clientId: String?, clientSecret: String?, returnUrl: String? = null): LectioSync {
+        fun create(
+            context: Context,
+            data: () -> LectioData,
+            clientId: String?,
+            clientSecret: String?,
+            returnUrl: String? = null,
+            works: () -> List<DocumentWork> = { emptyList() },
+            secrets: () -> SecretsPort? = { null },
+        ): LectioSync {
             val app = context.applicationContext
             // The HTTP client is built at the first request, off the main thread: this may be called while a screen is being drawn.
             val http by lazy {
@@ -476,17 +492,17 @@ class LectioSync internal constructor(
             // The same client for the bytes of a book, which does not send a request again by itself (see DriveStore).
             val uploader by lazy { http.newBuilder().retryOnConnectionFailure(false).build() }
             val calls = Call.Factory { request -> http.newCall(request) }
-            val secrets = SyncSecrets.open(app)
+            val saved = SyncSecrets.open(app)
             val auth = GoogleAuth(calls)
             val texts = SyncTexts.from(app)
             val clock = System::currentTimeMillis
-            val session = GoogleSession(auth, secrets, clock)
+            val session = GoogleSession(auth, saved, clock)
             val builtIn = if (clientId.isNullOrBlank() || clientSecret.isNullOrBlank()) null else GoogleClient(clientId.trim(), clientSecret.trim())
             // Nothing the synchronisation does may ever stop the app: what a coroutine did not expect ends that coroutine, no more.
             val quiet = CoroutineExceptionHandler { _, _ -> }
             return LectioSync(
                 data = data,
-                secrets = secrets,
+                secrets = saved,
                 auth = auth,
                 session = session,
                 remote = DriveStore(calls, session, uploader = { request -> uploader.newCall(request) }),
@@ -499,6 +515,8 @@ class LectioSync internal constructor(
                 deviceName = Build.MODEL.orEmpty(),
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("lectio-sync") + quiet),
                 door = { LoopbackDoor(texts.pages, returnUrl) },
+                works = works,
+                secretsPort = secrets,
             )
         }
 

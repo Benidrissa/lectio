@@ -2,6 +2,7 @@ package io.github.benidrissa.lectio.model
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 
 /** The Google account whose Drive holds the library. */
 data class SyncAccount(val email: String, val name: String? = null)
@@ -17,7 +18,16 @@ data class SyncLinking(
 )
 
 /** What a synchronisation is doing, for the line under the spinner. */
-enum class SyncStep { PREPARING, SETTINGS, DOCUMENTS, RECEIVING, SENDING }
+enum class SyncStep {
+    PREPARING,
+    SETTINGS,
+    DOCUMENTS,
+    RECEIVING,
+
+    /** What an AI wrote for the documents (translations, sentences put forward) is being brought up to date. */
+    AI_WORK,
+    SENDING,
+}
 
 /** [done] of [total] books for the two steps that move books ([title] is the book in hand); 0 of 0 otherwise. */
 data class SyncProgress(val step: SyncStep, val done: Int = 0, val total: Int = 0, val title: String? = null)
@@ -40,6 +50,10 @@ data class SyncReport(
     val failed: Int = 0,
     /** True when the folder holds something written by a newer version of the app, which this one left alone. */
     val newerVersionSeen: Boolean = false,
+    /** Documents whose AI work (translations, sentences put forward) this device sent to the folder. */
+    val aiSent: Int = 0,
+    /** Documents for which this device took AI work that another device had paid for. */
+    val aiReceived: Int = 0,
 )
 
 /** Why linking or synchronising stopped. */
@@ -128,6 +142,75 @@ interface SyncService {
     suspend fun setAuto(on: Boolean)
 
     suspend fun setWifiOnly(on: Boolean)
+}
+
+/** What merging another device's work into this one's did. */
+data class WorkMerge(
+    /** Something was added or replaced on this device. */
+    val took: Boolean = false,
+    /** This device holds something the other side lacks: what it holds is worth sending. */
+    val ahead: Boolean = false,
+)
+
+/**
+ * Something a part of the app keeps for each document and that cost the person money to obtain: an AI wrote it, with their key
+ * (the translations, the sentences put forward in skim mode). The synchronisation carries it to the person's other devices and
+ * keeps it up to date there, so that nothing is ever paid for twice.
+ *
+ * The rule every implementation follows: merging only ever adds. What one device has and the other lacks is taken; where both
+ * have the same thing in two versions, both pick the same one, whichever of them merges. Nothing is removed, except when the
+ * person erased the work on purpose: that wish follows to the other devices like the deletion of a book does.
+ */
+interface DocumentWork {
+    /**
+     * Names this work in the folder: lower-case letters only, and never changed once a version was published with it.
+     *
+     * Rule for later versions: an older version of the app, on another device, sends back as it came what it finds under a
+     * name it does not know, and only what it understands under a name it knows. Something new to carry therefore gets a name
+     * of its own; it is never added as a new kind of file under an existing name.
+     */
+    val name: String
+
+    /**
+     * A short text that changes whenever what is kept for [documentId] changes, and is empty when nothing is kept. Cheap: it is
+     * asked for every document at every synchronisation, and decides whether anything else is done.
+     */
+    suspend fun stamp(documentId: String): String
+
+    /** Writes what is kept for [documentId] into [directory], which exists and is empty. Nothing is written when nothing is kept. */
+    suspend fun export(documentId: String, directory: File)
+
+    /**
+     * Takes from [directory], written by [export] on another device (or missing: that device kept nothing), what this device
+     * lacks. What comes from elsewhere is never trusted blindly: anything that does not make sense is left out.
+     */
+    suspend fun merge(documentId: String, directory: File): WorkMerge
+}
+
+/**
+ * A secret the person typed once and that follows them to their other devices. [value] null with [at] above zero: the person
+ * removed it on purpose, at that moment. [value] null with [at] zero: nothing is known (never given, or lost with the phone's key
+ * storage), which is not a wish and removes nothing anywhere.
+ */
+class PortableSecret(val value: String?, /** When the person gave or removed it, in milliseconds since 1970; 0 when unknown. */ val at: Long) {
+    // Never printed: a secret must not end in a log through a careless string template.
+    override fun toString(): String = "PortableSecret(${if (value == null) "none" else "set"}, at=$at)"
+}
+
+/**
+ * The secrets that follow the person from device to device: today, the key of the cloud AI. Implemented in `:core:ai`, which is
+ * the only part of the app that keeps the key; the synchronisation is the only other part that ever reads it, to seal it into
+ * the person's folder.
+ */
+interface SecretsPort {
+    /** The key of the cloud AI as this device holds it. */
+    suspend fun cloudKey(): PortableSecret
+
+    /**
+     * Takes what another device said about the key: a key to use from now on, or its removal. False when this device could not
+     * keep it (its key storage refused): it is offered again at the next synchronisation.
+     */
+    suspend fun adoptCloudKey(secret: PortableSecret): Boolean
 }
 
 /** Stands in where nothing can synchronise (previews, a graph that was not given the real service). */

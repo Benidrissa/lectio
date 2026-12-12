@@ -39,7 +39,8 @@ est introuvable est rejetée.
 
 « Le document n'est jamais envoyé au cloud sans accord explicite. » L'option cloud (Claude, d'Anthropic) demande à la fois un
 interrupteur de consentement et une clé d'API fournie par la personne, conservée chiffrée sur le téléphone. Sans les deux, aucun
-appel réseau n'est possible.
+appel réseau n'est possible. Quand la personne relie son compte Google, la clé la suit sur ses autres appareils (voir 28) ;
+l'interrupteur de consentement, lui, reste à donner sur chacun.
 
 ## 5. Reconnaissance de texte : Tesseract, embarqué
 
@@ -344,7 +345,8 @@ affiché : c'est la seule exception à « rien n'est envoyé tant que l'original
 les formules, les images et les références bibliographiques ne sont pas traduits. La recherche porte sur le texte d'origine ; la voix
 suit le texte à l'écran : quand la traduction est affichée, elle lit la traduction, avec la voix choisie pour la langue de la
 traduction ; quand le texte d'origine est affiché, ou les deux textes, elle lit le texte d'origine. Les traductions sont
-enregistrées dans le dossier du document : elles sont supprimées avec lui et voyagent avec la sauvegarde chiffrée (voir 9).
+enregistrées dans le dossier du document : elles sont supprimées avec lui, voyagent avec la sauvegarde chiffrée (voir 9) et,
+quand la personne a relié son compte Google, suivent ses autres appareils au fil de la lecture (voir 28).
 
 **La voix lit la traduction affichée.** La demande à la voix garde les numéros de bloc et de phrase du document : le surlignage,
 un appui sur une phrase et la position sont les mêmes dans les deux langues, et seul le texte dit change. Le lecteur audio
@@ -615,7 +617,7 @@ que l'écran contient. Une page où il n'y a rien à choisir (figure, tableau, l
 sur chaque téléphone.
 
 **Payé une fois.** Les choix sont gardés avec le document (`key-sentences.json` dans son dossier, effacé avec lui, emporté
-par une sauvegarde) : un paragraphe demandé n'est jamais redemandé, à cette visite ou à une autre, qu'il ait reçu une réponse
+par une sauvegarde et, compte Google relié, tenu à jour sur les autres appareils : voir 28) : un paragraphe demandé n'est jamais redemandé, à cette visite ou à une autre, qu'il ait reçu une réponse
 ou non. Une page dont une partie seulement a été demandée (par la version précédente, écran par écran, ou parce qu'elle
 contenait plus de quarante paragraphes à choisir) repart entière une fois, pour le reste : son texte est relu, ses
 paragraphes déjà demandés ne sont pas redemandés. Cela vaut aussi pour une demande que le service a facturée sans réponse utilisable (coupée, déclinée, vide) : ses
@@ -862,9 +864,10 @@ de validation, l'application ne demandant aucun accès qu'il classe comme sensib
 
 **Ce qui est dans le dossier.** Un dossier « Lectio », retrouvé par une marque privée que Drive attache au fichier, pas par
 son nom : la personne peut le renommer ou le déplacer. Dedans, pour chaque document : une archive du livre (son texte, ses
-images, sa couverture, son fichier d'origine, les traductions et les repères IA déjà enregistrés), écrite une fois ; et un
-petit fichier d'état (titre, langue, type, « terminé », position, blocs déjà vus). Plus un fichier pour les réglages et le
-dictionnaire de prononciation. Pas de fichier d'index commun : deux appareils qui écrivent en même temps ne peuvent se marcher
+images, sa couverture, son fichier d'origine, les traductions et les repères IA déjà enregistrés), écrite une fois ; un
+petit fichier d'état (titre, langue, type, « terminé », position, blocs déjà vus) ; et, dès qu'une IA a écrit quelque chose
+pour lui, un fichier « travail de l'IA », tenu à jour. Plus un fichier pour les réglages et le dictionnaire de
+prononciation, et un fichier chiffré pour la clé d'API. Pas de fichier d'index commun : deux appareils qui écrivent en même temps ne peuvent se marcher
 dessus que sur un seul document, et la fusion répare.
 
 **La fusion.** Chaque appareil garde, pour chaque fichier, ce sur quoi il était d'accord avec le dossier la dernière fois. Ce
@@ -885,9 +888,70 @@ de l'accord en dernier. Interrompue après la première étape, la synchronisati
 allait prendre ; dans l'autre ordre, l'appareil tiendrait une valeur venue d'ailleurs sans le savoir, et la prendrait pour un
 changement fait ici.
 
+**Ce que l'IA a écrit, et qui a été payé.** Demandé le 12 décembre 2026 : la synchronisation doit emporter ce que des appels
+payants à l'IA ont produit, pour que rien ne soit payé deux fois. L'archive d'un livre est écrite une fois, avec les traductions
+du jour de l'envoi ; ce qui est traduit ensuite n'y entrait pas, et l'autre appareil le payait de nouveau. Chaque document a
+donc, à côté de son archive, un petit fichier « travail de l'IA » (`… .ia.zip`) : ses traductions (celles du cloud comme
+celles du modèle du téléphone), les termes qu'elles ont fixés, ce qu'elles ont coûté, la langue corrigée par la personne, et
+les repères IA du survol. Chaque appareil le complète avec ce qu'il a et y prend ce qui lui manque, à chaque
+synchronisation. La règle est l'ajout : ce qu'un appareil a et que l'autre n'a pas est pris ; un même paragraphe traduit des
+deux côtés garde la traduction la plus récente, sur les deux appareils (la personne l'a redemandée) ; rien n'est retiré. Un
+appareil n'envoie jamais ce fichier sans avoir d'abord lu et fusionné celui du dossier : ce qui monte contient toujours tout
+ce qui y était. Deux appareils qui écrivent au même instant se recouvrent, comme pour tout fichier du dossier ; aucun n'a rien
+perdu, et la synchronisation suivante de celui dont le fichier a été remplacé y remet sa part. Le ménage qu'un appareil fait
+de lui-même (les traductions les plus anciennes, quand elles dépassent leur place) ne retire rien du dossier : elles reviennent.
+Un fichier du dossier qui n'est pas une archive de l'application est remplacé par ce que l'appareil possède ; un fichier que
+l'appareil n'arrive pas à déballer parce que son propre stockage fait défaut ne l'est jamais : rien n'est envoyé, et c'est
+retenté. Deux appareils qui créent ce fichier au même instant en font deux : tous utilisent le plus ancien, l'autre va à la
+corbeille, et ce qu'il contenait, resté sur l'appareil qui l'avait écrit, rejoint le plus ancien à sa synchronisation suivante.
+
+**Effacer est un souhait, et il voyage.** « Effacer les traductions » et « Effacer les repères de ce document » sont des gestes
+de la personne. S'ils restaient sur l'appareil, la synchronisation suivante rapporterait du dossier ce qui vient d'être
+effacé. L'effacement est donc daté (traductions) ou compté (repères) et suit les autres appareils : ce qui a été écrit avant
+y est effacé aussi ; une traduction faite après, même sur un appareil qui ne le savait pas encore, est gardée. « Avant » et
+« après » se lisent à l'horloge de chaque appareil : si celle de l'appareil où l'on efface avance d'une heure, une
+traduction faite ailleurs dans cette heure part avec les autres. Pour les
+repères, qui ne portent pas de date, ceux qu'un autre appareil a demandés entre l'effacement et sa synchronisation suivante
+partent avec les autres. Le texte de confirmation des traductions le dit. Ce que le document a coûté n'est pas oublié avec.
+
+**Ce que ce fichier ne fait pas.** Les montants dépensés sont, entre deux appareils, le plus grand des deux chiffres : ce
+qui a été dépensé sur les deux au même moment, entre deux synchronisations, n'est compté qu'une fois ; le chiffre reste une
+estimation, comme avant. Ce qui a été payé sans être fini (quelques phrases d'un paragraphe dont la traduction a été
+interrompue) reste sur l'appareil qui l'a demandé. La façon d'afficher un document (original, traduction, les deux) n'est
+prise d'un autre appareil que par celui qui n'en a aucune : c'est une manière de lire, choisie sur chacun. Les questions
+écrites par l'IA et l'appréciation des rappels vivent avec l'historique d'apprentissage, qui n'est pas synchronisé : elles
+ne voyagent pas encore. Le son préparé par les voix non plus : aucune voix de Lectio n'est payante (elles tournent toutes
+sur l'appareil), et ce son pèse des centaines de mégaoctets. Tant que ce fichier pèse moins de deux mégaoctets, il passe par
+tout réseau, comme les positions de lecture : c'est du texte, et ne pas l'envoyer, c'est le payer de nouveau. Au-delà (un
+très gros livre traduit presque en entier), il suit la règle des livres.
+
+**La clé d'API suit la personne.** Demandé le même jour. Saisie une fois, la clé de l'IA cloud est sur tous les appareils
+reliés. Celui qui a entendu la personne en dernier l'emporte : la clé a été donnée, changée ou retirée là à un moment plus
+récent (chaque geste est daté). Retirer la clé est un souhait comme un autre et atteint les autres appareils. Un appareil
+qui a seulement perdu sa clé (téléphone restauré, coffre de clés réinitialisé) ne retire rien nulle part : il la reprend du
+dossier. Une clé dont la date est dans le futur (l'horloge d'un appareil était fausse) cède à toute clé dont la date est
+connue ; une clé saisie avant que cette date soit gardée cède à celle du dossier. Seule l'absence de clé est un retrait :
+ce qui ne peut pas être une clé (vide, bien trop long, avec un caractère qu'aucune clé n'a) n'est pas cru, et aucun
+appareil ne perd la sienne pour cela. Une clé saisie pendant que la synchronisation regardait n'est pas défaite par une
+plus ancienne venue du dossier. Deux appareils qui créent le fichier de la clé au même instant en font deux : tous lisent
+le plus ancien, et l'autre va à la corbeille, pour qu'une clé retirée ne reste pas scellée dans un fichier que plus
+personne ne lit.
+
+**Comment la clé est rangée.** Jamais en clair. Le contenu du fichier est chiffré (AES-256-GCM), et ce qui l'ouvre est une
+marque privée du fichier (`appProperties`), que Drive ne remet qu'à cette application autorisée par la personne : ni la page
+de Drive, ni une copie du fichier faite par un autre outil (le dossier recopié sur un ordinateur, un export du compte), ni
+une autre application à qui la personne aurait donné accès à tout son Drive ne donnent la clé. Ce n'est pas un coffre :
+qui peut entrer dans le compte Google et y autoriser Lectio peut la lire, et Google détient le fichier et sa marque. C'est
+le compte Google qui la protège, comme il protège les livres. Un mot de passe propre à Lectio, à saisir sur chaque appareil,
+ferait mieux ; il a été écarté pour la raison donnée plus bas, et parce qu'une clé d'API se révoque chez son fournisseur
+en un geste si le compte est compromis. Le journal que l'appareil garde de son dernier accord avec le dossier n'est pas
+chiffré : il ne contient qu'une empreinte de la clé, jamais la clé. Jusqu'à la version 0.4.19 la clé ne quittait pas le
+module de l'IA ; elle en sort désormais par une seule porte, pour être scellée dans le dossier de la personne.
+
 **Ce qui ne voyage pas.** Les voix (elles tiennent aux moteurs de chaque appareil), les notes montrées une seule fois, l'accord
 pour l'envoi de texte à l'IA, l'interrupteur des repères automatiques et le choix de ne traduire que sur l'appareil (donnés
-appareil par appareil, voir 20 et 25 : un autre appareil ne doit pas pouvoir lever un « n'envoie pas mon texte »), la clé d'API.
+appareil par appareil, voir 20 et 25 : un autre appareil ne doit pas pouvoir lever un « n'envoie pas mon texte »). La clé
+arrive donc sur un nouvel appareil sans l'accord : rien n'y part vers l'IA tant que la personne ne l'a pas donné là.
 
 **Deux appareils qui n'ont pas la même version.** C'est le cas ordinaire le jour d'une mise à jour. Un réglage, ou une valeur de
 réglage, qu'une version plus récente a écrit et que cet appareil ne connaît pas se lit ici comme la valeur par défaut. L'appareil
@@ -925,7 +989,10 @@ fichiers du dossier ne sont pas chiffrés par un mot de passe. Ils sont protég�
 autres fichiers ; un mot de passe à saisir sur chaque appareil, et dont la perte rend la copie illisible, a paru un prix trop
 élevé pour une première version. Les séances, les questions, les fiches de révision et le journal de Flux ne sont pas
 synchronisés : ils ne sont dans le dossier d'aucune façon, et la sauvegarde chiffrée (voir 9) reste le moyen de les emporter.
-Les traductions faites après l'envoi d'un livre ne rejoignent pas son archive. La tâche de fond dispose d'une dizaine de minutes :
+Les traductions faites après l'envoi d'un livre ne rejoignent pas son archive : elles voyagent dans le fichier « travail de
+l'IA » du document (voir plus haut). Un appareil resté à une version d'avant la 0.4.20 ne connaît ni ce fichier ni celui de
+la clé : il les laisse intacts, ne reçoit pas ce qu'ils contiennent, et laisse derrière lui le fichier de travail d'un livre
+qu'il supprime (un appareil à jour le met à la corbeille). La tâche de fond dispose d'une dizaine de minutes :
 une grande bibliothèque finit de partir application ouverte, et un livre dont l'envoi est interrompu par l'arrêt de la tâche
 ou de l'application repart de son début la fois suivante. Drive n'offre pas d'écriture « seulement si personne n'a écrit
 depuis » : deux appareils qui écrivent le même petit fichier au même instant se recouvrent, et c'est la fusion de la
@@ -942,7 +1009,8 @@ sur sa propre page au lieu de poser la question (des identifiants du mauvais typ
 l'écran attend jusqu'à ce qu'elle annule, ou dix minutes. Enfin, ce qui a été vérifié contre le vrai
 Google l'a été le 11 décembre 2026, depuis un ordinateur, avec les identifiants de l'application : la demande d'autorisation
 telle que l'application la construit, le retour sur `127.0.0.1`, l'échange du code, le renouvellement de l'accès, la lecture
-du compte et la recherche du dossier. Aucune écriture dans Drive (création du dossier, envoi des livres) n'a encore tourné
+du compte et la recherche du dossier. Aucune écriture dans Drive (création du dossier, envoi des livres, remplacement du fichier de
+travail de l'IA, marque privée du fichier de la clé) n'a encore tourné
 contre le vrai Google, et rien n'a tourné sur un téléphone : ces parties sont vérifiées contre un serveur simulé, d'après la
 documentation, et le retour du navigateur vers l'application par un navigateur joué par les tests.
 

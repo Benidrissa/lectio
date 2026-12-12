@@ -50,7 +50,7 @@
     <string name="reader_keys_state_busy">demande en cours</string>
     <string name="reader_keys_state_stopped">demandes automatiques en attente</string>
     <string name="reader_keys_clear">Effacer les repères de ce document</string>
-    <string name="reader_keys_clear_confirm">Les effacer ? Ce qu\'ils ont coûté reste compté, et les redemander se paie de nouveau.</string>
+    <string name="reader_keys_clear_confirm">Les effacer ? Ce qu\'ils ont coûté reste compté, et les redemander se paie de nouveau. Si vous synchronisez Lectio, ils sont effacés aussi sur vos autres appareils.</string>
     <string name="reader_keys_clear_yes">Effacer</string>
     <string name="reader_keys_clear_no">Annuler</string>
     <string name="reader_keys_compare">Phrases choisies par l\'IA</string>
