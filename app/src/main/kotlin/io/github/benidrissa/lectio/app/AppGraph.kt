@@ -7,6 +7,7 @@ import io.github.benidrissa.lectio.app.notifications.NotificationGate
 import io.github.benidrissa.lectio.app.sync.SyncLinkingService
 import io.github.benidrissa.lectio.coach.LectioCoach
 import io.github.benidrissa.lectio.data.LectioData
+import io.github.benidrissa.lectio.engagement.LectioEngagement
 import io.github.benidrissa.lectio.importer.LectioCovers
 import io.github.benidrissa.lectio.importer.LectioImporter
 import io.github.benidrissa.lectio.model.AiManager
@@ -70,6 +71,9 @@ internal class AppGraph(
             returnUrl = SyncLinkingService.returnUrl(BuildConfig.APPLICATION_ID),
             works = works,
             secrets = secrets,
+            // The game's log is the same object the Flux screen writes to: one per process, opened at its first query.
+            // Whatever fails there, the library still synchronises.
+            journals = { runCatching { listOf(LectioEngagement.create(context).journal) }.getOrDefault(emptyList()) },
         )
     },
     dataFactory: () -> LectioData = { LectioData.create(context) },

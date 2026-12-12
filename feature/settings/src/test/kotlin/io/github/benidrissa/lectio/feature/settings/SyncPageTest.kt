@@ -72,7 +72,17 @@ class SyncPageTest {
         compose.onNodeWithText("Lectio ne voit que ce dossier$NB: il n'a aucun accès au reste de votre Drive", substring = true).assertExists()
         compose.onNodeWithText("La position de lecture, les passages déjà vus", substring = true).assertExists()
         compose.onNodeWithText("Les réglages (affichage, lecture, rappels, traduction) et le dictionnaire de prononciation.").assertExists()
-        compose.onNodeWithText("Ne sont pas synchronisés pour l'instant$NB: les séances, vos réponses aux questions, les fiches de révision et Flux", substring = true).assertExists()
+        compose.onNodeWithText("Ne sont pas synchronisés pour l'instant$NB: une séance en cours$NB; ce qui, dans Flux, tient à l'appareil (ses notifications, ses sons, l'écran d'ouverture)", substring = true).assertExists()
+    }
+
+    @Test
+    fun `the page says that what the person did follows them, and what it is made of`() {
+        open()
+        compose.onNodeWithText(
+            "Votre historique d'apprentissage$NB: vos réponses aux questions, vos fiches de révision et leur calendrier, vos révisions, vos séances terminées et vos rappels libres$NB; et, dans Flux, vos points, votre série et le niveau de chaque idée.",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText("Une fois vos appareils synchronisés, une fiche révisée sur l'un n'est plus redemandée sur l'autre.", substring = true).assertExists()
     }
 
     @Test
@@ -80,7 +90,7 @@ class SyncPageTest {
         open()
         compose.onNodeWithText("Un livre supprimé sur un appareil est supprimé sur les autres", substring = true).assertExists()
         compose.onNodeWithText("reste 30 jours dans la corbeille de Google Drive", substring = true).assertExists()
-        compose.onNodeWithText("les livres ne sont pas chiffrés par un mot de passe", substring = true).assertExists()
+        compose.onNodeWithText("les livres et votre historique d'apprentissage ne sont pas chiffrés par un mot de passe", substring = true).assertExists()
     }
 
     @Test
@@ -278,11 +288,31 @@ class SyncPageTest {
     }
 
     @Test
+    fun `the history that was sent or received is said, and is not nothing`() {
+        sync.current.value =
+            SyncState(loaded = true, account = account, lastReport = SyncReport(at = at(9, 5), documents = 7, historySent = 2, historyReceived = 1))
+        open()
+        compose.onNodeWithTag(SyncStatusTag).assertTextContains(
+            "7 livres dans la bibliothèque · historique d'apprentissage envoyé pour 2 documents · historique d'apprentissage reçu pour 1 document.",
+            substring = true,
+        )
+        compose.onNodeWithText("Tout est à jour.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Flux brought up to date is said in two words, and is not nothing`() {
+        sync.current.value = SyncState(loaded = true, account = account, lastReport = SyncReport(at = at(9, 5), documents = 7, gameReceived = 2))
+        open()
+        compose.onNodeWithTag(SyncStatusTag).assertTextContains("7 livres dans la bibliothèque · Flux mis à jour.", substring = true)
+        compose.onNodeWithText("Tout est à jour.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `the page says that the AI's work and its key follow, and that the agreement does not`() {
         sync.current.value = SyncState(loaded = true, builtInClient = true, hasClient = true)
         open()
         compose.onNodeWithText("Un passage déjà traduit sur un appareil n'est pas payé une seconde fois sur un autre, ni les questions d'une section déjà écrites.", substring = true).assertExists()
-        // What the person answered is their history: it is said not to travel.
+        // What the person answered is their history: it travels too, and is said apart from what was paid for.
         compose.onNodeWithText("vos réponses aux questions", substring = true).assertExists()
         compose.onNodeWithText("Votre clé d'API, chiffrée", substring = true).assertExists()
         compose.onNodeWithText("L'accord pour envoyer du texte à l'IA, lui, se donne sur chaque appareil.", substring = true).assertExists()
@@ -349,6 +379,8 @@ class SyncPageTest {
         compose.onNodeWithText("Connexion à Google Drive…").assertExists()
         set { it.copy(progress = SyncProgress(SyncStep.AI_WORK)) }
         compose.onNodeWithText("Traductions, repères et questions de l'IA…").assertExists()
+        set { it.copy(progress = SyncProgress(SyncStep.HISTORY)) }
+        compose.onNodeWithText("Réponses, fiches de révision, séances et Flux…").assertExists()
 
         set { it.copy(progress = null) }
         compose.onNodeWithTag(SyncWorkingTag).assertDoesNotExist()
@@ -362,7 +394,10 @@ class SyncPageTest {
         open()
         compose.onNodeWithTag(SyncAutoTag).assertIsOn()
         compose.onNodeWithTag(SyncWifiTag).assertIsOn()
-        compose.onNodeWithText("Les positions de lecture, les réglages et ce que l'IA a écrit (traductions, repères, questions), légers, passent aussi par les données mobiles.").assertExists()
+        // The history is small, like the reading positions: it does not wait for Wi-Fi either.
+        compose.onNodeWithText(
+            "Les positions de lecture, les réglages, votre historique d'apprentissage et ce que l'IA a écrit (traductions, repères, questions), légers, passent aussi par les données mobiles.",
+        ).assertExists()
 
         compose.tap(SyncAutoTag)
         compose.tap(SyncWifiTag)

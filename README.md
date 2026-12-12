@@ -48,7 +48,10 @@ saisie une fois, est sur tous vos appareils ; l'accord pour envoyer du texte à 
 Tout est rangé dans un dossier « Lectio » de votre propre Drive ; l'application ne voit que ce dossier, et aucun serveur de
 Lectio n'existe. Pour se connecter, on indique son adresse Google (ou on laisse Google demander quel compte utiliser) et l'on
 autorise l'accès sur la page de Google, qui s'ouvre dans le navigateur du téléphone ; Lectio ne voit jamais le mot de passe.
-Vos réponses aux questions, les fiches et l'historique ne sont pas synchronisés : la sauvegarde chiffrée les emporte.
+Votre historique d'apprentissage suit aussi : vos réponses aux questions, vos fiches de révision et leur calendrier, vos
+révisions, vos séances terminées et vos rappels libres. Une fois vos appareils synchronisés, une fiche révisée sur l'un n'est plus
+redemandée sur l'autre. Dans Flux, vos points, votre série et le niveau de chaque idée suivent aussi : ce que vous faites
+sur un appareil compte sur tous.
 
 **Recevoir une suggestion** — l'application reconnaît le type de document (article scientifique, manuel, rapport, essai, récit),
 sa longueur et sa structure. Vous indiquez votre objectif (*trier*, *comprendre*, *retenir*) et le temps disponible ; elle

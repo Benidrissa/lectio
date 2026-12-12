@@ -22,7 +22,17 @@ internal data class DocumentMark(
     val workMd5: String? = null,
     /** What this device itself held of that work at that moment (see `DocumentWork.stamp`): another stamp means it changed here since. */
     val workStamp: String? = null,
+    /** How many times in a row this device sent that file again without anything having changed here (see `SyncEngine.shelf`). */
+    val workRepeats: Int = 0,
+    /** The same three, for the file that holds what the person did with the document (answers, review cards, sessions). */
+    val historyMd5: String? = null,
+    val historyStamp: String? = null,
+    val historyRepeats: Int = 0,
 )
+
+/** What this device remembers of one part of a log the app keeps for the person as a whole: as for a document's small archives. */
+@Serializable
+internal data class JournalMark(val md5: String? = null, val stamp: String? = null, val repeats: Int = 0)
 
 /**
  * What this device remembers between two synchronisations. A document that has a mark here and is no longer in the library was
@@ -49,6 +59,8 @@ internal data class Ledger(
     val secretsMd5: String? = null,
     /** A fingerprint of the secrets this device held at that moment, never the secrets themselves: this file is not sealed. */
     val secretsMark: String? = null,
+    /** The parts of the logs kept for the person as a whole, by the mark of their archive (`flux.2026-12`). */
+    val journals: Map<String, JournalMark> = emptyMap(),
 )
 
 /**

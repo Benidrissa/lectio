@@ -59,8 +59,8 @@ class BackupTest {
     fun `the page says what the backup carries beside synchronisation and that only the password opens the file`() {
         open()
         compose.onNodeWithText("Sauvegarde et transfert").assertExists()
-        compose.onNodeWithText("La synchronisation garde vos livres et vos réglages à jour entre vos appareils.", substring = true).assertExists()
-        compose.onNodeWithText("Cette sauvegarde emporte en plus les questions, les fiches et l'historique", substring = true).assertExists()
+        compose.onNodeWithText("La synchronisation garde vos livres, vos réglages et votre historique d'apprentissage à jour entre vos appareils.", substring = true).assertExists()
+        compose.onNodeWithText("Cette sauvegarde est une copie de tout, à une date, dans un fichier à vous", substring = true).assertExists()
         compose.onNodeWithText("gardez le fichier dans Drive ou envoyez-le sur un autre téléphone", substring = true).assertExists()
         compose.onNodeWithText("Seul le mot de passe l'ouvre.", substring = true).assertExists()
     }

@@ -222,7 +222,7 @@
     <string name="settings_backup_title">Sauvegarde</string>
     <string name="settings_backup_heading">Sauvegarde et transfert</string>
     <string name="settings_backup_intro">Exportez votre bibliothèque (documents, traductions enregistrées et montants dépensés, questions, fiches de révision, historique et dictionnaire de prononciation) dans un seul fichier chiffré. Les modèles de voix et la clé d\'API ne sont pas inclus.</string>
-    <string name="settings_backup_beside_sync">La synchronisation garde vos livres et vos réglages à jour entre vos appareils. Cette sauvegarde emporte en plus les questions, les fiches et l\'historique&#160;: gardez le fichier dans Drive ou envoyez-le sur un autre téléphone. Seul le mot de passe l\'ouvre.</string>
+    <string name="settings_backup_beside_sync">La synchronisation garde vos livres, vos réglages et votre historique d\'apprentissage à jour entre vos appareils. Cette sauvegarde est une copie de tout, à une date, dans un fichier à vous&#160;: gardez le fichier dans Drive ou envoyez-le sur un autre téléphone. Seul le mot de passe l\'ouvre.</string>
     <string name="settings_backup_export_title">Exporter</string>
     <string name="settings_backup_export_help">Choisissez un mot de passe, puis l\'endroit où écrire le fichier.</string>
     <string name="settings_backup_password">Mot de passe</string>

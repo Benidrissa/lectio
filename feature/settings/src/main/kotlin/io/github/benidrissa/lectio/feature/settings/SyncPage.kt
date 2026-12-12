@@ -245,7 +245,7 @@ internal fun SyncContent(
 
         SectionHeading(stringResource(R.string.settings_sync_what_title))
         SettingsCard {
-            for (line in listOf(R.string.settings_sync_what_books, R.string.settings_sync_what_reading, R.string.settings_sync_what_settings, R.string.settings_sync_what_ai, R.string.settings_sync_what_key)) {
+            for (line in listOf(R.string.settings_sync_what_books, R.string.settings_sync_what_reading, R.string.settings_sync_what_settings, R.string.settings_sync_what_history, R.string.settings_sync_what_ai, R.string.settings_sync_what_key)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
@@ -458,6 +458,7 @@ private fun progressText(progress: SyncProgress): String =
         // "2 sur 5": the book in hand is counted, so the first one is 1 and not 0.
         SyncStep.RECEIVING -> stringResource(R.string.settings_sync_step_receiving, progress.title.orEmpty(), progress.done + 1, progress.total)
         SyncStep.AI_WORK -> stringResource(R.string.settings_sync_step_ai)
+        SyncStep.HISTORY -> stringResource(R.string.settings_sync_step_history)
         SyncStep.SENDING -> stringResource(R.string.settings_sync_step_sending, progress.title.orEmpty(), progress.done + 1, progress.total)
     }
 
@@ -473,9 +474,12 @@ private fun reportText(report: SyncReport?, zone: ZoneId): String {
             if (report.removed > 0) pluralStringResource(R.plurals.settings_sync_removed, report.removed, report.removed) else null,
             if (report.aiSent > 0) pluralStringResource(R.plurals.settings_sync_ai_sent, report.aiSent, report.aiSent) else null,
             if (report.aiReceived > 0) pluralStringResource(R.plurals.settings_sync_ai_received, report.aiReceived, report.aiReceived) else null,
+            if (report.historySent > 0) pluralStringResource(R.plurals.settings_sync_history_sent, report.historySent, report.historySent) else null,
+            if (report.historyReceived > 0) pluralStringResource(R.plurals.settings_sync_history_received, report.historyReceived, report.historyReceived) else null,
+            if (report.gameSent + report.gameReceived > 0) stringResource(R.string.settings_sync_game) else null,
         )
     // "All is up to date" is only said when nothing moved, nothing waits, nothing failed and nothing was left alone.
-    val quiet = report.sent + report.received + report.removed + report.aiSent + report.aiReceived + report.waitingForWifi + report.failed == 0 && !report.newerVersionSeen
+    val quiet = report.sent + report.received + report.removed + report.aiSent + report.aiReceived + report.historySent + report.historyReceived + report.gameSent + report.gameReceived + report.waitingForWifi + report.failed == 0 && !report.newerVersionSeen
     val sentences =
         listOfNotNull(
             stringResource(R.string.settings_sync_last, syncTimeText(report.at, zone)),

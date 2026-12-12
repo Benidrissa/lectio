@@ -211,11 +211,16 @@ internal class SyncSecrets(private val preferences: SharedPreferences, private v
         val newerVersionSeen: Boolean = false,
         val aiSent: Int = 0,
         val aiReceived: Int = 0,
+        val historySent: Int = 0,
+        val historyReceived: Int = 0,
+        val gameSent: Int = 0,
+        val gameReceived: Int = 0,
     ) {
-        fun toReport() = SyncReport(at, documents, sent, received, removed, waitingForWifi, failed, newerVersionSeen, aiSent, aiReceived)
+        fun toReport() =
+            SyncReport(at, documents, sent, received, removed, waitingForWifi, failed, newerVersionSeen, aiSent, aiReceived, historySent, historyReceived, gameSent, gameReceived)
 
         companion object {
-            fun of(r: SyncReport) = StoredReport(r.at, r.documents, r.sent, r.received, r.removed, r.waitingForWifi, r.failed, r.newerVersionSeen, r.aiSent, r.aiReceived)
+            fun of(r: SyncReport) = StoredReport(r.at, r.documents, r.sent, r.received, r.removed, r.waitingForWifi, r.failed, r.newerVersionSeen, r.aiSent, r.aiReceived, r.historySent, r.historyReceived, r.gameSent, r.gameReceived)
         }
     }
 

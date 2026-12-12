@@ -57,12 +57,10 @@ object AttemptGate {
     /**
      * The hashes the next attempt on [factId] is compared with: the `textHash` of the last [Thresholds.RECENT_ATTEMPTS] events
      * that belong to another fact and have a hash. The same right answer to the same question a week later is not a repeat, so
-     * the events of [factId] itself are left out. Events are taken in the order of their ids when all differ from 0, else of `at`.
+     * the events of [factId] itself are left out. Events are taken in the order of [FeedHistory.inOrder].
      */
     fun recentHashes(events: List<FeedEvent>, factId: FactId): Set<Long> {
-        val ordered =
-            if (events.all { it.id != 0L }) events.sortedWith(compareBy({ it.id }, { it.at })) else events.sortedBy { it.at }
-        return ordered
+        return FeedHistory.inOrder(events)
             .filter { it.factId != factId && it.textHash != 0L }
             .takeLast(Thresholds.RECENT_ATTEMPTS)
             .map { it.textHash }

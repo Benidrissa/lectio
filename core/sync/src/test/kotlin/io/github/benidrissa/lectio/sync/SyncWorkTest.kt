@@ -490,6 +490,69 @@ internal class SyncWorkTest : SyncTestBase() {
     }
 
     @Test
+    fun twoDevicesThatEachRefuseSomethingOfTheOtherDoNotSendTheArchiveForEver() = runBlocking {
+        val (phone, tablet, id) = twoDevicesWithOneBook()
+        // Each keeps a line the other does not take: each archive lacks something the other device holds.
+        phone.notes!!.refused = { it.startsWith("tablette") }
+        tablet.notes!!.refused = { it.startsWith("téléphone") }
+        phone.notes!!.add(id, "téléphone : ligne a")
+        tablet.notes!!.add(id, "tablette : ligne b")
+
+        repeat(6) {
+            phone.sync()
+            tablet.sync()
+        }
+
+        // Each sent its own once, then again three times, and stopped.
+        assertEquals(8, remote.writes.count { it.endsWith("work $id") })
+        remote.writes.clear()
+        val read = remote.reads
+        repeat(3) {
+            phone.sync()
+            tablet.sync()
+        }
+        assertEquals(emptyList<String>(), remote.writes)
+        assertEquals(read, remote.reads)
+        assertEquals(setOf("téléphone : ligne a"), phone.notes!!.of(id))
+        assertEquals(setOf("tablette : ligne b"), tablet.notes!!.of(id))
+
+        // Something new on the phone is sent as always.
+        phone.notes!!.add(id, "téléphone : ligne c")
+        assertEquals(1, phone.sync().aiSent)
+        assertTrue(entries(remote.bytes(remote.workOf(id)!!)).getValue("notes/lines.txt").contains("téléphone : ligne c"))
+    }
+
+    @Test
+    fun whatADeviceLostFromTheFolderIsPutBackWithoutAnythingHavingChangedOnIt() = runBlocking {
+        val (phone, tablet, id) = twoDevicesWithOneBook()
+        phone.notes!!.add(id, "paragraphe 3 traduit")
+        phone.sync()
+        tablet.sync()
+        // The archive is thrown away in Drive, by hand: nothing changed on either device.
+        remote.trash(remote.workOf(id)!!)
+        remote.writes.clear()
+
+        assertEquals(1, phone.sync().aiSent)
+
+        assertNotNull(remote.workOf(id))
+        assertEquals(listOf("upload work $id"), remote.writes)
+    }
+
+    @Test
+    fun whatIsNotWorthAFileIsNotSent() = runBlocking {
+        val (phone, tablet, id) = twoDevicesWithOneBook()
+        // The device keeps something that changes its stamp and that it does not send.
+        phone.notes!!.unsent = { true }
+        phone.notes!!.add(id, "gardé pour soi")
+
+        val reports = listOf(phone.sync(), tablet.sync(), phone.sync())
+
+        assertNull(remote.workOf(id))
+        assertEquals(emptyList<String>(), remote.writes)
+        assertEquals(0, reports.sumOf { it.aiSent + it.aiReceived + it.failed })
+    }
+
+    @Test
     fun aPartThatFailsOnOneBookDoesNotStopTheOthers() = runBlocking {
         val phone = smartDevice("phone")
         val first = phone.add("Premier", blocks = 4)

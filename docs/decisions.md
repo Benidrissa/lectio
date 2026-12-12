@@ -77,8 +77,9 @@ La synchronisation entre appareils (feuille de route, version 3) supposerait un 
 de passe (AES-256-GCM, clé dérivée par PBKDF2), que l'on peut déposer dans Drive et réimporter sur un autre téléphone.
 
 Depuis la version 0.4.13, les livres, la position de lecture et les réglages se synchronisent par le Drive de la personne, sans
-serveur de Lectio (voir 28). La sauvegarde chiffrée reste le seul moyen d'emporter ce que la personne a répondu aux questions,
-les fiches et l'historique ; les questions que l'IA a écrites, elles, suivent par la synchronisation depuis la version 0.4.21.
+serveur de Lectio (voir 28). Les questions que l'IA a écrites suivent par la synchronisation depuis la version 0.4.21, et
+ce que la personne a répondu aux questions, ses fiches et son historique depuis la version 0.4.22. La sauvegarde chiffrée
+reste une copie de tout dans un fichier, pour qui n'utilise pas de compte Google ou veut une copie à lui.
 
 ## 10. Une seule clé de signature, deux APK
 
@@ -920,7 +921,7 @@ qui a été dépensé sur les deux au même moment, entre deux synchronisations,
 estimation, comme avant. Ce qui a été payé sans être fini (quelques phrases d'un paragraphe dont la traduction a été
 interrompue) reste sur l'appareil qui l'a demandé. La façon d'afficher un document (original, traduction, les deux) n'est
 prise d'un autre appareil que par celui qui n'en a aucune : c'est une manière de lire, choisie sur chacun. L'appréciation
-des rappels vit avec l'historique d'apprentissage, qui n'est pas synchronisé : elle ne voyage pas. Le son préparé par les
+des rappels vit avec l'historique d'apprentissage, et voyage avec lui depuis la version 0.4.22 (voir plus bas). Le son préparé par les
 voix non plus : aucune voix de Lectio n'est payante (elles tournent toutes
 sur l'appareil), et ce son pèse des centaines de mégaoctets. Tant que ce fichier pèse moins de deux mégaoctets, il passe par
 tout réseau, comme les positions de lecture : c'est du texte, et ne pas l'envoyer, c'est le payer de nouveau. Au-delà (un
@@ -945,7 +946,88 @@ questions : il les renvoie telles qu'il les a trouvées quand il complète le fi
 d'une séance où les révisions sont allumées, l'application fait une fiche pour chaque question du document qui n'en a pas,
 celles venues d'un autre appareil comprises. Les fiches et leurs révisions ne sont pas synchronisées : une même question
 peut donc être révisée sur deux appareils, chacun avec son calendrier. N'avoir qu'un seul calendrier demande de synchroniser
-l'historique d'apprentissage (fiches, journal des révisions, séances), ce qui reste à faire.
+l'historique d'apprentissage (fiches, journal des révisions, séances) : c'est fait dans la version 0.4.22, ci-dessous.
+
+**L'historique d'apprentissage.** Demandé le 12 décembre 2026, à la suite des questions. Ce que la personne a fait d'un
+document suit maintenant ses appareils : ses réponses aux questions (la réponse donnée avant la lecture, « réponse
+montrée », son propre jugement), « Question incorrecte », ses fiches de révision avec leur place dans le calendrier, le
+journal de ses révisions, ses séances terminées et ses rappels libres. Il voyage à part de ce que l'IA a écrit, dans un
+second petit fichier par document (« … .historique.zip ») : il change tous les jours et pèse peu, alors que les traductions
+d'un livre peuvent peser lourd et ne changent que lorsqu'on paie. Réunis, une révision faite sur le téléphone aurait renvoyé
+toutes les traductions du livre, et attendu le Wi-Fi avec elles. Le moteur est le même pour les deux fichiers (télécharger,
+fusionner, puis seulement envoyer) : ce qu'un appareil envoie contient toujours ce qu'il a trouvé dans le dossier.
+
+Rien dans la base n'a de numéro qui vaille sur un autre appareil. Chaque chose est donc nommée par ce qu'elle est : une
+question par sa section et ses mots, une séance par l'instant où elle a commencé, un rappel par son instant et son texte,
+une révision par son instant et son résultat. La fiche n'est pas une chose à part : c'est l'état d'une question.
+
+Les règles de fusion sont choisies pour que deux appareils arrivent au même résultat, quel que soit celui qui fusionne le
+premier. Une question que l'autre appareil a et que celui-ci n'a pas arrive entière, qu'elle vienne des règles ou d'un
+modèle, avec ce que la personne en a fait. De deux réponses à la même question, la plus récente reste. Une réponse montrée
+sur un appareil l'est sur les deux. Un signalement vaut partout et retire la fiche partout ; « Retirer cette question »,
+dans les révisions, est un signalement : une fiche retirée ne revient donc pas de l'autre appareil. De deux états d'une même
+fiche, celui de la révision la plus récente donne le calendrier, et les compteurs de révisions et d'oublis sont les plus
+grands des deux. Révisions, séances et rappels s'ajoutent. Seules les questions dont la personne a fait quelque chose
+voyagent ici : une question intacte n'est pas de l'historique. Une conséquence, voulue : les questions des règles
+intégrées, que le fichier « travail de l'IA » ne porte pas, arrivent ici dès que la personne y a répondu ou en a une fiche.
+La section est alors tenue pour pourvue sur l'autre appareil aussi, et un modèle n'y écrit pas d'autres questions : c'est
+déjà la règle sur un seul appareil, et la personne retrouve partout les questions qu'on lui a posées.
+
+Limites assumées. Une séance en cours reste sur son appareil jusqu'à ce qu'elle soit terminée : la reprendre ailleurs
+demanderait d'emporter aussi où elle en est. Un rappel écrit dans une séance en cours part seul, et est rattaché à sa
+séance quand elle arrive. Une même fiche révisée sur deux appareils entre deux synchronisations garde le calendrier de la
+révision la plus récente, et son compteur compte alors une révision de moins que le journal. Une séance notée
+différemment sur deux appareils garde la même note sur les deux, sans que l'on sache laquelle était la dernière. Une date
+encore à venir (une horloge fausse un jour) n'est ni crue ni envoyée : elle l'emporterait sur toutes les suivantes, pour
+toujours ; seule la partie qui porte cette date est écartée, et c'est ce que tient l'autre appareil qui la corrige. Ce
+qui vient du dossier n'est pas cru sur parole, comme pour les questions. Ce qu'un appareil garde et qu'aucun autre ne
+prendrait n'est pas envoyé, et n'est jamais une raison d'envoyer. Par précaution, le moteur lui-même borne la chose, pour
+les deux fichiers : un appareil chez qui rien n'a changé ne renvoie pas le même fichier plus de trois fois de suite, si
+bien que deux appareils qui ne s'accorderaient pas sur ce qui est acceptable ne se le renvoient pas sans fin. Flux
+(points, série, niveaux des idées) tient son propre journal, dans une autre base : dans la version 0.4.22 il ne voyage pas
+encore, et chaque appareil compte les siens ; il suit depuis la version 0.4.23, ci-dessous. Comme Flux reporte ses
+réponses sur les fiches, le calendrier des fiches, lui, est commun dès la 0.4.22. Un appareil resté à une version antérieure ne connaît pas ce fichier et le laisse intact ; s'il supprime
+un livre, le fichier reste, et le premier appareil à jour qui passe le met à la corbeille.
+
+**Flux suit aussi.** Version 0.4.23. Flux tient son propre journal : chaque réponse jugée, avec ce qu'elle a rapporté.
+Les points, la série de jours et le niveau de chaque idée ne sont jamais enregistrés : ils sont recomptés depuis ce
+journal à chaque lecture. Synchroniser Flux, c'est donc donner le même journal à tous les appareils ; rien d'autre n'est à
+réconcilier, et deux appareils qui tiennent le même journal affichent le même tableau. Le journal n'appartient pas à un
+document (une réponse garde ses points quand son livre est supprimé) et grandit sans fin : il voyage par mois (« Flux
+2026-12.journal.zip », le mois étant pris en temps universel pour que tous les appareils coupent au même endroit), si bien
+que seul le mois en cours est renvoyé. Un fichier à part, « Flux etat », porte ce qui n'est pas une réponse : le but du
+jour, qui juge les réponses, l'affichage sobre, la pause, la remise à zéro, le premier jour d'utilisation, les idées
+écartées, le nombre d'idées disponibles chaque jour et les quêtes du jour. Le moteur de synchronisation traite chacun de
+ces fichiers comme les petits fichiers d'un document : il prend et fusionne celui du dossier avant d'envoyer le sien.
+
+Les règles. Une réponse est la même sur deux appareils quand elle a été donnée à la même milliseconde sur la même idée,
+sous la même forme, avec le même verdict ; celle qui manque est ajoutée. Tout ce que la personne a fait compte une fois :
+deux appareils utilisés le même jour additionnent leurs réponses de ce jour. « Ma réponse était juste » marque la réponse
+sur les deux appareils, et sa ligne de correction suit. Les choix (but, juge, affichage sobre, pause) sont datés depuis
+cette version : le dernier fait l'emporte ; entre deux choix non datés, celui qui n'est pas le réglage d'origine, que
+personne n'a choisi. Une remise à zéro vaut partout. Une idée écartée sur un appareil l'est sur les autres. Du nombre
+d'idées disponibles un jour donné, c'est le plus petit des deux qui reste : le but d'un jour ne dépasse jamais ce qu'il y
+avait à retrouver, si bien que le plus petit nombre ne peut pas faire d'un jour réussi sur un appareil un jour manqué. Ce
+qui a été fait sur un autre appareil ne casse jamais la série. Une réponse contestée sur deux appareils avant qu'ils se
+retrouvent garde une seule ligne de correction, la plus forte des deux. Ce qu'un fichier contient et que cette version ne
+sait pas lire (une forme de question ajoutée par une version plus récente, une réponse datée par une horloge en avance)
+est récrit tel quel : un appareil ne retire pas du dossier ce qu'il ne comprend pas. Restent propres à chaque appareil :
+Flux activé ou non (c'est l'écran d'ouverture), ses notifications et leurs heures, les sons et les vibrations, la dictée.
+
+Un changement dans le moteur du jeu. Le journal était rejoué dans l'ordre des numéros de ligne, qui est l'ordre
+d'écriture sur un appareil. Une réponse d'hier arrivée aujourd'hui d'un autre appareil reçoit un numéro plus grand sans
+être plus récente : le journal est maintenant rejoué dans l'ordre des instants, le numéro ne départageant que deux lignes
+du même instant (une réponse et sa correction). Sur un seul appareil dont l'horloge n'a pas reculé, c'est le même ordre.
+
+Limites assumées. Ce qu'une réponse a rapporté a été calculé sur l'appareil où elle a été donnée, avec ce qu'il savait
+alors : deux appareils qui ne s'étaient pas synchronisés peuvent avoir payé chacun au tarif de « la première réponse du
+jour », et le total les additionne tels quels. Les quêtes du jour sont choisies une fois par jour : si deux appareils les
+ont choisies le même jour avant de se synchroniser, les deux gardent les mêmes, qui pour l'un des deux ne sont plus celles
+qu'il affichait ; leur avancement, lui, est recompté depuis le journal. Un choix changé sur un appareil à l'instant même où
+une synchronisation en apporte un autre peut être repris par celui qui arrive. Une date encore à venir n'est ni crue ni
+envoyée. Si le fichier de Flux est
+illisible sur un appareil, le reste de la synchronisation continue et l'écran ne parle pas d'un livre en échec. La
+sauvegarde chiffrée, elle, n'emporte toujours pas le journal de Flux.
 
 **La clé d'API suit la personne.** Demandé le même jour. Saisie une fois, la clé de l'IA cloud est sur tous les appareils
 reliés. Celui qui a entendu la personne en dernier l'emporte : la clé a été donnée, changée ou retirée là à un moment plus
@@ -1118,4 +1200,4 @@ recherche n'a été essayée contre le vrai catalogue que depuis un ordinateur, 
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.
-- Voix cloud, import par une connexion Google intégrée, synchronisation des fiches et de l'historique (voir 7, 8, 9, 28).
+- Voix cloud, import par une connexion Google intégrée (voir 7, 8).
