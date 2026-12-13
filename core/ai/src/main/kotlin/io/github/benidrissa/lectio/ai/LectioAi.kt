@@ -192,10 +192,12 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
     }
 
     private suspend fun completeLocal(request: LlmRequest): LlmReply {
-        val installed = state.value.installedModel ?: throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
+        // Read once from the store: the file, the id and the working memory of the model that answers always go together, even
+        // while the person is choosing another model or deleting this one.
+        val installed = withContext(io) { store.installed() } ?: throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
         val contextTokens = entries.firstOrNull { it.info.id == installed.id }?.contextTokens
         try {
-            val text = parts.runner.complete(store.modelFile, contextTokens, foldHistory(request))
+            val text = parts.runner.complete(store.modelFile(installed.id), contextTokens, foldHistory(request))
             val model = if (installed.id == ModelCatalog.IMPORTED_ID) "${installed.id}:${installed.name}" else installed.id
             return LlmReply(text = text, engine = AiEngineKind.LOCAL_MODEL, model = model)
         } catch (e: LlmException) {

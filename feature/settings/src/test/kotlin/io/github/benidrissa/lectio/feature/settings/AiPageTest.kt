@@ -223,6 +223,7 @@ class AiPageTest {
         open()
         compose.onNodeWithText("Modèle installé$NB: Gemma 4 E2B").assertExists()
         compose.onNodeWithTag(AiModelChoiceTag).assertDoesNotExist()
+        compose.onNodeWithText("C'est ce modèle qui répond. Installez-en un autre ci-dessous pour pouvoir choisir.").assertExists()
         compose.onNodeWithText("Installé, c'est lui qui répond").assertExists()
         // The card of the installed model offers to delete it, not to download it again or to "use" what already answers.
         compose.onNodeWithTag(aiDeleteTag(model.id)).assertExists()
@@ -238,6 +239,7 @@ class AiPageTest {
         // A drop-down names the model in use, and each installed model has its card.
         compose.onNodeWithTag(AiModelChoiceTag).assertExists()
         compose.onNodeWithText("Modèle utilisé").assertExists()
+        compose.onNodeWithText("C'est ce modèle qui répond. Vous pouvez en changer à tout moment.").assertExists()
         compose.onNodeWithTag("ai-model:${larger.id}").assertExists()
         compose.onNodeWithText("Installé").assertExists()
         compose.onNodeWithText("Installé, c'est lui qui répond").assertExists()

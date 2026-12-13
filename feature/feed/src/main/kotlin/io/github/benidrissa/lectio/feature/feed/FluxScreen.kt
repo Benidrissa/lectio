@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.benidrissa.lectio.model.AiPreference
 import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.ui.LocalGraph
 
@@ -83,7 +84,11 @@ fun FluxScreen(
                             quests = quests,
                             pace = pace,
                             // The tutor answers with the cloud model or with the model on the phone: a talk is proposed when either can.
-                            tutorReady = { graph.ai.ready(LlmRoute.CLOUD) != null || graph.ai.ready(LlmRoute.LOCAL) != null },
+                            tutorReady = {
+                                // As the tutor itself decides: the cloud is out when the person chose the phone alone.
+                                val phoneOnly = graph.ai.status.value.preference == AiPreference.LOCAL_ONLY
+                                (!phoneOnly && graph.ai.ready(LlmRoute.CLOUD) != null) || graph.ai.ready(LlmRoute.LOCAL) != null
+                            },
                         )
                     }
                 },

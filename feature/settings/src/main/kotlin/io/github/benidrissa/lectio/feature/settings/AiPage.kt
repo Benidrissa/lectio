@@ -296,7 +296,7 @@ private fun LocalSection(state: AiUiState, actions: AiActions) {
                 )
             }
             Text(
-                stringResource(R.string.settings_ai_active_explained),
+                stringResource(if (installed.size > 1) R.string.settings_ai_active_explained else R.string.settings_ai_active_single),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

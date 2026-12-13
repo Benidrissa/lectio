@@ -103,7 +103,8 @@
     <string name="settings_ai_copying">Copie du fichier modèle…</string>
     <string name="settings_ai_installed">Modèle installé&#160;: %1$s</string>
     <string name="settings_ai_active_label">Modèle utilisé</string>
-    <string name="settings_ai_active_explained">C\'est ce modèle qui répond. Quand plusieurs sont installés, vous choisissez ici lequel, à tout moment.</string>
+    <string name="settings_ai_active_explained">C\'est ce modèle qui répond. Vous pouvez en changer à tout moment.</string>
+    <string name="settings_ai_active_single">C\'est ce modèle qui répond. Installez-en un autre ci-dessous pour pouvoir choisir.</string>
     <string name="settings_ai_model_answers">Installé, c\'est lui qui répond</string>
     <string name="settings_ai_model_installed">Installé</string>
     <string name="settings_ai_use">Utiliser</string>

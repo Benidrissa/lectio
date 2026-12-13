@@ -68,6 +68,11 @@ internal class ModelStore(
         val folders = modelsDirectory.listFiles { file -> file.isDirectory } ?: return emptyList()
         return folders.sortedBy { it.name }.mapNotNull { folder ->
             val model = File(folder, MODEL_FILE)
+            // A replacement cut short between its two moves left the model set aside: it comes back.
+            val aside = File(folder, "$MODEL_FILE$OLD_SUFFIX")
+            if (aside.isFile) {
+                if (model.isFile) aside.delete() else aside.renameTo(model)
+            }
             if (!model.isFile) return@mapNotNull null
             val recorded = readJson(File(folder, META_FILE), InstalledMeta.serializer())
             // A model whose record is missing or stale (a crash between the two steps of installing) is still a model.
@@ -143,13 +148,8 @@ internal class ModelStore(
 
             adoptLegacy()
             val recorded = meta.copy(bytes = length)
-            val folder = folder(meta.id)
-            // What the engine worked out from the file this one replaces is useless for the new one.
-            folder.deleteRecursively()
-            if (!folder.mkdirs() && !folder.isDirectory) throw IOException("The model's folder could not be made")
-            if (!part.renameTo(File(folder, MODEL_FILE))) throw IOException("The finished file could not take the model's place")
+            place(part, recorded)
             partMetaFile.delete()
-            File(folder, META_FILE).writeText(Json.encodeToString(InstalledMeta.serializer(), recorded))
             writeActive(recorded.id)
             CommitResult.Done(recorded)
         } catch (_: IOException) {
@@ -174,39 +174,70 @@ internal class ModelStore(
 
     fun info(meta: InstalledMeta, catalog: List<CatalogEntry>, texts: AiTexts): AiModelInfo {
         catalog.firstOrNull { it.info.id == meta.id }?.let { return it.info }
+        // A file picked by the person, or a model that an earlier version listed and this one no longer does. It keeps its own
+        // id: it is by that id that it is chosen and deleted.
+        val picked = meta.id == ModelCatalog.IMPORTED_ID
         return AiModelInfo(
-            id = ModelCatalog.IMPORTED_ID,
+            id = meta.id,
             name = meta.name,
             sizeBytes = meta.bytes,
-            license = texts.get(R.string.ai_model_imported_license),
-            note = texts.get(R.string.ai_model_imported_note),
+            license = texts.get(if (picked) R.string.ai_model_imported_license else R.string.ai_model_unlisted_license),
+            note = texts.get(if (picked) R.string.ai_model_imported_note else R.string.ai_model_unlisted_note),
             minRamGb = 0,
         )
     }
 
     /**
+     * Puts [source] in its folder as the model [meta], in place of a model of the same id if there is one. The model it replaces
+     * is only let go once the new one is in: a move that fails leaves it where it was. What the engine worked out from the old
+     * file is useless for the new one and goes with it.
+     */
+    private fun place(source: File, meta: InstalledMeta) {
+        val folder = folder(meta.id)
+        if (!folder.mkdirs() && !folder.isDirectory) throw IOException("The model's folder could not be made")
+        val target = File(folder, MODEL_FILE)
+        val aside = File(folder, "$MODEL_FILE$OLD_SUFFIX")
+        aside.delete()
+        val replaces = target.isFile
+        if (replaces && !target.renameTo(aside)) throw IOException("The model in place could not be set aside")
+        if (!source.renameTo(target)) {
+            if (replaces) aside.renameTo(target)
+            throw IOException("The finished file could not take the model's place")
+        }
+        aside.delete()
+        File(folder, CACHE_DIRECTORY).deleteRecursively()
+        File(folder, META_FILE).writeText(Json.encodeToString(InstalledMeta.serializer(), meta))
+    }
+
+    /**
      * The one model of the versions up to 0.4.26, moved to its folder with its record and the engine's cache: a rename, so it
-     * costs nothing, and it is tried again at the next read if it could not be done.
+     * costs nothing. What a move cut short left behind (the record, the cache) is finished or cleared at the next read.
      */
     private fun adoptLegacy() {
         val old = legacyModel
-        if (!old.isFile) return
+        val oldMeta = legacyMeta
+        val oldCache = File(directory, CACHE_DIRECTORY)
+        if (!old.isFile && !oldMeta.isFile && !oldCache.exists()) return
         try {
-            val recorded = readJson(legacyMeta, InstalledMeta.serializer())?.takeIf { it.bytes == old.length() }
-            val meta = recorded ?: InstalledMeta(ModelCatalog.IMPORTED_ID, MODEL_FILE, old.length())
-            val folder = folder(meta.id)
-            if (File(folder, MODEL_FILE).isFile) {
-                // A model of that id was installed since: the old file is a leftover.
-                old.delete()
-            } else {
-                if (!folder.mkdirs() && !folder.isDirectory) return
-                if (!old.renameTo(File(folder, MODEL_FILE))) return
-                File(folder, META_FILE).writeText(Json.encodeToString(InstalledMeta.serializer(), meta))
-                val cache = File(directory, CACHE_DIRECTORY)
-                if (cache.isDirectory && !cache.renameTo(File(folder, CACHE_DIRECTORY))) cache.deleteRecursively()
+            val recorded = readJson(oldMeta, InstalledMeta.serializer())
+            if (old.isFile) {
+                val meta = recorded?.takeIf { it.bytes == old.length() } ?: InstalledMeta(ModelCatalog.IMPORTED_ID, MODEL_FILE, old.length())
+                // It is what the version run last had installed: it takes the place of a model of the same id, should one be there.
+                place(old, meta)
+                if (oldCache.isDirectory && !oldCache.renameTo(File(folder(meta.id), CACHE_DIRECTORY))) oldCache.deleteRecursively()
                 if (readActive() == null) writeActive(meta.id)
+            } else if (recorded != null) {
+                // The file was moved and the move stopped there: its record is still where it was.
+                val folder = folder(recorded.id)
+                val model = File(folder, MODEL_FILE)
+                val record = File(folder, META_FILE)
+                if (model.isFile && model.length() == recorded.bytes && !record.isFile) {
+                    record.writeText(Json.encodeToString(InstalledMeta.serializer(), recorded))
+                }
             }
-            legacyMeta.delete()
+            oldMeta.delete()
+            // Whatever is left of the old cache belongs to no model any more.
+            if (oldCache.exists()) oldCache.deleteRecursively()
         } catch (_: IOException) {
             // Tried again at the next read.
         } catch (_: SecurityException) {
@@ -251,6 +282,7 @@ internal class ModelStore(
         private const val ACTIVE_FILE = "active"
         private const val CACHE_DIRECTORY = "cache"
         private const val PART_SUFFIX = ".part"
+        private const val OLD_SUFFIX = ".old"
 
         /** A model's id names its folder: anything a file name could not safely hold is replaced. */
         private val UNSAFE = Regex("[^A-Za-z0-9._-]")

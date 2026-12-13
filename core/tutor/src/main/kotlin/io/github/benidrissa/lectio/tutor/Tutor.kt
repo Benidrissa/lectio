@@ -2,8 +2,10 @@ package io.github.benidrissa.lectio.tutor
 
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.LlmClient
+import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
+import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.model.LlmTurn
@@ -71,9 +73,11 @@ class Tutor(
         val last = turns.last().text.take(limits.maxMessageChars)
         val prompt = if (asked == limits.maxReaderMessages) last + "\n\n" + TutorPrompts.LAST_EXCHANGE else last
         val earlier = turns.dropLast(1)
+        // When nobody is ready, the model that would have answered is asked all the same: its refusal says what is missing. The
+        // cloud is never asked when the person chose the phone alone, whatever happened to the model since the screen opened.
+        val onThePhone = phoneOnly() || engine() == AiEngineKind.LOCAL_MODEL
         val request =
-            // When nobody is ready the cloud is asked all the same: its refusal says what is missing.
-            if (engine() == AiEngineKind.LOCAL_MODEL) {
+            if (onThePhone) {
                 LlmRequest(
                     system = TutorPrompts.system(TutorPassages.shortened(passage, limits.localPassageChars)),
                     prompt = prompt,
@@ -97,23 +101,30 @@ class Tutor(
                 )
             }
         val reply = llm.complete(request)
-        val text = if (reply.engine == AiEngineKind.LOCAL_MODEL) ownWords(reply.text) else reply.text
-        return TutorReply(text.trim(), reply.engine, reply.model, reply.usage)
+        val text = if (reply.engine == AiEngineKind.LOCAL_MODEL) ownWords(reply.text) else reply.text.trim()
+        // Nothing of its own: the message goes back to the field, as for any answer that did not come.
+        if (text.isEmpty()) throw LlmException(LlmFailure.OTHER, detail = LlmDetail.EMPTY)
+        return TutorReply(text, reply.engine, reply.model, reply.usage)
     }
 
     /**
      * What a model on the phone said as the tutor, and nothing else. A small model sometimes goes on after its answer in another
-     * voice: a line in the form the app uses to speak to it (« Application : »), or the reader's next message, which it then
-     * answers itself. Its answer stops where that begins. A label it put before its first words is dropped.
+     * voice: a name alone on a line (« Application : »), a line in brackets as the app writes them, or the reader's next message,
+     * which it then answers itself. Its answer stops where that begins. A name it put before its first words is dropped. A line of
+     * its own that merely starts with such a word (« Application : calculons… ») is kept.
      */
     private fun ownWords(text: String): String {
         val kept = ArrayList<String>()
         for (raw in text.trim().lines()) {
+            val line = raw.trim()
             if (kept.isEmpty()) {
-                val line = LABEL.replace(raw.trimStart(), "")
-                if (line.isNotBlank()) kept.add(line)
+                // Nothing said yet: a name alone or a line of the app is skipped, and the reader's voice means it said nothing.
+                if (line.isEmpty() || (line.startsWith(APP_LINE) && line.endsWith("]"))) continue
+                if (READER.containsMatchIn(line)) break
+                val first = LABEL.replace(line, "")
+                if (first.isNotBlank()) kept.add(first)
             } else {
-                if (OTHER_VOICE.containsMatchIn(raw.trimStart())) break
+                if (BARE_LABEL.matches(line) || line.startsWith(APP_LINE) || READER.containsMatchIn(line)) break
                 kept.add(raw)
             }
         }
@@ -145,7 +156,13 @@ class Tutor(
         /** A name a model may put before its first words: its own, or the app's (see [TutorPrompts.LAST_EXCHANGE]). */
         val LABEL = Regex("^\\[?(Application|Assistant|Tuteur)\\s*:\\s*")
 
-        /** The start of a line that is no longer the tutor speaking: the app, or the reader as the phone's model is shown them. */
-        val OTHER_VOICE = Regex("^\\[?(Application|Personne)\\s*:")
+        /** A name alone on its line: somebody else is about to speak. */
+        val BARE_LABEL = Regex("^\\[?(Application|Assistant|Tuteur|Personne)\\s*:?\\s*]?$")
+
+        /** How a line from the app starts. */
+        const val APP_LINE = "[Application"
+
+        /** The reader, as the phone's model is shown them in the conversation it is given. */
+        val READER = Regex("^Personne\\s*:")
     }
 }

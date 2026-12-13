@@ -428,6 +428,55 @@ class ModelTransferTest {
     }
 
     @Test
+    fun `a replacement cut short between its two moves does not lose the model`() {
+        val store = store()
+        install(store, "a", modelBytes(4_000, seed = 1))
+        val model = store.modelFile("a")
+        val aside = File(model.parentFile, "model.litertlm.old")
+        // The old file was set aside and the new one never arrived.
+        assertTrue(model.renameTo(aside))
+        assertEquals(listOf("a"), store.installedAll().map { it.id })
+        assertTrue(model.isFile)
+        assertFalse(aside.exists())
+        // The new one arrived and the old one was not cleared yet.
+        aside.writeBytes(ByteArray(10))
+        assertEquals(listOf("a"), store.installedAll().map { it.id })
+        assertFalse(aside.exists())
+        assertEquals(4_000L, model.length())
+    }
+
+    @Test
+    fun `a move from the old layout that was cut short is finished at the next read`() {
+        val directory = File(directory, "ai").also { it.mkdirs() }
+        val old = modelBytes(4_000, seed = 5)
+        // The file is already in its folder; its record and the engine's cache were left where they were.
+        File(File(directory, "models/gemma-4-e2b").also { it.mkdirs() }, "model.litertlm").writeBytes(old)
+        File(directory, "model.json").writeText("""{"id":"gemma-4-e2b","name":"Gemma 4 E2B","bytes":4000}""")
+        File(File(directory, "cache").also { it.mkdirs() }, "worked-out").writeText("orphan")
+
+        val store = store()
+        assertEquals(InstalledMeta("gemma-4-e2b", "Gemma 4 E2B", 4_000), store.installed())
+        assertTrue(File(directory, "models/gemma-4-e2b/model.json").isFile)
+        assertFalse(File(directory, "model.json").exists())
+        assertFalse(File(directory, "cache").exists())
+    }
+
+    @Test
+    fun `an old model takes the place of a model of the same id already in its folder`() {
+        val store = store()
+        install(store, "gemma-4-e2b", modelBytes(4_000, seed = 1))
+        val directory = File(directory, "ai")
+        val newer = modelBytes(6_000, seed = 9)
+        File(directory, "model.litertlm").writeBytes(newer)
+        File(directory, "model.json").writeText("""{"id":"gemma-4-e2b","name":"Gemma 4 E2B","bytes":6000}""")
+
+        assertEquals(listOf("gemma-4-e2b"), store.installedAll().map { it.id })
+        assertArrayEquals(newer, store.modelFile("gemma-4-e2b").readBytes())
+        assertEquals(6_000L, store.installed()?.bytes)
+        assertFalse(File(directory, "model.litertlm").exists())
+    }
+
+    @Test
     fun `an id never leads a model out of the folder of the models`() {
         val store = store()
         val models = File(File(directory, "ai"), "models").canonicalFile

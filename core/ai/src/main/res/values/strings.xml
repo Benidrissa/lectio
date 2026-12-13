@@ -11,6 +11,8 @@
     <string name="ai_license_apache">Apache 2.0</string>
     <string name="ai_model_imported_license">Selon le fichier importé</string>
     <string name="ai_model_imported_note">Fichier choisi par vous. Lectio ne peut pas en dire plus sur ce modèle.</string>
+    <string name="ai_model_unlisted_license">Voir la fiche du modèle</string>
+    <string name="ai_model_unlisted_note">Ce modèle n\'est plus dans la liste de Lectio. Il reste utilisable, et Lectio ne peut pas en dire plus.</string>
 
     <!-- The model on the phone -->
     <string name="ai_error_not_ready">Aucun modèle n\'est prêt à répondre. Installez un modèle sur le téléphone ou activez le cloud dans les réglages.</string>

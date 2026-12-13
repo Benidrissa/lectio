@@ -106,10 +106,40 @@ class TutorTest {
             // A label before its first words, then its own answer to its own question: only what it said as the tutor is kept.
             assertEquals(question, shown("Application : $question\n\nApplication :\n\nApplication : La différence est la suivante.\n\nApplication :"))
             assertEquals(question, shown("Assistant : $question\n\nPersonne : Je ne sais pas.\n\nAssistant : Alors voici la réponse."))
-            // Several paragraphs of its own are all kept, and a word that merely starts like a label is not one.
+            // Several paragraphs of its own are all kept, a word that merely starts like a name is not one, and neither is a
+            // line of its own that begins with the word.
             assertEquals("Oui.\n\nApplications possibles : lesquelles ?", shown("Oui.\n\nApplications possibles : lesquelles ?"))
+            assertEquals("Oui.\n\nApplication : calculons avec 5 %.", shown("Oui.\n\nApplication : calculons avec 5 %."))
+            // A line of the app first, then its answer.
+            assertEquals(question, shown("[Application : Le rappel actif]\n\n$question"))
             // The cloud model's words are left as they are.
             assertEquals("$question\n\nApplication :", shown("$question\n\nApplication :", AiEngineKind.CLOUD))
+        }
+
+    @Test
+    fun `a phone's model that said nothing of its own is a failure, not an empty answer`() =
+        runTest {
+            for (answer in listOf("Application :\n\nPersonne : Je ne sais pas.", "Personne : Je ne sais pas.\n\nAssistant : Voici.", "[Application : rien]", "Tuteur :")) {
+                try {
+                    Tutor(Recording(AiEngineKind.LOCAL_MODEL, answer = answer)).reply(passage, listOf(reader("Un.")))
+                    fail("expected a failure for « $answer »")
+                } catch (e: LlmException) {
+                    assertEquals(LlmFailure.OTHER, e.failure)
+                }
+            }
+        }
+
+    @Test
+    fun `when the person chose the phone alone the cloud is never asked, even when no model is left on the phone`() =
+        runTest {
+            // The screen was open on the phone's model; the model was deleted since, and a cloud key exists.
+            val llm = Recording(AiEngineKind.CLOUD)
+            Tutor(llm, phoneOnly = { true }).reply(passage, listOf(reader("Un.")))
+            assertEquals(LlmRoute.LOCAL, llm.requests.single().route)
+            // Without that choice and with nobody ready, the cloud is the one asked: its refusal says what is missing.
+            val nobody = Recording(null)
+            Tutor(nobody).reply(passage, listOf(reader("Un.")))
+            assertEquals(LlmRoute.CLOUD, nobody.requests.single().route)
         }
 
     @Test
