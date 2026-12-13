@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.tutor.TutorMessage
 import io.github.benidrissa.lectio.tutor.TutorPassage
 import io.github.benidrissa.lectio.ui.InfoNote
@@ -93,6 +95,7 @@ internal const val TutorSettingsTag = "tutor_open_settings"
 internal const val TutorRestartTag = "tutor_restart"
 internal const val TutorOverTag = "tutor_over"
 internal const val TutorNeedsAiTag = "tutor_needs_ai"
+internal const val TutorLocalNoticeTag = "tutor_local_notice"
 internal const val TutorCountTag = "tutor_count"
 
 internal fun tutorMessageTag(index: Int) = "tutor_message_$index"
@@ -224,7 +227,7 @@ private fun Conversation(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (ui.messages.isEmpty() && !ui.waiting) {
-                item(key = "intro") { Intro(ui.opening, onStart) }
+                item(key = "intro") { Intro(ui.opening, ui.engine, onStart) }
             }
             itemsIndexed(ui.messages) { index, message -> Bubble(message, Modifier.testTag(tutorMessageTag(index))) }
             if (ui.waiting) {
@@ -307,7 +310,7 @@ private fun PassageCard(passage: TutorPassage, modifier: Modifier = Modifier) {
 
 /** Before anything is said: what the tutor does, two ways to start, and what leaves the phone. Nothing is sent until the person acts. */
 @Composable
-private fun Intro(opening: TutorOpening?, onStart: (String) -> Unit) {
+private fun Intro(opening: TutorOpening?, engine: AiEngineKind?, onStart: (String) -> Unit) {
     val help = stringResource(R.string.tutor_start_help_message)
     val check = stringResource(R.string.tutor_start_check_message)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -329,7 +332,12 @@ private fun Intro(opening: TutorOpening?, onStart: (String) -> Unit) {
             Starter(Icons.AutoMirrored.Outlined.FactCheck, R.string.tutor_start_check_title, R.string.tutor_start_check_text, TutorStartCheckTag) { onStart(check) }
         }
         Text(stringResource(R.string.tutor_start_or), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        InfoNote(stringResource(R.string.tutor_sent_notice), icon = Icons.Outlined.Cloud)
+        // Who answers, what leaves the phone, and what to expect of the answers: said before the first message.
+        if (engine == AiEngineKind.LOCAL_MODEL) {
+            InfoNote(stringResource(R.string.tutor_local_notice), icon = Icons.Outlined.PhoneAndroid, modifier = Modifier.testTag(TutorLocalNoticeTag))
+        } else {
+            InfoNote(stringResource(R.string.tutor_sent_notice), icon = Icons.Outlined.Cloud)
+        }
     }
 }
 

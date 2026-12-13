@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.benidrissa.lectio"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 35
-        versionName = "0.4.26"
+        versionCode = 36
+        versionName = "0.4.27"
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")
         buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"$googleClientSecret\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

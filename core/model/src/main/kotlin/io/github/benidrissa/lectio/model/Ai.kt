@@ -156,8 +156,10 @@ enum class AiPreference {
 data class AiStatus(
     /** False when this phone cannot run a model on the device (32-bit, or too little memory). */
     val localSupported: Boolean = false,
-    /** The model on the phone, if one is installed. */
+    /** The model on the phone that answers: the one the person chose among [installedModels], or null when none is installed. */
     val installedModel: AiModelInfo? = null,
+    /** Every model kept on the phone, in the order of the catalogue, a file picked by the person last. */
+    val installedModels: List<AiModelInfo> = emptyList(),
     /** 0..1 while a model downloads or is copied, else null. */
     val downloadProgress: Float? = null,
     val downloadingModelId: String? = null,
@@ -188,7 +190,11 @@ interface AiManager : LlmClient {
     /** Installs a `.litertlm` model file picked by the person (a `content://` URI). */
     fun importModel(uri: String)
 
-    suspend fun deleteModel()
+    /** Makes an installed model the one that answers. Nothing happens when [id] is not installed. */
+    suspend fun selectModel(id: String)
+
+    /** Removes an installed model from the phone: the one named, or the one that answers when [id] is null. */
+    suspend fun deleteModel(id: String? = null)
 
     /** Stores the cloud API key (kept encrypted on the phone), or removes it with null. */
     suspend fun setCloudKey(key: String?)

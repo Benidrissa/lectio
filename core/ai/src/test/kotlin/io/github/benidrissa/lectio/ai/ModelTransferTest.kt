@@ -15,6 +15,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -299,20 +300,191 @@ class ModelTransferTest {
     // ---- the store ----------------------------------------------------------------------------------------------------
 
     @Test
-    fun `deleting removes the model, the record, the part and the engine's cache`() {
+    fun `deleting removes the model, its record and the engine's cache, and leaves a transfer alone`() {
         val store = store()
         store.directory.mkdirs()
         store.partFile.writeBytes(bytes)
         store.commit(InstalledMeta("fake-model", "Modèle", bytes.size.toLong()))
         store.partFile.writeBytes(ByteArray(10))
         store.writePartial(PartMeta("x", "u", null, 10))
-        store.cacheDirectory.mkdirs()
-        File(store.cacheDirectory, "a").writeText("a")
+        val model = store.modelFile
+        val cache = store.cacheDirectory
+        cache.mkdirs()
+        File(cache, "a").writeText("a")
 
         assertTrue(store.delete())
-        assertNothingLeft(store)
+        assertFalse(model.exists())
+        assertFalse(cache.exists())
         assertNull(store.installed())
+        assertTrue(store.installedAll().isEmpty())
+        // The download of another model goes on.
+        assertTrue(store.partFile.exists())
+        assertEquals("x", store.partial()?.first?.id)
+        // Nothing to delete is not a failure.
+        assertTrue(store.delete())
+        assertTrue(store.delete("never-installed"))
+    }
+
+    private fun install(store: ModelStore, id: String, content: ByteArray = bytes): InstalledMeta {
+        store.directory.mkdirs()
+        store.partFile.writeBytes(content)
+        return (store.commit(InstalledMeta(id, "Modèle $id", content.size.toLong())) as CommitResult.Done).meta
+    }
+
+    @Test
+    fun `each model has its own file and cache, and installing one leaves the others`() {
+        val store = store()
+        val first = modelBytes(4_000, seed = 1)
+        val second = modelBytes(5_000, seed = 2)
+        install(store, "a", first)
+        File(store.cacheDirectory.also { it.mkdirs() }, "worked-out").writeText("from a")
+        val cacheOfA = store.cacheDirectory
+        install(store, "b", second)
+
+        assertEquals(listOf("a", "b"), store.installedAll().map { it.id })
+        // The one installed last answers.
+        assertEquals("b", store.installed()?.id)
+        assertArrayEquals(second, store.modelFile.readBytes())
+        assertArrayEquals(first, store.modelFile("a").readBytes())
+        assertNotEquals(store.modelFile("a").parentFile, store.modelFile("b").parentFile)
+        assertTrue(File(cacheOfA, "worked-out").isFile)
+        assertNotEquals(cacheOfA, store.cacheDirectory)
+        assertTrue(store.modelFile.name.endsWith(".litertlm"))
+    }
+
+    @Test
+    fun `the model that answers is the one chosen, and the choice survives a new store on the same folder`() {
+        val store = store()
+        install(store, "a")
+        install(store, "b")
+
+        assertTrue(store.select("a"))
+        assertEquals("a", store.installed()?.id)
+        assertEquals(store.modelFile("a"), store.modelFile)
+        assertEquals("a", store().installed()?.id)
+
+        assertFalse("a model that is not installed cannot be chosen", store.select("c"))
+        assertEquals("a", store.installed()?.id)
+    }
+
+    @Test
+    fun `when the model that answers is deleted another one takes over, and deleting another changes nothing`() {
+        val store = store()
+        install(store, "a")
+        install(store, "b")
+        install(store, "c")
+
+        assertTrue(store.delete("a"))
+        assertEquals("c", store.installed()?.id)
+        assertTrue(store.delete())
+        assertEquals("b", store.installed()?.id)
+        assertEquals(listOf("b"), store.installedAll().map { it.id })
+    }
+
+    @Test
+    fun `installing a model again replaces it and what the engine worked out from the old file`() {
+        val store = store()
+        install(store, "a", modelBytes(4_000, seed = 1))
+        File(store.cacheDirectory.also { it.mkdirs() }, "worked-out").writeText("from the old file")
+        val newer = modelBytes(6_000, seed = 3)
+        install(store, "a", newer)
+
+        assertEquals(listOf("a"), store.installedAll().map { it.id })
+        assertArrayEquals(newer, store.modelFile.readBytes())
         assertFalse(store.cacheDirectory.exists())
+    }
+
+    @Test
+    fun `the one model of earlier versions is found again, with its record and its cache`() {
+        val directory = File(directory, "ai").also { it.mkdirs() }
+        val old = modelBytes(4_000, seed = 5)
+        File(directory, "model.litertlm").writeBytes(old)
+        File(directory, "model.json").writeText("""{"id":"gemma-4-e2b","name":"Gemma 4 E2B","bytes":4000}""")
+        File(File(directory, "cache").also { it.mkdirs() }, "worked-out").writeText("kept")
+
+        val store = store()
+        assertEquals(InstalledMeta("gemma-4-e2b", "Gemma 4 E2B", 4_000), store.installed())
+        assertEquals(listOf("gemma-4-e2b"), store.installedAll().map { it.id })
+        assertArrayEquals(old, store.modelFile.readBytes())
+        assertEquals(store.modelFile("gemma-4-e2b"), store.modelFile)
+        assertEquals("kept", File(store.cacheDirectory, "worked-out").readText())
+        // Moved, not copied: nothing is left where it was.
+        assertFalse(File(directory, "model.litertlm").exists())
+        assertFalse(File(directory, "model.json").exists())
+        assertFalse(File(directory, "cache").exists())
+        // And it is found the same way the next time.
+        assertEquals("gemma-4-e2b", store().installed()?.id)
+    }
+
+    @Test
+    fun `an old model without a usable record is kept as a file picked by the person`() {
+        val directory = File(directory, "ai").also { it.mkdirs() }
+        File(directory, "model.litertlm").writeBytes(modelBytes(4_000, seed = 6))
+        File(directory, "model.json").writeText("""{"id":"gemma-4-e2b","name":"Gemma 4 E2B","bytes":123}""")
+
+        val store = store()
+        assertEquals(ModelCatalog.IMPORTED_ID, store.installed()?.id)
+        assertEquals(4_000L, store.installed()?.bytes)
+    }
+
+    @Test
+    fun `a replacement cut short between its two moves does not lose the model`() {
+        val store = store()
+        install(store, "a", modelBytes(4_000, seed = 1))
+        val model = store.modelFile("a")
+        val aside = File(model.parentFile, "model.litertlm.old")
+        // The old file was set aside and the new one never arrived.
+        assertTrue(model.renameTo(aside))
+        assertEquals(listOf("a"), store.installedAll().map { it.id })
+        assertTrue(model.isFile)
+        assertFalse(aside.exists())
+        // The new one arrived and the old one was not cleared yet.
+        aside.writeBytes(ByteArray(10))
+        assertEquals(listOf("a"), store.installedAll().map { it.id })
+        assertFalse(aside.exists())
+        assertEquals(4_000L, model.length())
+    }
+
+    @Test
+    fun `a move from the old layout that was cut short is finished at the next read`() {
+        val directory = File(directory, "ai").also { it.mkdirs() }
+        val old = modelBytes(4_000, seed = 5)
+        // The file is already in its folder; its record and the engine's cache were left where they were.
+        File(File(directory, "models/gemma-4-e2b").also { it.mkdirs() }, "model.litertlm").writeBytes(old)
+        File(directory, "model.json").writeText("""{"id":"gemma-4-e2b","name":"Gemma 4 E2B","bytes":4000}""")
+        File(File(directory, "cache").also { it.mkdirs() }, "worked-out").writeText("orphan")
+
+        val store = store()
+        assertEquals(InstalledMeta("gemma-4-e2b", "Gemma 4 E2B", 4_000), store.installed())
+        assertTrue(File(directory, "models/gemma-4-e2b/model.json").isFile)
+        assertFalse(File(directory, "model.json").exists())
+        assertFalse(File(directory, "cache").exists())
+    }
+
+    @Test
+    fun `an old model takes the place of a model of the same id already in its folder`() {
+        val store = store()
+        install(store, "gemma-4-e2b", modelBytes(4_000, seed = 1))
+        val directory = File(directory, "ai")
+        val newer = modelBytes(6_000, seed = 9)
+        File(directory, "model.litertlm").writeBytes(newer)
+        File(directory, "model.json").writeText("""{"id":"gemma-4-e2b","name":"Gemma 4 E2B","bytes":6000}""")
+
+        assertEquals(listOf("gemma-4-e2b"), store.installedAll().map { it.id })
+        assertArrayEquals(newer, store.modelFile("gemma-4-e2b").readBytes())
+        assertEquals(6_000L, store.installed()?.bytes)
+        assertFalse(File(directory, "model.litertlm").exists())
+    }
+
+    @Test
+    fun `an id never leads a model out of the folder of the models`() {
+        val store = store()
+        val models = File(File(directory, "ai"), "models").canonicalFile
+        for (id in listOf("../../escape", "..", ".", "a/b", "", "nul\u0000")) {
+            val folder = store.modelFile(id).parentFile.canonicalFile
+            assertEquals("the folder of « $id »", models, folder.parentFile)
+            assertNotEquals(models, folder)
+        }
     }
 
     @Test

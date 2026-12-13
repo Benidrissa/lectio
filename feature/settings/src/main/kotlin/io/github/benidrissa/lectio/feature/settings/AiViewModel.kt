@@ -36,13 +36,15 @@ internal data class AiUiState(
     val catalog: List<AiModelInfo> = emptyList(),
     /** The model waiting for the answer to "Vous n'êtes pas en Wi-Fi. Télécharger quand même ?". */
     val askMeteredFor: String? = null,
-    val askDelete: Boolean = false,
+    /** The installed model waiting for the answer to "Supprimer le modèle ?". */
+    val askDeleteFor: String? = null,
     val tests: Map<TestTarget, TestOutcome> = emptyMap(),
 )
 
 private data class AiTransient(
     val askMeteredFor: String? = null,
-    val askDelete: Boolean = false,
+    /** The installed model waiting for the answer to "Supprimer le modèle ?". */
+    val askDeleteFor: String? = null,
     val tests: Map<TestTarget, TestOutcome> = emptyMap(),
 )
 
@@ -56,7 +58,7 @@ internal class AiViewModel(
 
     val state: StateFlow<AiUiState> =
         combine(ai.status, transient) { status, t ->
-            AiUiState(status, ai.catalog, t.askMeteredFor, t.askDelete, t.tests)
+            AiUiState(status, ai.catalog, t.askMeteredFor, t.askDeleteFor, t.tests)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AiUiState(status = ai.status.value, catalog = ai.catalog))
 
     fun setPreference(preference: AiPreference) {
@@ -93,17 +95,24 @@ internal class AiViewModel(
         ai.importModel(uri)
     }
 
-    fun askDelete() {
-        transient.update { it.copy(askDelete = true) }
+    /** Makes an installed model the one that answers. What the previous one said when tested no longer describes the page. */
+    fun selectModel(id: String) {
+        transient.update { it.copy(tests = it.tests - TestTarget.LOCAL) }
+        viewModelScope.launch { softly { ai.selectModel(id) } }
+    }
+
+    fun askDelete(id: String) {
+        transient.update { it.copy(askDeleteFor = id) }
     }
 
     fun dismissDelete() {
-        transient.update { it.copy(askDelete = false) }
+        transient.update { it.copy(askDeleteFor = null) }
     }
 
     fun confirmDelete() {
-        transient.update { it.copy(askDelete = false, tests = it.tests - TestTarget.LOCAL) }
-        viewModelScope.launch { softly { ai.deleteModel() } }
+        val id = transient.value.askDeleteFor ?: return
+        transient.update { it.copy(askDeleteFor = null, tests = it.tests - TestTarget.LOCAL) }
+        viewModelScope.launch { softly { ai.deleteModel(id) } }
     }
 
     fun setConsent(consent: Boolean) {

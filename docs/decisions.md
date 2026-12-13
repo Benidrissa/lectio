@@ -32,7 +32,18 @@ mémoire conseillés), pour les téléphones haut de gamme. Google la donne meil
 fois et demie plus lente sur le processeur d'un Galaxy S26 Ultra (17,7 jetons par seconde contre 46,9), avec 3,3 Go de
 mémoire utilisée contre 1,7. Elle n'a jamais tourné sur un téléphone avec Lectio : la carte dit « d'après Google ». Elle
 entre dans la liste parce qu'elle est de la même famille que le modèle déjà proposé : même moteur, mêmes consignes, rien
-d'autre à changer. La liste va du modèle le plus exigeant au moins exigeant, et un seul modèle est installé à la fois.
+d'autre à changer. La liste va du modèle le plus exigeant au moins exigeant.
+
+**Plusieurs modèles, un seul qui répond, depuis la 0.4.27.** Jusque-là un seul modèle tenait sur le téléphone : pour en
+essayer un autre il fallait supprimer le premier, et retélécharger plusieurs gigaoctets pour revenir en arrière. Chaque
+modèle a maintenant son dossier (son fichier, sa fiche et le fichier de travail du moteur) ; un fichier choisi par la
+personne occupe une place à lui, un seul à la fois. La personne choisit à tout moment, dans les réglages, celui qui répond :
+le moteur lâche l'ancien et charge le nouveau à la demande suivante, sans interrompre une réponse en cours. Un modèle qui
+vient d'être téléchargé devient celui qui répond : on vient de le demander. Supprimer un modèle ne touche plus à un
+téléchargement en cours ; si c'était celui qui répondait, un autre modèle installé prend la suite. Le modèle unique des
+versions précédentes est retrouvé à la première lecture et déplacé dans son dossier, avec sa fiche et son fichier de
+travail : rien n'est à retélécharger. Un seul transfert a lieu à la fois, comme avant. Le choix du modèle reste propre à
+chaque appareil, comme les modèles eux-mêmes.
 
 **Ce qui a été essayé, et ce qui n'est pas entré.** Avant ce choix, quatre modèles ont été essayés sur un ordinateur avec
 la version du moteur que Lectio embarque (LiteRT-LM 0.20.1, processeur, quatre fils), comme Lectio s'en sert : un moteur
@@ -542,14 +553,27 @@ le passage, et c'est au lecteur de la retrouver. Là encore rien ne part avant c
 
 **Ce qui est envoyé, et quand.** Ouvrir le tuteur n'envoie rien et ne coûte rien : le modèle n'est appelé que lorsque le
 lecteur envoie un message. Partent alors le titre du document, le titre de la section, le texte affiché (12 000 caractères au
-plus, par blocs entiers) et la conversation. L'écran le dit avant le premier message. Comme pour la traduction, il faut la clé
-et l'accord du lecteur (voir 4), quelle que soit la préférence générale.
+plus, par blocs entiers) et la conversation. L'écran le dit avant le premier message. Avec Claude, il faut la clé et l'accord
+du lecteur (voir 4). Avec le modèle du téléphone, rien ne part.
 
-**Le modèle.** Pour l'instant seul Claude répond. Mener ce dialogue demande de juger une réponse, de trouver la lacune et de
-poser la question suivante sans la résoudre : un petit modèle a tendance à expliquer et à accepter une réponse fausse. Le
-modèle du téléphone n'est donc pas utilisé tant qu'il n'a pas été mesuré sur cette tâche ; sans clé, l'écran dit ce qu'il faut
-et mène aux réglages. Le contrat (`LlmRequest.history`) porte déjà une conversation pour les deux modèles : le cloud la reçoit
-en messages, le téléphone en un seul texte.
+**Le modèle.** Claude répond quand la clé et l'accord sont là : mener ce dialogue demande de juger une réponse, de trouver la
+lacune et de poser la question suivante sans la résoudre, et c'est lui qui le fait le mieux. Depuis la 0.4.27, le modèle
+installé sur le téléphone répond dans deux cas : quand rien n'est fourni pour Claude (pas de clé, ou pas d'accord), et quand
+la personne a choisi « IA sur le téléphone uniquement » dans les réglages, même avec une clé. Sans l'un ni l'autre, l'écran
+dit les deux façons d'avoir une IA et mène aux réglages. Flux propose le tuteur dès que l'un des deux peut répondre.
+
+Le modèle du téléphone reçoit une forme réduite, parce que sa mémoire de travail est petite (4 096 jetons pour le plus petit
+de la liste) et que chaque jeton coûte des secondes : le début du passage (3 000 caractères, par paragraphes entiers), les
+quatre derniers messages (500 caractères chacun) et 400 jetons de réponse au plus. Un test vérifie que la demande la plus
+longue tient dans 4 096 jetons. Le contrat (`LlmRequest.history`) porte la conversation pour les deux modèles : le cloud la
+reçoit en messages, le téléphone en un seul texte. L'écran dit avant le premier message qui répond, que rien n'est envoyé,
+et ce qu'il faut en attendre : un petit modèle peut expliquer trop tôt ou accepter une réponse fausse.
+
+Ce qui a été vu, et seulement cela : sur un ordinateur, avec le moteur de Lectio et les consignes réelles du tuteur, Gemma 4
+E4B a mené un dialogue de quatre messages sur un passage en français. Il a commencé par demander ce qui était compris,
+n'a pas accepté une réponse fausse, a confirmé une réponse juste en une phrase et est allé plus loin ; il a une fois ajouté
+une ligne entre crochets imitant celles de l'application, que le tuteur retire maintenant des réponses du téléphone. Un
+dialogue n'est pas une mesure, et rien de cela n'a tourné sur un téléphone.
 
 **Coût.** Chaque message repart avec le passage et tout ce qui a été dit. Le passage et les consignes forment un préfixe qui ne
 change pas pendant une conversation, gardé en cache par le service ; l'effort est le plus bas, et les réponses sont courtes
