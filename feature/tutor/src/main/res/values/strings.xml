@@ -26,6 +26,7 @@
     <string name="tutor_opening_message_given">Je n\'ai pas su répondre à cette question&#160;: «&#160;%1$s&#160;» J\'avais répondu&#160;: «&#160;%2$s&#160;». Je voudrais y revenir avec vous.</string>
     <string name="tutor_opening_message_unknown">Je n\'ai pas su répondre à cette question&#160;: «&#160;%1$s&#160;» Je ne savais pas. Je voudrais y revenir avec vous.</string>
     <string name="tutor_sent_notice">Réponses écrites par l\'IA en ligne (Claude). Le passage et vos messages lui sont envoyés, avec votre clé&#160;: cela consomme votre crédit.</string>
+    <string name="tutor_local_notice">Réponses écrites par le modèle installé sur le téléphone&#160;: rien n\'est envoyé. Il mène ce dialogue moins bien que l\'IA en ligne&#160;: il peut expliquer trop tôt, ou accepter une réponse fausse. Il ne lit que le début d\'un long passage, et répond plus lentement.</string>
 
     <string name="tutor_field_hint">Votre réponse ou votre question</string>
     <string name="tutor_send">Envoyer</string>
@@ -40,8 +41,8 @@
     <string name="tutor_error_dismiss">Fermer</string>
     <string name="tutor_open_settings">Ouvrir les réglages de l\'IA</string>
 
-    <string name="tutor_needs_ai_title">Le tuteur a besoin de l\'IA en ligne</string>
-    <string name="tutor_needs_ai_text">Pour l\'instant, seul le modèle en ligne (Claude) mène ce dialogue. Ajoutez votre clé et donnez votre accord dans les réglages de l\'IA. Le modèle installé sur le téléphone viendra plus tard.</string>
+    <string name="tutor_needs_ai_title">Le tuteur a besoin d\'une IA</string>
+    <string name="tutor_needs_ai_text">Deux façons de l\'avoir, dans les réglages de l\'IA&#160;: installer un modèle sur le téléphone, ou ajouter votre clé pour l\'IA en ligne (Claude) et donner votre accord. L\'IA en ligne mène mieux ce dialogue.</string>
     <string name="tutor_missing">Ce document est introuvable dans la bibliothèque.</string>
     <string name="tutor_no_text">Il n\'y a pas de texte à l\'écran sur lequel travailler. Revenez au lecteur et ouvrez le tuteur sur un passage.</string>
 </resources>

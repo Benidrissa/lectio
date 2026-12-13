@@ -96,13 +96,17 @@
 
     <string name="settings_ai_local_title">Sur le téléphone</string>
     <string name="settings_ai_local_unsupported">Ce téléphone ne peut pas faire tourner un modèle d\'IA&#160;: il faut un processeur 64&#160;bits et assez de mémoire. Les règles automatiques fonctionnent quand même.</string>
-    <string name="settings_ai_catalog_intro">Un modèle ouvert peut être téléchargé une fois, puis fonctionner hors ligne.</string>
+    <string name="settings_ai_catalog_intro">Chaque modèle se télécharge une fois, puis fonctionne hors ligne. Vous pouvez en garder plusieurs.</string>
     <string name="settings_ai_model_size">Taille&#160;: %1$s</string>
     <string name="settings_ai_model_memory">Mémoire conseillée&#160;: %1$d&#160;Go</string>
     <string name="settings_ai_import">Importer un fichier modèle (.litertlm)</string>
     <string name="settings_ai_copying">Copie du fichier modèle…</string>
     <string name="settings_ai_installed">Modèle installé&#160;: %1$s</string>
-    <string name="settings_ai_installed_change">Pour changer de modèle, supprimez d\'abord celui-ci.</string>
+    <string name="settings_ai_active_label">Modèle utilisé</string>
+    <string name="settings_ai_active_explained">C\'est ce modèle qui répond. Quand plusieurs sont installés, vous choisissez ici lequel, à tout moment.</string>
+    <string name="settings_ai_model_answers">Installé, c\'est lui qui répond</string>
+    <string name="settings_ai_model_installed">Installé</string>
+    <string name="settings_ai_use">Utiliser</string>
     <string name="settings_ai_test">Tester</string>
     <string name="settings_ai_testing">Test en cours…</string>
     <string name="settings_ai_test_answer">Réponse reçue (%1$s, modèle %2$s)&#160;: «&#160;%3$s&#160;»</string>

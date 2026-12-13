@@ -25,7 +25,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,11 +111,12 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
         scope.launch(io) {
             try {
                 store.discardStalePartial(STALE_DOWNLOAD_MILLIS)
-                val installed = store.installed()?.let { store.info(it, entries, texts) }
+                val (installed, all) = readInstalled()
                 val hasKey = parts.keys.hasKey()
                 state.update {
                     it.copy(
                         installedModel = installed,
+                        installedModels = all,
                         cloudKeySet = hasKey,
                         cloudConsent = parts.preferences.cloudConsent(),
                         preference = parts.preferences.preference(),
@@ -358,23 +358,45 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
     }
 
     private suspend fun installed(outcome: TransferOutcome.Done) {
-        // A model replaced while the old one sat in memory: free it, the next answer loads the new one.
+        // The model just installed is the one that answers from now on: the one in memory lets go, the next answer loads it.
         parts.runner.unload()
-        val info = store.info(outcome.meta, entries, texts)
-        state.update { it.copy(installedModel = info, lastError = null) }
+        val (active, all) = readInstalled()
+        state.update { it.copy(installedModel = active ?: store.info(outcome.meta, entries, texts), installedModels = all, lastError = null) }
     }
 
-    override suspend fun deleteModel() {
+    /** The model that answers and every model on the phone, in the order of the catalogue, a file picked by the person last. */
+    private fun readInstalled(): Pair<AiModelInfo?, List<AiModelInfo>> {
+        val order = entries.map { it.info.id }
+        val all =
+            store.installedAll()
+                .map { store.info(it, entries, texts) }
+                .sortedBy { info -> order.indexOf(info.id).let { if (it < 0) order.size else it } }
+        val active = store.installed()?.let { store.info(it, entries, texts) }
+        return active to all
+    }
+
+    override suspend fun selectModel(id: String) {
         loaded.join()
-        val job = synchronized(transferLock) { transferJob }
-        job?.cancelAndJoin()
-        parts.runner.unload(cancelRunning = true)
-        val removed = withContext(io) { store.delete() }
+        if (state.value.installedModel?.id == id) return
+        val chosen = withContext(io) { store.select(id) }
+        if (!chosen) return
+        // An answer being written is left to finish with the model that started it; the next one loads the model chosen.
+        parts.runner.unload()
+        val (active, all) = withContext(io) { readInstalled() }
+        state.update { it.copy(installedModel = active, installedModels = all, lastError = null) }
+    }
+
+    override suspend fun deleteModel(id: String?) {
+        loaded.join()
+        val target = id ?: state.value.installedModel?.id ?: return
+        // Only the model that answers can be in memory: it lets go, and what it was writing stops.
+        if (target == state.value.installedModel?.id) parts.runner.unload(cancelRunning = true)
+        val removed = withContext(io) { store.delete(target) }
+        val (active, all) = withContext(io) { readInstalled() }
         state.update {
             it.copy(
-                installedModel = null,
-                downloadProgress = null,
-                downloadingModelId = null,
+                installedModel = active,
+                installedModels = all,
                 lastError = if (removed) null else texts.get(R.string.ai_error_delete),
             )
         }

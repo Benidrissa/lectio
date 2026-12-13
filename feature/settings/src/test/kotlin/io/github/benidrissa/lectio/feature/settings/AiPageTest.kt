@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiPreference
+import io.github.benidrissa.lectio.model.AiModelInfo
 import io.github.benidrissa.lectio.model.AiStatus
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.LlmException
@@ -199,16 +200,78 @@ class AiPageTest {
     fun `an installed model can be deleted after a confirmation`() {
         status { it.copy(installedModel = model) }
         open()
-        compose.tap(AiDeleteTag)
+        compose.tap(aiDeleteTag(model.id))
         compose.onNodeWithText("Supprimer le modèle$NB?").assertExists()
         compose.onNodeWithText("Annuler").performClick()
         compose.settle()
         compose.onNodeWithTag(AiInstalledTag).assertExists()
 
-        compose.tap(AiDeleteTag)
+        compose.tap(aiDeleteTag(model.id))
         compose.onNodeWithTag(AiDeleteConfirmTag).performClick()
         compose.settle()
         compose.onNodeWithTag(AiInstalledTag).assertDoesNotExist()
+        compose.onNodeWithTag(aiDownloadTag(model.id)).assertExists()
+    }
+
+    // ---- several models ---------------------------------------------------------------------------------------------------
+
+    private val larger = AiModelInfo("gemma-4-e4b", "Gemma 4 E4B", 3_660_000_000, "Apache 2.0", "Pour les téléphones haut de gamme.", 12)
+
+    @Test
+    fun `with one model installed the page names it and still offers the others`() {
+        status { it.copy(installedModel = model, installedModels = listOf(model)) }
+        open()
+        compose.onNodeWithText("Modèle installé$NB: Gemma 4 E2B").assertExists()
+        compose.onNodeWithTag(AiModelChoiceTag).assertDoesNotExist()
+        compose.onNodeWithText("Installé, c'est lui qui répond").assertExists()
+        // The card of the installed model offers to delete it, not to download it again or to "use" what already answers.
+        compose.onNodeWithTag(aiDeleteTag(model.id)).assertExists()
+        compose.onNodeWithTag(aiDownloadTag(model.id)).assertDoesNotExist()
+        compose.onNodeWithTag(aiUseTag(model.id)).assertDoesNotExist()
+        compose.onNodeWithText("Chaque modèle se télécharge une fois, puis fonctionne hors ligne. Vous pouvez en garder plusieurs.").assertExists()
+    }
+
+    @Test
+    fun `with several models installed the one that answers is chosen at any time`() {
+        status { it.copy(installedModel = model, installedModels = listOf(larger, model)) }
+        open()
+        // A drop-down names the model in use, and each installed model has its card.
+        compose.onNodeWithTag(AiModelChoiceTag).assertExists()
+        compose.onNodeWithText("Modèle utilisé").assertExists()
+        compose.onNodeWithTag("ai-model:${larger.id}").assertExists()
+        compose.onNodeWithText("Installé").assertExists()
+        compose.onNodeWithText("Installé, c'est lui qui répond").assertExists()
+
+        compose.tap(aiUseTag(larger.id))
+        assertEquals(larger.id, fake.ai.status.value.installedModel?.id)
+        assertEquals(2, fake.ai.status.value.installedModels.size)
+        compose.onNodeWithTag(aiUseTag(larger.id)).assertDoesNotExist()
+        compose.onNodeWithTag(aiUseTag(model.id)).assertExists()
+    }
+
+    @Test
+    fun `a model that does not answer is deleted without touching the one that does`() {
+        status { it.copy(installedModel = model, installedModels = listOf(larger, model)) }
+        open()
+        compose.tap(aiDeleteTag(larger.id))
+        compose.onNodeWithTag(AiDeleteConfirmTag).performClick()
+        compose.settle()
+        assertEquals(model.id, fake.ai.status.value.installedModel?.id)
+        assertEquals(listOf(model.id), fake.ai.status.value.installedModels.map { it.id })
+        compose.onNodeWithTag(AiInstalledTag).assertExists()
+        compose.onNodeWithTag("ai-model:${larger.id}").assertDoesNotExist()
+    }
+
+    @Test
+    fun `deleting the model that answers hands over to another installed one`() {
+        status { it.copy(installedModel = model, installedModels = listOf(larger, model)) }
+        open()
+        compose.tap(aiDeleteTag(model.id))
+        compose.onNodeWithTag(AiDeleteConfirmTag).performClick()
+        compose.settle()
+        assertEquals(larger.id, fake.ai.status.value.installedModel?.id)
+        compose.onNodeWithText("Modèle installé$NB: Gemma 4 E4B").assertExists()
+        // The catalogue's model can be downloaded again.
         compose.onNodeWithTag(aiDownloadTag(model.id)).assertExists()
     }
 

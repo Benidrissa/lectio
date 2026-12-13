@@ -51,8 +51,8 @@ import io.github.benidrissa.lectio.ui.LocalGraph
  *
  * [onOpenSettings] is called by « Réglages de Flux » in the menu: it opens the reminders page of the settings, where the section of
  * Flux is. [reminders] comes from the app; null means no reminder is ever offered. [onOpenTutor] opens the tutor on an idea that
- * resists; null (the app has no tutor) means no talk is ever proposed. With a tutor, a talk is proposed only while the cloud
- * model is ready, since the tutor answers with nothing else.
+ * resists; null (the app has no tutor) means no talk is ever proposed. With a tutor, a talk is proposed only while a model can
+ * answer: the cloud model, or the one installed on the phone.
  */
 @Composable
 fun FluxScreen(
@@ -82,8 +82,8 @@ fun FluxScreen(
                             dictation = { graph.dictation },
                             quests = quests,
                             pace = pace,
-                            // The tutor only answers with the cloud model: a talk is proposed only when that model is ready.
-                            tutorReady = { graph.ai.ready(LlmRoute.CLOUD) != null },
+                            // The tutor answers with the cloud model or with the model on the phone: a talk is proposed when either can.
+                            tutorReady = { graph.ai.ready(LlmRoute.CLOUD) != null || graph.ai.ready(LlmRoute.LOCAL) != null },
                         )
                     }
                 },

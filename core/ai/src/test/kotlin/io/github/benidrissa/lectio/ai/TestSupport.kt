@@ -68,6 +68,9 @@ internal class FakeEngineFactory(var reply: (system: String?, prompt: String) ->
     val opens = AtomicInteger()
     val closes = AtomicInteger()
     val cancels = AtomicInteger()
+
+    /** The model files the engine was opened on, in order. */
+    val opened: MutableList<File> = Collections.synchronizedList(mutableListOf())
     val threads: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     val requests: MutableList<Triple<String?, String, Int>> = Collections.synchronizedList(mutableListOf())
     var contextTokens: Int? = null
@@ -79,6 +82,7 @@ internal class FakeEngineFactory(var reply: (system: String?, prompt: String) ->
         threads += Thread.currentThread().name.substringBefore(" @")
         openFailure?.let { throw it }
         opens.incrementAndGet()
+        opened += model
         this.contextTokens = contextTokens
         return object : LocalEngine {
             override suspend fun generate(system: String?, prompt: String, maxOutputTokens: Int, temperature: Float): String {

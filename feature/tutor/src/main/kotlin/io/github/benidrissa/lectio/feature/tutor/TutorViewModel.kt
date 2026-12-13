@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.benidrissa.lectio.model.AiPreference
+import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AiManager
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.LlmException
@@ -31,7 +33,7 @@ internal enum class TutorPhase {
     /** The screen the tutor was opened on held no text. */
     NO_TEXT,
 
-    /** No model can answer: the person has not given a key, or not agreed to the cloud. */
+    /** No model can answer: no key with the agreement for the cloud model, and no model installed on the phone. */
     NEEDS_AI,
     READY,
 }
@@ -63,6 +65,8 @@ internal data class TutorUi(
     /** The missed question the tutor was opened on, if any: it is what the screen offers to start from. */
     val opening: TutorOpening? = null,
     val messages: List<TutorMessage> = emptyList(),
+    /** Who answers while the phase is READY: the cloud model, or the model on the phone. The screen says which. */
+    val engine: AiEngineKind? = null,
     /** True while the tutor is writing its answer. */
     val waiting: Boolean = false,
     val error: TutorError? = null,
@@ -87,7 +91,8 @@ internal class TutorViewModel(
     private val lastBlock: Int,
     private val documents: DocumentRepository,
     private val ai: AiManager,
-    private val tutor: Tutor = Tutor(ai),
+    // The general choice « IA sur le téléphone uniquement » holds for the tutor too: nothing leaves the phone then.
+    private val tutor: Tutor = Tutor(ai, phoneOnly = { ai.status.value.preference == AiPreference.LOCAL_ONLY }),
     opening: TutorOpening? = null,
     scopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
@@ -122,10 +127,10 @@ internal class TutorViewModel(
             return
         }
         _state.update { it.copy(passage = passage) }
-        // The key or the agreement can come while the screen is open (the person went to the settings and came back), or go.
+        // The key, the agreement or a model can come while the screen is open (the person went to the settings and came back), or go.
         ai.status.collect {
-            val ready = tutor.ready()
-            _state.update { it.copy(phase = if (ready) TutorPhase.READY else TutorPhase.NEEDS_AI) }
+            val engine = tutor.engine()
+            _state.update { it.copy(phase = if (engine != null) TutorPhase.READY else TutorPhase.NEEDS_AI, engine = engine) }
         }
     }
 

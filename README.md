@@ -122,8 +122,10 @@ vous demander à chaque palier. Une traduction automatique peut contenir des err
 **Tuteur** — dans le lecteur, le bouton en forme de toque ouvre un tuteur sur le passage affiché. Il vous questionne avant
 d'expliquer : il cherche ce que vous avez compris, donne un indice plutôt que la réponse, et n'explique qu'après vos essais.
 Deux façons de commencer (« Je ne comprends pas ce passage », « Vérifier que j'ai compris ») ou votre propre question. Il
-fonctionne avec Claude, donc avec votre clé et votre accord ; rien n'est envoyé tant que vous n'avez pas écrit ou choisi une
-entrée, et une conversation s'arrête à huit messages pour que son coût reste petit.
+répond avec Claude quand vous avez donné votre clé et votre accord ; rien n'est envoyé tant que vous n'avez pas écrit ou choisi
+une entrée, et une conversation s'arrête à huit messages pour que son coût reste petit. Sans clé, ou si vous avez choisi « IA
+sur le téléphone uniquement », c'est le modèle installé sur le téléphone qui répond : rien n'est envoyé, mais il mène ce
+dialogue moins bien et l'écran le dit.
 
 **Agrandir** — pincez le texte avec deux doigts : sa taille va de 80 % à 400 % et il est remis en page à la largeur de l'écran,
 sans défilement de côté. Les mêmes réglages existent en boutons dans la feuille « Affichage ». Un toucher sur une image fait ce
@@ -163,7 +165,8 @@ Trois possibilités, toujours indiquées à l'écran :
 
 1. **Règles automatiques, sans IA** — toujours disponibles, hors ligne : textes à compléter et questions construites à partir
    des phrases du document.
-2. **IA sur le téléphone** — un modèle ouvert (Gemma) téléchargé une fois ; pour les téléphones récents.
+2. **IA sur le téléphone** — des modèles ouverts (Gemma, Qwen) téléchargés une fois ; vous pouvez en garder plusieurs et
+   choisir à tout moment celui qui répond ; pour les téléphones récents.
 3. **IA cloud** — facultative, uniquement avec votre accord explicite.
 
 ## Honnêteté scientifique

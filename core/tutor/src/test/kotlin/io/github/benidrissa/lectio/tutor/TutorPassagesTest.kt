@@ -87,4 +87,24 @@ class TutorPassagesTest {
         assertTrue(passage.cut)
         assertEquals("Première phrase assez longue pour compter.", passage.text)
     }
+
+    @Test
+    fun `a passage is shortened for a small model by whole paragraphs, and says that it was cut`() {
+        val short = TutorPassage("Titre", "Section", "Un paragraphe.\n\nUn autre.", 3, 4)
+        assertTrue(TutorPassages.shortened(short, 3_000) === short)
+
+        val paragraph = "Une phrase du passage. ".repeat(20).trim()
+        val long = short.copy(text = listOf(paragraph, paragraph, paragraph).joinToString("\n\n"))
+        val cut = TutorPassages.shortened(long, 2 * paragraph.length + 10)
+        assertEquals("$paragraph\n\n$paragraph", cut.text)
+        assertTrue(cut.cut)
+        // Everything else is kept: it is still the same place of the same document.
+        assertEquals(long.copy(text = cut.text, cut = true), cut)
+
+        // A first paragraph too long by itself is cut at the end of a sentence.
+        val one = TutorPassages.shortened(long, 100)
+        assertTrue(one.text.length <= 100)
+        assertTrue(one.text.endsWith("."))
+        assertTrue(one.cut)
+    }
 }

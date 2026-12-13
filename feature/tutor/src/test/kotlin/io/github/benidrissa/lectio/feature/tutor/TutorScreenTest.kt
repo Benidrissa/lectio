@@ -124,6 +124,24 @@ class TutorScreenTest {
     }
 
     @Test
+    fun `with a model on the phone and no key the tutor opens, and says who answers and what to expect`() {
+        graph.ai.set(AiStatus(localSupported = true, installedModel = graph.ai.catalog.first()))
+        launch()
+        compose.onNodeWithTag(TutorNeedsAiTag).assertDoesNotExist()
+        compose.onNodeWithTag(TutorFieldTag).assertExists()
+        compose.onNodeWithTag(TutorLocalNoticeTag).assertExists()
+        compose.onNodeWithText(fr("Réponses écrites par le modèle installé sur le téléphone : rien n'est envoyé."), substring = true).assertExists()
+    }
+
+    @Test
+    fun `without a key or a model it names the two ways to get an AI`() {
+        graph.ai.set(AiStatus(localSupported = true))
+        launch()
+        compose.onNodeWithText("Le tuteur a besoin d'une IA").assertExists()
+        compose.onNodeWithText("installer un modèle sur le téléphone", substring = true).assertExists()
+    }
+
+    @Test
     fun `without a key it says what the tutor needs and leads to the AI settings`() {
         graph.ai.set(AiStatus(localSupported = true))
         launch()

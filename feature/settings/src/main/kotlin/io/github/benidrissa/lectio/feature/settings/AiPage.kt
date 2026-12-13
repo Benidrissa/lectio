@@ -67,12 +67,16 @@ internal const val AiKeyClearTag = "ai-key-clear"
 internal const val AiImportTag = "ai-import"
 internal const val AiCancelTag = "ai-cancel"
 internal const val AiInstalledTag = "ai-installed"
-internal const val AiDeleteTag = "ai-delete"
+internal const val AiModelChoiceTag = "ai-model-choice"
 internal const val AiDeleteConfirmTag = "ai-delete-confirm"
 internal const val AiMeteredConfirmTag = "ai-metered-confirm"
 internal const val AiErrorTag = "ai-error"
 
 internal fun aiDownloadTag(id: String): String = "ai-download:$id"
+
+internal fun aiDeleteTag(id: String): String = "ai-delete:$id"
+
+internal fun aiUseTag(id: String): String = "ai-use:$id"
 
 internal fun aiTestTag(target: TestTarget): String = "ai-test:${target.name}"
 
@@ -85,7 +89,8 @@ internal class AiActions(
     val onDismissMetered: () -> Unit = {},
     val onCancelDownload: () -> Unit = {},
     val onImport: () -> Unit = {},
-    val onAskDelete: () -> Unit = {},
+    val onSelectModel: (String) -> Unit = {},
+    val onAskDelete: (String) -> Unit = {},
     val onConfirmDelete: () -> Unit = {},
     val onDismissDelete: () -> Unit = {},
     val onTest: (TestTarget) -> Unit = {},
@@ -125,6 +130,7 @@ internal fun AiPage(onBack: (() -> Unit)?) {
                 onDismissMetered = viewModel::dismissMetered,
                 onCancelDownload = viewModel::cancelDownload,
                 onImport = { picker.launch(arrayOf("*/*")) },
+                onSelectModel = viewModel::selectModel,
                 onAskDelete = viewModel::askDelete,
                 onConfirmDelete = viewModel::confirmDelete,
                 onDismissDelete = viewModel::dismissDelete,
@@ -181,7 +187,7 @@ internal fun AiContent(state: AiUiState, actions: AiActions, onBack: (() -> Unit
             dismissButton = { TextButton(onClick = actions.onDismissMetered) { Text(stringResource(R.string.settings_cancel)) } },
         )
     }
-    if (state.askDelete) {
+    if (state.askDeleteFor != null) {
         AlertDialog(
             onDismissRequest = actions.onDismissDelete,
             title = { Text(stringResource(R.string.settings_ai_delete_title)) },
@@ -269,33 +275,38 @@ private fun LocalSection(state: AiUiState, actions: AiActions) {
         InfoNote(stringResource(R.string.settings_ai_local_unsupported), Modifier.testTag("ai-unsupported"))
         return
     }
-    val installed = status.installedModel
-    if (installed != null) {
+    val active = status.installedModel
+    // A status that names the model that answers without listing it still has that one model.
+    val installed = status.installedModels.ifEmpty { listOfNotNull(active) }
+    if (active != null) {
         SettingsCard(Modifier.testTag(AiInstalledTag)) {
+            if (installed.size > 1) {
+                VisualDropdown(
+                    label = stringResource(R.string.settings_ai_active_label),
+                    options = installed.map { VisualOption(it.id, Icons.Outlined.PhoneAndroid, it.name, modelFacts(it)) },
+                    selected = active.id,
+                    onSelect = actions.onSelectModel,
+                    modifier = Modifier.testTag(AiModelChoiceTag),
+                )
+            } else {
+                Text(
+                    stringResource(R.string.settings_ai_installed, active.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Text(
-                stringResource(R.string.settings_ai_installed, installed.name),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            ModelFacts(installed)
-            Text(
-                stringResource(R.string.settings_ai_installed_change),
+                stringResource(R.string.settings_ai_active_explained),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { actions.onTest(TestTarget.LOCAL) },
-                    enabled = state.tests[TestTarget.LOCAL] != TestOutcome.Running,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag(aiTestTag(TestTarget.LOCAL)),
-                ) { Text(stringResource(R.string.settings_ai_test)) }
-                OutlinedButton(onClick = actions.onAskDelete, modifier = Modifier.heightIn(min = 48.dp).testTag(AiDeleteTag)) {
-                    Text(stringResource(R.string.settings_delete))
-                }
-            }
+            Button(
+                onClick = { actions.onTest(TestTarget.LOCAL) },
+                enabled = state.tests[TestTarget.LOCAL] != TestOutcome.Running,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(aiTestTag(TestTarget.LOCAL)),
+            ) { Text(stringResource(R.string.settings_ai_test)) }
             state.tests[TestTarget.LOCAL]?.let { TestResult(TestTarget.LOCAL, it) }
         }
-        return
     }
 
     val transferring = status.downloadProgress != null
@@ -310,22 +321,47 @@ private fun LocalSection(state: AiUiState, actions: AiActions) {
         }
     }
     Paragraph(stringResource(R.string.settings_ai_catalog_intro), muted = true)
-    state.catalog.forEach { model ->
+    // The models of the catalogue, then a file picked by the person, which is in no catalogue.
+    val listed = state.catalog + installed.filter { model -> state.catalog.none { it.id == model.id } }
+    listed.forEach { model ->
         val downloading = transferring && status.downloadingModelId == model.id
+        val isInstalled = installed.any { it.id == model.id }
+        val answers = active?.id == model.id
         SettingsCard(Modifier.testTag("ai-model:${model.id}")) {
             Text(model.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             ModelFacts(model)
-            if (downloading) {
-                DownloadProgress(status.downloadProgress)
-                OutlinedButton(onClick = actions.onCancelDownload, modifier = Modifier.heightIn(min = 48.dp).testTag(AiCancelTag)) {
-                    Text(stringResource(R.string.settings_cancel))
+            when {
+                downloading -> {
+                    DownloadProgress(status.downloadProgress)
+                    OutlinedButton(onClick = actions.onCancelDownload, modifier = Modifier.heightIn(min = 48.dp).testTag(AiCancelTag)) {
+                        Text(stringResource(R.string.settings_cancel))
+                    }
                 }
-            } else {
-                Button(
-                    onClick = { actions.onDownload(model) },
-                    enabled = !transferring,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag(aiDownloadTag(model.id)),
-                ) { Text(stringResource(R.string.settings_download)) }
+                isInstalled -> {
+                    Text(
+                        stringResource(if (answers) R.string.settings_ai_model_answers else R.string.settings_ai_model_installed),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!answers) {
+                            Button(
+                                onClick = { actions.onSelectModel(model.id) },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag(aiUseTag(model.id)),
+                            ) { Text(stringResource(R.string.settings_ai_use)) }
+                        }
+                        OutlinedButton(
+                            onClick = { actions.onAskDelete(model.id) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag(aiDeleteTag(model.id)),
+                        ) { Text(stringResource(R.string.settings_delete)) }
+                    }
+                }
+                else ->
+                    Button(
+                        onClick = { actions.onDownload(model) },
+                        enabled = !transferring,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag(aiDownloadTag(model.id)),
+                    ) { Text(stringResource(R.string.settings_download)) }
             }
         }
     }
@@ -336,14 +372,17 @@ private fun LocalSection(state: AiUiState, actions: AiActions) {
     ) { Text(stringResource(R.string.settings_ai_import)) }
 }
 
+/** Size and advised memory on one line, as a card and a choice of the drop-down both show them. */
+@Composable
+private fun modelFacts(model: AiModelInfo): String =
+    listOf(
+        stringResource(R.string.settings_ai_model_size, sizeLabel(model.sizeBytes)),
+        stringResource(R.string.settings_ai_model_memory, model.minRamGb),
+    ).joinToString(" · ")
+
 @Composable
 private fun ModelFacts(model: AiModelInfo) {
-    val facts =
-        listOf(
-            stringResource(R.string.settings_ai_model_size, sizeLabel(model.sizeBytes)),
-            stringResource(R.string.settings_ai_model_memory, model.minRamGb),
-        ).joinToString(" · ")
-    Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(modelFacts(model), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(
         stringResource(R.string.settings_voices_license, model.license),
         style = MaterialTheme.typography.bodyMedium,

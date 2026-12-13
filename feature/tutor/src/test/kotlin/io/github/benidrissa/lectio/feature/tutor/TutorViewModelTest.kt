@@ -1,5 +1,7 @@
 package io.github.benidrissa.lectio.feature.tutor
 
+import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.AiPreference
 import io.github.benidrissa.lectio.model.AiStatus
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
@@ -76,6 +78,48 @@ class TutorViewModelTest {
 
             graph.ai.set(CloudReady.copy(cloudConsent = false))
             assertEquals(TutorPhase.NEEDS_AI, viewModel.state.value.phase)
+        }
+
+    @Test
+    fun `with a model on the phone and no key the phone's model answers, in its reduced form`() =
+        runTest {
+            graph.ai.set(AiStatus(localSupported = true, installedModel = graph.ai.catalog.first()))
+            val viewModel = viewModelOf()
+            assertEquals(TutorPhase.READY, viewModel.state.value.phase)
+            assertEquals(AiEngineKind.LOCAL_MODEL, viewModel.state.value.engine)
+
+            viewModel.send("Je ne comprends pas ce passage.")
+            val request = ai.requests.single()
+            assertEquals(LlmRoute.LOCAL, request.route)
+            assertEquals(400, request.maxOutputTokens)
+            assertEquals(2, viewModel.state.value.messages.size)
+
+            // The model is deleted while the screen is open: the tutor says what it needs again.
+            graph.ai.set(AiStatus(localSupported = true))
+            assertEquals(TutorPhase.NEEDS_AI, viewModel.state.value.phase)
+            assertNull(viewModel.state.value.engine)
+        }
+
+    @Test
+    fun `the cloud answers when the key and the agreement are there, and the screen knows who answers`() =
+        runTest {
+            graph.ai.set(CloudReady)
+            val viewModel = viewModelOf()
+            assertEquals(AiEngineKind.CLOUD, viewModel.state.value.engine)
+        }
+
+    @Test
+    fun `when the person asked for the phone alone, a cloud key does not make the tutor ready`() =
+        runTest {
+            graph.ai.set(CloudReady.copy(preference = AiPreference.LOCAL_ONLY))
+            // Built as the app builds it: the tutor reads the person's general choice.
+            val viewModel = TutorViewModel(ArticleId, 1, 2, graph.documents, ai)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect { } }
+            assertEquals(TutorPhase.NEEDS_AI, viewModel.state.value.phase)
+
+            graph.ai.set(CloudReady.copy(preference = AiPreference.LOCAL_ONLY, installedModel = graph.ai.catalog.first()))
+            assertEquals(TutorPhase.READY, viewModel.state.value.phase)
+            assertEquals(AiEngineKind.LOCAL_MODEL, viewModel.state.value.engine)
         }
 
     @Test

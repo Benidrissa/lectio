@@ -777,16 +777,109 @@ class LectioAiTest {
     }
 
     @Test
-    fun `deleting during a download cancels it`() {
+    fun `deleting a model leaves a download in progress alone`() {
         val (h, _) = downloadHarness(ModelServer(bytes, throttle = 50_000))
+        h.installModel(ModelCatalog.IMPORTED_ID)
         val ai = h.build()
         run {
             ai.downloadModel("fake-model", allowMetered = true)
             ai.status.awaitFirst { (it.downloadProgress ?: 0f) > 0f }
+            ai.deleteModel(ModelCatalog.IMPORTED_ID)
+            assertNull(ai.status.value.installedModel)
+            assertEquals("fake-model", ai.status.value.downloadingModelId)
+            assertTrue(h.store.partFile.exists())
+
+            ai.cancelDownload()
+            ai.status.awaitFirst { it.downloadProgress == null }
+        }
+    }
+
+    // ---- several models on the phone ---------------------------------------------------------------------------------------
+
+    @Test
+    fun `several models stay on the phone, and the one installed last answers`() {
+        val h = harness()
+        h.installModel(ModelCatalog.QWEN_ID)
+        h.installModel(ModelCatalog.GEMMA_E4B_ID)
+        h.installModel(ModelCatalog.GEMMA_ID)
+        val ai = h.build()
+        run {
+            val status = ai.status.awaitFirst { it.installedModel != null }
+            // In the order of the catalogue, whatever the order they came in.
+            assertEquals(listOf("gemma-4-e4b", "gemma-4-e2b", "qwen2.5-1.5b"), status.installedModels.map { it.id })
+            assertEquals(ModelCatalog.GEMMA_ID, status.installedModel?.id)
+            assertEquals("Gemma 4 E2B", status.installedModel?.name)
+            assertEquals(ModelCatalog.GEMMA_ID, ai.complete(request).model)
+        }
+    }
+
+    @Test
+    fun `the person chooses which installed model answers, and the engine follows`() {
+        val h = harness()
+        h.installModel(ModelCatalog.GEMMA_ID)
+        h.installModel(ModelCatalog.GEMMA_E4B_ID)
+        val ai = h.build()
+        run {
+            assertEquals(ModelCatalog.GEMMA_E4B_ID, ai.complete(request).model)
+
+            ai.selectModel(ModelCatalog.GEMMA_ID)
+            assertEquals(ModelCatalog.GEMMA_ID, ai.status.value.installedModel?.id)
+            assertEquals(2, ai.status.value.installedModels.size)
+            // The model in memory let go, and the next answer comes from the file of the model chosen.
+            assertEquals(1, h.engines.closes.get())
+            assertEquals(ModelCatalog.GEMMA_ID, ai.complete(request).model)
+            assertEquals(listOf(h.store.modelFile(ModelCatalog.GEMMA_E4B_ID), h.store.modelFile(ModelCatalog.GEMMA_ID)), h.engines.opened.toList())
+            // Each model was opened with the working memory its own entry gives.
+            assertEquals(8192, h.engines.contextTokens)
+
+            // The choice is kept: a manager built again on the same storage finds it.
+            val again = h.build()
+            assertEquals(ModelCatalog.GEMMA_ID, again.status.awaitFirst { it.installedModel != null }.installedModel?.id)
+        }
+    }
+
+    @Test
+    fun `choosing the model that already answers, or one that is not installed, changes nothing`() {
+        val h = harness()
+        h.installModel(ModelCatalog.GEMMA_ID)
+        val ai = h.build()
+        run {
+            ai.complete(request)
+            ai.selectModel(ModelCatalog.GEMMA_ID)
+            ai.selectModel(ModelCatalog.QWEN_ID)
+            ai.selectModel("no-such-model")
+            assertEquals(ModelCatalog.GEMMA_ID, ai.status.value.installedModel?.id)
+            assertEquals(0, h.engines.closes.get())
+            assertNull(ai.status.value.lastError)
+        }
+    }
+
+    @Test
+    fun `deleting the model that answers hands over to another one, and deleting another leaves it in memory`() {
+        val h = harness()
+        h.installModel(ModelCatalog.QWEN_ID)
+        h.installModel(ModelCatalog.GEMMA_ID)
+        h.installModel(ModelCatalog.GEMMA_E4B_ID)
+        val ai = h.build()
+        run {
+            ai.complete(request)
+            ai.deleteModel(ModelCatalog.QWEN_ID)
+            assertEquals(0, h.engines.closes.get())
+            assertEquals(ModelCatalog.GEMMA_E4B_ID, ai.status.value.installedModel?.id)
+            assertEquals(listOf("gemma-4-e4b", "gemma-4-e2b"), ai.status.value.installedModels.map { it.id })
+            assertFalse(h.store.modelFile(ModelCatalog.QWEN_ID).exists())
+
+            // With no id, the model that answers is the one that goes.
             ai.deleteModel()
-            assertNull(ai.status.value.downloadProgress)
-            assertFalse(h.store.partFile.exists())
-            assertFalse(h.store.modelFile.exists())
+            assertEquals(1, h.engines.closes.get())
+            assertEquals(ModelCatalog.GEMMA_ID, ai.status.value.installedModel?.id)
+            assertEquals(listOf("gemma-4-e2b"), ai.status.value.installedModels.map { it.id })
+            assertEquals(ModelCatalog.GEMMA_ID, ai.complete(request).model)
+
+            ai.deleteModel()
+            assertNull(ai.status.value.installedModel)
+            assertTrue(ai.status.value.installedModels.isEmpty())
+            assertNull(ai.ready())
         }
     }
 

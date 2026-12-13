@@ -73,6 +73,26 @@ object TutorPassages {
         )
     }
 
+    /**
+     * [passage] brought down to [maxChars] characters for a model with a small working memory: whole paragraphs from the start as
+     * long as they fit, and it then says that it was cut. A passage that fits is returned as it is.
+     */
+    fun shortened(passage: TutorPassage, maxChars: Int): TutorPassage {
+        if (passage.text.length <= maxChars) return passage
+        val kept = ArrayList<String>()
+        var length = 0
+        for (paragraph in passage.text.split(SEPARATOR)) {
+            val added = paragraph.length + if (kept.isEmpty()) 0 else SEPARATOR.length
+            if (length + added > maxChars) {
+                if (kept.isEmpty()) kept.add(shorten(paragraph, maxChars))
+                break
+            }
+            kept.add(paragraph)
+            length += added
+        }
+        return passage.copy(text = kept.joinToString(SEPARATOR), cut = true)
+    }
+
     /** The title of the section the passage opens in, unless the passage starts with that very heading. */
     private fun headingOf(content: DocumentContent, opening: Block): String {
         val title = content.sections.getOrNull(opening.section)?.title?.trim().orEmpty()

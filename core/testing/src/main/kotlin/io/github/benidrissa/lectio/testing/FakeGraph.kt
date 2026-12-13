@@ -793,13 +793,26 @@ class FakeAi : AiManager {
         return LlmReply(reply ?: "OK", engine, model, usage = usage)
     }
 
-    override fun downloadModel(id: String, allowMetered: Boolean) = _status.update { it.copy(installedModel = catalog.firstOrNull { m -> m.id == id }) }
+    override fun downloadModel(id: String, allowMetered: Boolean) =
+        _status.update { now ->
+            val model = catalog.firstOrNull { it.id == id }
+            // As the real manager: the model just installed is the one that answers, and the others stay.
+            now.copy(installedModel = model, installedModels = if (model == null) now.installedModels else now.installedModels.filter { it.id != id } + model)
+        }
 
     override fun cancelDownload() = _status.update { it.copy(downloadProgress = null, downloadingModelId = null) }
 
-    override fun importModel(uri: String) = _status.update { it.copy(installedModel = catalog.first()) }
+    override fun importModel(uri: String) = downloadModel(catalog.first().id, allowMetered = true)
 
-    override suspend fun deleteModel() = _status.update { it.copy(installedModel = null) }
+    override suspend fun selectModel(id: String) =
+        _status.update { now -> now.installedModels.firstOrNull { it.id == id }?.let { now.copy(installedModel = it) } ?: now }
+
+    override suspend fun deleteModel(id: String?) =
+        _status.update { now ->
+            val target = id ?: now.installedModel?.id
+            val rest = now.installedModels.filter { it.id != target }
+            now.copy(installedModels = rest, installedModel = if (now.installedModel?.id == target) rest.firstOrNull() else now.installedModel)
+        }
 
     override suspend fun setCloudKey(key: String?) = _status.update { it.copy(cloudKeySet = !key.isNullOrBlank()) }
 
