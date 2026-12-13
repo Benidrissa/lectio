@@ -102,9 +102,10 @@ private val TRANSIENT = setOf(TranslationProblem.OFFLINE, TranslationProblem.SER
 /**
  * The translation of one document in one direction, for as long as its screen is open.
  *
- * What it asks for, in this order: the blocks the person asked for one by one ([translateBlock], [retranslate]), the blocks on screen
- * once the screen has stayed still for [Tuning.settleMs], then the reading ahead (about [Tuning.aheadWords] words, started again only
- * when fewer than [Tuning.refillWords] words are left of it). Nothing else, ever: no range, no chapter, no whole document.
+ * What it asks for, in this order: the blocks the person asked for one by one ([translateBlock], [retranslate]), the titles the table
+ * of contents shows while it is open ([followTitles], at most [Tuning.maxTitles] of them), the blocks on screen once the screen has
+ * stayed still for [Tuning.settleMs], then the reading ahead (about [Tuning.aheadWords] words, started again only when fewer than
+ * [Tuning.refillWords] words are left of it). Nothing else, ever: no range, no chapter, no whole document, no whole table.
  */
 internal class Session(private val env: Env, private val docId: String, private val direction: TranslationDirection) : TranslationSession {
     private val tuning get() = env.tuning
@@ -144,6 +145,13 @@ internal class Session(private val env: Env, private val docId: String, private 
     @Volatile private var relevant: IntRange? = null
 
     @Volatile private var settleJob: Job? = null
+
+    /** The headings the table of contents shows, as last reported, and those that have stayed long enough to be worth asking for. */
+    @Volatile private var titleWindow: List<Int> = emptyList()
+
+    @Volatile private var titles: List<Int> = emptyList()
+
+    @Volatile private var titlesJob: Job? = null
 
     @Volatile private var paused = false
 
@@ -237,17 +245,45 @@ internal class Session(private val env: Env, private val docId: String, private 
         }
     }
 
+    override fun followTitles(headings: List<Int>) {
+        val new = headings.asSequence().filter { it >= 0 }.distinct().take(tuning.maxTitles).toList()
+        if (new == titleWindow) return
+        titleWindow = new
+        // As for the text: nothing is asked for while the list is moving, and a title the person has scrolled past is dropped at once,
+        // not when the list has settled (a request that finishes in between must not carry it).
+        titlesJob?.cancel()
+        titles = titles.filter { it in new }
+        if (new.isEmpty()) {
+            // The table is closed: what was queued for it is no longer counted as waiting.
+            wake.trySend(Unit)
+            return
+        }
+        titlesJob =
+            sc.launch {
+                delay(tuning.settleMs)
+                // Only the list that is still the one reported: a list that settled just as the next one came must not come back.
+                if (titleWindow !== new) return@launch
+                titles = new
+                tryAgainIfTransient()
+                wake.trySend(Unit)
+            }
+    }
+
     /**
-     * The text is not in front of the person: what is on screen and what is queued for it is forgotten, and nothing is asked for until
-     * the next [follow] (which is taken as new even when the window is the same). Requests already sent finish and are kept. The
-     * passages the person asked for one by one (long press, "Retraduire") are theirs and stay.
+     * The text is not in front of the person: what is on screen and what is queued for it is forgotten, the titles of the table of
+     * contents with it, and nothing is asked for until the next [follow] or [followTitles] (which are taken as new even when the
+     * window is the same). Requests already sent finish and are kept. The passages the person asked for one by one (long press,
+     * "Retraduire") are theirs and stay.
      */
     override fun rest() {
         settleJob?.cancel()
+        titlesJob?.cancel()
         window = null
         settled = null
         relevant = null
         refilling = false
+        titleWindow = emptyList()
+        titles = emptyList()
         queued = 0
         publish()
     }
@@ -310,6 +346,7 @@ internal class Session(private val env: Env, private val docId: String, private 
     override fun close() {
         closed = true
         settleJob?.cancel()
+        titlesJob?.cancel()
         wake.close()
         if (tasks.all { it in localTasks }) job.cancel() else localTasks.forEach { it.cancel() }
     }
@@ -498,6 +535,8 @@ internal class Session(private val env: Env, private val docId: String, private 
         val result = LinkedHashSet<Int>()
         waitingOnOthers.clear()
         for (i in explicit.toList()) if (needs(c, i)) result.add(i)
+        // The titles of the table of contents come before the text: the table covers the text while it is open.
+        for (i in titles) if (isShownTitle(c, i) && needs(c, i)) result.add(i)
         val s = settled
         var end = -1
         if (s != null) {
@@ -540,7 +579,17 @@ internal class Session(private val env: Env, private val docId: String, private 
         return result.toList()
     }
 
-    private fun isRelevant(block: Int): Boolean = block in explicit || forced.contains(block) || relevant?.contains(block) == true
+    /**
+     * True when [i] is a title the table of contents shows: in the list it reported, a heading, and of the length of a title. The
+     * table is not a way to ask for any block of the document, nor for a paragraph that the import took for a heading.
+     */
+    private fun isShownTitle(c: DocumentContent, i: Int): Boolean {
+        if (i !in titles) return false
+        val block = c.blocks.getOrNull(i) ?: return false
+        return block.kind == BlockKind.HEADING && countWords(block.text) <= tuning.maxTitleWords
+    }
+
+    private fun isRelevant(block: Int): Boolean = block in explicit || forced.contains(block) || relevant?.contains(block) == true || block in titles
 
     private fun spendingReached(): Boolean {
         val state = docState?.value ?: return false
@@ -618,6 +667,13 @@ internal class Session(private val env: Env, private val docId: String, private 
         val cold = env.clock() >= (env.warm[systemKey()] ?: 0L)
         // Only the sentences that no accepted translation covers are asked for (the model on the phone takes whole blocks).
         val missing: (Int) -> List<IntRange>? = if (current == AiEngineKind.CLOUD) ::missingOf else { _ -> null }
+        // The titles the table of contents shows go together, as the outline they are (one request for the cloud, one title at a time
+        // for the phone): they are far from each other in the document, and one by one each would pay for a request of its own. A
+        // title the person also asked for by itself (a long press on it in the text) goes as such, with what surrounds it.
+        val first = order.firstOrNull()
+        if (first != null && first !in explicit && isShownTitle(c, first)) {
+            Planner.titles(c, order.filter { it !in explicit && isShownTitle(c, it) }, direction, Budget.of(current), missing)?.let { return it }
+        }
         return Planner.batches(c, order, direction, Budget.of(current), firstSmaller = tasks.isEmpty() && cold, missing = missing).firstOrNull()
     }
 
@@ -740,7 +796,7 @@ internal class Session(private val env: Env, private val docId: String, private 
                 }
             val bad = ArrayList<ReqBlock>()
             for (group in groups) {
-                val outcome = askChecked(group, level, batch.careful)
+                val outcome = askChecked(group, level, batch.careful, batch.titles)
                 outcome.reply?.let { last = it }
                 bad.addAll(outcome.bad)
                 if (level == 0) {
@@ -786,17 +842,17 @@ internal class Session(private val env: Env, private val docId: String, private 
         if (spendingReached()) throw Stop(TranslationProblem.SPENDING_PAUSE, TranslationPhase.STOPPED)
     }
 
-    private suspend fun askChecked(group: List<ReqBlock>, level: Int, careful: Boolean): Outcome {
+    private suspend fun askChecked(group: List<ReqBlock>, level: Int, careful: Boolean, titles: Boolean = false): Outcome {
         val numbered = group.mapIndexed { i, b -> b.withLocal(i + 1) }
         val c = content ?: return Outcome(emptyList(), 0, 0)
         ensureMaySend()
-        val request = buildCloudRequest(c, numbered, careful)
+        val request = buildCloudRequest(c, numbered, careful, titles)
         val reply =
             try {
                 callWithRetries(request)
             } catch (e: LlmException) {
                 noteFailure(e)
-                return onError(e, numbered, level, careful)
+                return onError(e, numbered, level, careful, titles)
             }
         noteReply(request, reply)
         val assessed = Assess.run(direction, numbered, reply.text, reply.truncated, level)
@@ -818,7 +874,7 @@ internal class Session(private val env: Env, private val docId: String, private 
         return Outcome(assessed.retry, assessed.units, assessed.failed, reply)
     }
 
-    private suspend fun onError(e: LlmException, group: List<ReqBlock>, level: Int, careful: Boolean): Outcome {
+    private suspend fun onError(e: LlmException, group: List<ReqBlock>, level: Int, careful: Boolean, titles: Boolean): Outcome {
         when {
             // Halved: a refusal, an answer cut short for length, a request the service says is too long. Not a timeout, which is a failure
             // of the network or of the service and not of the size: it waits and tries again (callWithRetries), then shows the waiting state.
@@ -830,8 +886,8 @@ internal class Session(private val env: Env, private val docId: String, private 
                     for (b in group.map { it.docBlock }.toSet()) dropped[b] = why
                     return Outcome(emptyList(), group.size, group.size)
                 }
-                val first = askChecked(halves.first, level, careful)
-                val second = askChecked(halves.second, level, careful)
+                val first = askChecked(halves.first, level, careful, titles)
+                val second = askChecked(halves.second, level, careful, titles)
                 return Outcome(first.bad + second.bad, first.units + second.units, first.failedUnits + second.failedUnits, second.reply ?: first.reply)
             }
             e.detail == LlmDetail.BILLING -> throw Stop(TranslationProblem.BILLING, TranslationPhase.STOPPED)
@@ -859,10 +915,10 @@ internal class Session(private val env: Env, private val docId: String, private 
         return listOf(a) to listOf(b)
     }
 
-    private fun buildCloudRequest(c: DocumentContent, blocks: List<ReqBlock>, careful: Boolean): LlmRequest {
+    private fun buildCloudRequest(c: DocumentContent, blocks: List<ReqBlock>, careful: Boolean, titles: Boolean): LlmRequest {
         val i = info ?: error("no document info")
         val known = { index: Int -> translations[index]?.takeIf { it.origin == TranslatedOrigin.MODEL }?.text }
-        val batch = Batch(blocks)
+        val batch = Batch(blocks, titles = titles)
         val context = Planner.context(c, i, batch, Budget.CLOUD, known, glossary)
         return Requests.cloud(direction, english, context, blocks, env.newId(), Requests.askTerms(batch.words, glossary.size), careful)
     }

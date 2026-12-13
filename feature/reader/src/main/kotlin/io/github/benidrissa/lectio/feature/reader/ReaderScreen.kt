@@ -74,6 +74,7 @@ import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.DocumentContent
 import io.github.benidrissa.lectio.model.DocumentInfo
 import io.github.benidrissa.lectio.model.TranslationDisplay
+import io.github.benidrissa.lectio.model.TranslationPhase
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.LectioTopBar
 import io.github.benidrissa.lectio.ui.LocalGraph
@@ -684,6 +685,12 @@ private fun ReaderLoaded(
                     currentSection = entries.getOrNull(currentTocEntry(entries, firstVisible))?.section,
                     onJump = { entry -> viewModel.jumpTo(entry.firstBlock) },
                     onDismiss = viewModel::closeSheet,
+                    display = shown,
+                    translated = translationView,
+                    translatedLocale = targetLocale,
+                    ahead = state.settings.translation.readAhead,
+                    working = state.translation.engine?.phase != TranslationPhase.STOPPED,
+                    onTitlesShown = viewModel::showTocTitles,
                 )
             }
             is ReaderSheet.NoVoice ->

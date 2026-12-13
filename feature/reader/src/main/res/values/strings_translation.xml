@@ -33,9 +33,9 @@
     <string name="reader_tr_spent_none">Rien n\'a été dépensé pour ce document.</string>
     <string name="reader_tr_spent">Environ %1$s dépensés pour ce document</string>
     <string name="reader_tr_spent_less">Moins de 0,01&#160;$ dépensés pour ce document</string>
-    <string name="reader_tr_scope_note">Seul ce que vous lisez, et quelques pages d\'avance, est traduit. Les tableaux le sont aussi, cellule par cellule&#160;; le code, les formules, les images et les références bibliographiques restent tels quels.</string>
+    <string name="reader_tr_scope_note">Seul ce que vous lisez, et quelques pages d\'avance, est traduit&#160;: le texte, et les titres que la table des matières affiche. Les tableaux le sont aussi, cellule par cellule&#160;; le code, les formules, les images et les références bibliographiques restent tels quels.</string>
     <string name="reader_tr_longpress_hint">Un appui long sur un passage en montre la traduction.</string>
-    <string name="reader_tr_scope_note_no_ahead">Seul ce que vous lisez est traduit. Les tableaux le sont aussi, cellule par cellule&#160;; le code, les formules, les images et les références bibliographiques restent tels quels.</string>
+    <string name="reader_tr_scope_note_no_ahead">Seul ce que vous lisez est traduit&#160;: le texte, et les titres que la table des matières affiche. Les tableaux le sont aussi, cellule par cellule&#160;; le code, les formules, les images et les références bibliographiques restent tels quels.</string>
 
     <!-- Strip under the top bar -->
     <string name="reader_tr_strip_translation">Traduction en %1$s · Voir l\'original</string>
@@ -49,8 +49,8 @@
 
     <!-- First use -->
     <string name="reader_tr_setup_title">Traduire avec Claude</string>
-    <string name="reader_tr_setup_sent">Le passage que vous lisez et quelques pages d\'avance sont envoyés à Anthropic pour être traduits, avec le titre du document, celui de la section, quelques lignes voisines pour le contexte et les termes déjà choisis&#160;; rien d\'autre, et rien tant que le texte original est affiché, hormis le passage ou le mot sur lequel vous appuyez longuement.</string>
-    <string name="reader_tr_setup_sent_no_ahead">Le passage que vous lisez est envoyé à Anthropic pour être traduit, avec le titre du document, celui de la section, quelques lignes voisines pour le contexte et les termes déjà choisis&#160;; rien d\'autre, et rien tant que le texte original est affiché, hormis le passage ou le mot sur lequel vous appuyez longuement.</string>
+    <string name="reader_tr_setup_sent">Le passage que vous lisez et quelques pages d\'avance sont envoyés à Anthropic pour être traduits, comme les titres de la table des matières que vous parcourez, avec le titre du document, celui de la section, quelques lignes voisines pour le contexte et les termes déjà choisis&#160;; rien d\'autre, et rien tant que le texte original est affiché, hormis le passage ou le mot sur lequel vous appuyez longuement.</string>
+    <string name="reader_tr_setup_sent_no_ahead">Le passage que vous lisez est envoyé à Anthropic pour être traduit, comme les titres de la table des matières que vous parcourez, avec le titre du document, celui de la section, quelques lignes voisines pour le contexte et les termes déjà choisis&#160;; rien d\'autre, et rien tant que le texte original est affiché, hormis le passage ou le mot sur lequel vous appuyez longuement.</string>
     <string name="reader_tr_setup_agreement">Rien ne part sans votre accord. Cet accord couvre aussi les questions de l\'IA.</string>
     <string name="reader_tr_setup_key_stored">Votre clé est déjà enregistrée sur ce téléphone&#160;: il ne manque que votre accord.</string>
     <string name="reader_tr_setup_failed">L\'enregistrement n\'a pas abouti&#160;: vérifiez la clé et réessayez.</string>

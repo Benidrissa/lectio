@@ -166,6 +166,23 @@ class ReaderLogicTest {
     }
 
     @Test
+    fun theTableOfContentsAsksForTheTitlesOnScreenAndTheNextScreenAndNeverForTheWholeTable() {
+        val entries = (0 until 200).map { TocEntry(it, "Titre $it", 1, 0, firstBlock = it * 3) }
+        // Lines 10 to 19 are on screen: their headings, and those of the ten lines after them.
+        assertEquals((10..29).map { it * 3 }, tocTitlesWanted(entries, 10, 19))
+        // Without "a few pages ahead": the lines on screen and no others.
+        assertEquals((10..19).map { it * 3 }, tocTitlesWanted(entries, 10, 19, ahead = false))
+        // The end of the table: nothing is invented after it.
+        assertEquals((195..199).map { it * 3 }, tocTitlesWanted(entries, 195, 199))
+        // A list that says it shows the whole table: forty titles, no more.
+        assertEquals((0 until TOC_TITLES_AT_ONCE).map { it * 3 }, tocTitlesWanted(entries, 0, 199))
+        // Nothing laid out yet, a list that has just shrunk under the window, an empty table.
+        assertEquals(emptyList<Int>(), tocTitlesWanted(entries, -1, -1))
+        assertEquals(emptyList<Int>(), tocTitlesWanted(entries.take(5), 8, 12))
+        assertEquals(emptyList<Int>(), tocTitlesWanted(emptyList(), 0, 0))
+    }
+
+    @Test
     fun pageOfABlockFallsBackOnTheNearestBlockThatHasOne() {
         assertEquals(1 + 7 / 6, pageOfBlock(article, 7))
         val noPages =
