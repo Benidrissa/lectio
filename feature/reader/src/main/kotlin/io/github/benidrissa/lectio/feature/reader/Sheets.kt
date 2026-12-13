@@ -60,13 +60,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -79,12 +84,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import io.github.benidrissa.lectio.model.AppSettings
 import io.github.benidrissa.lectio.model.AudioAvailability
 import io.github.benidrissa.lectio.model.ReaderFont
 import io.github.benidrissa.lectio.model.ReaderSettings
 import io.github.benidrissa.lectio.model.ThemeMode
+import io.github.benidrissa.lectio.model.TranslationDisplay
+import io.github.benidrissa.lectio.model.TranslationView
 import io.github.benidrissa.lectio.model.TwoPages
 import io.github.benidrissa.lectio.model.Evidence
 import io.github.benidrissa.lectio.model.VoiceReadiness
@@ -95,6 +103,7 @@ import io.github.benidrissa.lectio.ui.VisualDropdown
 import io.github.benidrissa.lectio.ui.VisualOption
 import io.github.benidrissa.lectio.ui.zoom.ReaderZoomController
 import io.github.benidrissa.lectio.ui.zoom.TextSizeControl
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -350,9 +359,30 @@ internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> U
 /**
  * The table of contents: a lazy, indented list that opens on the section being read, with a field to filter the titles (a textbook
  * can have hundreds of them).
+ *
+ * It reads in the language the text is shown in ([display]): the translation of a title in the place of the title, or under it when
+ * both are shown, as soon as [translated] holds it; until then the title as the document has it. A title is the heading of its
+ * section, so its translation is the one of that heading in the text. Only the titles on screen are asked for, and with [ahead]
+ * the next screen of them ([onTitlesShown], the heading blocks; an empty list when the table goes): the table of a whole book is
+ * never translated for having been opened. [working] is false once the translator has stopped on a problem (the reader's card says
+ * which): a title is then no longer shown as on its way.
  */
 @Composable
-internal fun TocSheet(entries: List<TocEntry>, currentSection: Int?, onJump: (TocEntry) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TocSheet(
+    entries: List<TocEntry>,
+    currentSection: Int?,
+    onJump: (TocEntry) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    display: TranslationDisplay = TranslationDisplay.ORIGINAL,
+    translated: TranslationView? = null,
+    translatedLocale: LocaleList? = null,
+    ahead: Boolean = true,
+    working: Boolean = true,
+    onTitlesShown: (List<Int>) -> Unit = {},
+) {
+    val inTranslation = display != TranslationDisplay.ORIGINAL
+    val titleIn: (TocEntry) -> String? = { entry -> if (inTranslation) translated?.get(entry.firstBlock)?.takeIf { it.isWritten }?.text else null }
     SheetPanel(stringResource(R.string.reader_toc_title), onDismiss, modifier) {
         if (entries.isEmpty()) {
             Text(
@@ -365,7 +395,16 @@ internal fun TocSheet(entries: List<TocEntry>, currentSection: Int?, onJump: (To
             var filter by rememberSaveable { mutableStateOf("") }
             val foldedTitles = remember(entries) { entries.map { DocumentSearch.fold(it.title) } }
             val needle = DocumentSearch.fold(filter.trim())
-            val shown = remember(entries, foldedTitles, needle) { if (needle.isEmpty()) entries else entries.filterIndexed { i, _ -> foldedTitles[i].contains(needle) } }
+            // The filter looks at the title as it is read as well: a title shown in French is found by its French words. The titles
+            // translated so far only: the filter asks for no translation.
+            val shown =
+                remember(entries, foldedTitles, needle, if (needle.isEmpty() || !inTranslation) null else translated) {
+                    if (needle.isEmpty()) {
+                        entries
+                    } else {
+                        entries.filterIndexed { i, entry -> foldedTitles[i].contains(needle) || titleIn(entry)?.let { DocumentSearch.fold(it).contains(needle) } == true }
+                    }
+                }
             TextField(
                 value = filter,
                 onValueChange = { filter = it },
@@ -381,6 +420,15 @@ internal fun TocSheet(entries: List<TocEntry>, currentSection: Int?, onJump: (To
             )
             val currentIndex = shown.indexOfFirst { it.section == currentSection }
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0))
+            if (inTranslation) {
+                val report by rememberUpdatedState(onTitlesShown)
+                LaunchedEffect(listState, shown, ahead) {
+                    snapshotFlow { listState.layoutInfo.visibleItemsInfo.let { (it.firstOrNull()?.index ?: -1) to (it.lastOrNull()?.index ?: -1) } }
+                        .distinctUntilChanged()
+                        .collect { (first, last) -> report(tocTitlesWanted(shown, first, last, ahead)) }
+                }
+                DisposableEffect(Unit) { onDispose { report(emptyList()) } }
+            }
             if (shown.isEmpty()) {
                 Text(
                     stringResource(R.string.reader_toc_no_match),
@@ -402,13 +450,29 @@ internal fun TocSheet(entries: List<TocEntry>, currentSection: Int?, onJump: (To
                             .testTag("reader_toc_${entry.section}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            entry.title,
-                            style = if (entry.indent == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (current) FontWeight.Bold else null,
-                            color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
+                        val written = titleIn(entry)
+                        val replaced = display == TranslationDisplay.TRANSLATION && written != null
+                        // As in the text: a title whose translation is on its way is a little paler until it comes.
+                        val awaited = working && display == TranslationDisplay.TRANSLATION && written == null && translated.isWaiting(entry.firstBlock)
+                        val style = if (entry.indent == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (replaced) written.orEmpty() else entry.title,
+                                style = if (replaced && translatedLocale != null) style.copy(localeList = translatedLocale) else style,
+                                fontWeight = if (current) FontWeight.Bold else null,
+                                color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = if (awaited) Modifier.alpha(0.72f) else Modifier,
+                            )
+                            if (display == TranslationDisplay.BOTH && written != null) {
+                                val under = MaterialTheme.typography.bodyMedium
+                                Text(
+                                    written,
+                                    style = if (translatedLocale != null) under.copy(localeList = translatedLocale) else under,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp).testTag("reader_toc_translated_${entry.section}"),
+                                )
+                            }
+                        }
                         if (current) {
                             Spacer(Modifier.width(8.dp))
                             Icon(

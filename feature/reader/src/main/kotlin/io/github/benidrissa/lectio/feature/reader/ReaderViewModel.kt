@@ -888,7 +888,12 @@ internal class ReaderViewModel(
         stoppedAt = null
         val token = nextToken()
         _state.update { it.copy(scrollRequest = ScrollRequest(block, token, exact = true), sheet = null, followVoice = false) }
+        // The table is closed: its titles are no longer asked for.
+        translation.showTitles(emptyList())
     }
+
+    /** The table of contents says which titles it shows ([headings], their heading blocks): with a translation displayed, they are translated. */
+    fun showTocTitles(headings: List<Int>) = translation.showTitles(headings)
 
     fun consumeScrollRequest(token: Long) {
         _state.update { if (it.scrollRequest?.token == token) it.copy(scrollRequest = null) else it }

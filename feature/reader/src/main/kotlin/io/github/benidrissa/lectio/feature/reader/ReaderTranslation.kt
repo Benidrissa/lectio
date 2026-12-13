@@ -60,7 +60,8 @@ private const val ACCEPT_WAIT_MILLIS = 2_000L
  * The rules, from the owner: nothing is sent while the original is shown (but for what the person asks with a long press), the
  * session is told what is on screen only while a translation is shown and the text is visible, nothing goes to the cloud for
  * translation before the person has said yes once in the reader (whatever way the cloud became ready), and nothing here ever calls
- * [TranslationSession.resume] on its own: only a button the person touched does.
+ * [TranslationSession.resume] on its own: only a button the person touched does. The table of contents reads in the language shown:
+ * the session is told which of its titles are on screen while it is open, and only those.
  */
 internal class TranslationController(
     private val documentId: String,
@@ -90,6 +91,12 @@ internal class TranslationController(
 
     /** The session was told what is on screen and has not been told since that the text is covered. */
     private var following = false
+
+    /** The heading blocks of the titles the table of contents shows (see [showTitles]); empty when it is closed. */
+    private var tocTitles: List<Int> = emptyList()
+
+    /** The session was given titles to translate and has not been told since that the table is gone. */
+    private var followingTitles = false
 
     /**
      * The way was looked at for the session that is about to open: the first-use note was seen, or the cloud is not what translates
@@ -159,6 +166,7 @@ internal class TranslationController(
         val open = session ?: return
         if (!cloudAwaitsYes()) return
         following = false
+        followingTitles = false
         safe { open.rest() }
         val s = state()
         if (s.sheet is ReaderSheet.TranslationSetup) return
@@ -207,6 +215,7 @@ internal class TranslationController(
             scope.launch { refreshAvailability() }
         }
         follow()
+        followTitles()
     }
 
     private fun noteSeen() = AppSettings.HINT_TRANSLATION_NOTE in state().settings.hintsSeen
@@ -240,6 +249,7 @@ internal class TranslationController(
         session = null
         sessionDirection = null
         following = false
+        followingTitles = false
         if (open != null) safe { open.close() }
         if (forget && state().translation.engine != null) update { it.copy(translation = it.translation.copy(engine = null)) }
     }
@@ -280,12 +290,39 @@ internal class TranslationController(
             if (following) {
                 following = false
                 safe { open.rest() }
+                // The rest drops the titles of the table of contents too: if it is still open, it asks for them again.
+                followingTitles = false
+                followTitles()
             }
             return
         }
         following = true
         val range = viewport()
         open.follow(range.first, range.last)
+    }
+
+    /**
+     * The table of contents says which titles it shows, as their heading blocks; an empty list when it goes. With a translation
+     * displayed they are translated, these and no others: the table reads in the language of the text.
+     */
+    fun showTitles(headings: List<Int>) {
+        tocTitles = headings
+        followTitles()
+    }
+
+    /**
+     * Tells the session which titles are wanted: those the table of contents shows, while it is open over a translation, and none
+     * otherwise (the original is shown, the table is closed, or the cloud waits for the person's yes). Said once when there is none.
+     */
+    private fun followTitles() {
+        val s = state()
+        // The titles of a table that is gone are forgotten, whoever closed it.
+        if (s.sheet != ReaderSheet.Toc) tocTitles = emptyList()
+        val open = session ?: return
+        val wanted = if (s.shownDisplay != TranslationDisplay.ORIGINAL && !cloudAwaitsYes()) tocTitles else emptyList()
+        if (wanted.isEmpty() && !followingTitles) return
+        followingTitles = wanted.isNotEmpty()
+        safe { open.followTitles(wanted) }
     }
 
     // ---- display and language -----------------------------------------------------------------------------------------------

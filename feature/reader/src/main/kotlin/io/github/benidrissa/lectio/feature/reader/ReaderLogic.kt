@@ -174,6 +174,21 @@ internal fun tocEntries(content: DocumentContent): List<TocEntry> {
 /** The entry holding [block]: the last one that starts at or before it. */
 internal fun currentTocEntry(entries: List<TocEntry>, block: Int): Int = entries.indexOfLast { it.firstBlock <= block }
 
+/** The table of contents asks for the translation of this many titles at a time at most. */
+internal const val TOC_TITLES_AT_ONCE = 40
+
+/**
+ * The titles whose translation the table of contents asks for, as their heading blocks: those of the lines [first]..[last] of
+ * [shown] that are on screen and, with [ahead] (the person's "a few pages ahead" setting), of as many lines after them: the next
+ * screen, so that a short scroll finds its titles ready. [TOC_TITLES_AT_ONCE] at most, and never the whole table of a book.
+ */
+internal fun tocTitlesWanted(shown: List<TocEntry>, first: Int, last: Int, ahead: Boolean = true): List<Int> {
+    if (first < 0 || last < first || first > shown.lastIndex) return emptyList()
+    val onScreen = last - first + 1
+    val end = minOf(shown.lastIndex, if (ahead) last + onScreen else last, first + TOC_TITLES_AT_ONCE - 1)
+    return (first..end).map { shown[it].firstBlock }
+}
+
 /** The source page of [block], or of the nearest block before it (then after it) that has one. Null when no block carries a page. */
 internal fun pageOfBlock(content: DocumentContent, block: Int): Int? {
     val blocks = content.blocks

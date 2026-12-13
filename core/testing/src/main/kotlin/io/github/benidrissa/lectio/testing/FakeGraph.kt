@@ -962,7 +962,10 @@ class FakeTranslator(private val contentOf: (String) -> DocumentContent? = { nul
     /** Answered by [storedBytes]; [clear] sets it to 0. */
     var stored: Long = 0
 
-    /** Every call, in order, as text: "open doc FR_TO_EN", "follow doc 0 3", "translateBlock doc 5", "rest doc", "pause doc", "lookup sensible"... */
+    /**
+     * Every call, in order, as text: "open doc FR_TO_EN", "follow doc 0 3", "followTitles doc 0,4,9", "translateBlock doc 5", "rest doc",
+     * "pause doc", "lookup sensible"...
+     */
     val calls = ArrayList<String>()
 
     /** The sessions opened so far, the last one last. */
@@ -1113,6 +1116,14 @@ class FakeTranslationSession internal constructor(
     override fun translateBlock(block: Int) {
         owner.calls.add("translateBlock $documentId $block")
         translate(block..block)
+    }
+
+    override fun followTitles(headings: List<Int>) {
+        owner.calls.add("followTitles $documentId ${headings.joinToString(",")}")
+        if (!owner.translateOnFollow) return
+        val c = content() ?: return
+        // Headings only, as the real session: the table of contents is not a way to ask for any block.
+        for (i in headings) if (c.blocks.getOrNull(i)?.kind == BlockKind.HEADING) translate(i..i)
     }
 
     override fun rest() {

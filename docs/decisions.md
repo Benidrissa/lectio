@@ -395,6 +395,24 @@ traduction ; quand le texte d'origine est affiché, ou les deux textes, elle lit
 enregistrées dans le dossier du document : elles sont supprimées avec lui, voyagent avec la sauvegarde chiffrée (voir 9) et,
 quand la personne a relié son compte Google, suivent ses autres appareils au fil de la lecture (voir 28).
 
+**La table des matières se lit dans la langue affichée.** Avec la traduction affichée, chaque titre de la table est remplacé
+par sa traduction ; avec les deux textes, la traduction vient sous le titre ; avec le texte d'origine, rien ne change et rien
+n'est demandé. Un titre de la table est le titre de sa section dans le texte : c'est la même traduction, enregistrée une fois,
+que la table l'ait demandée ou que la lecture y soit arrivée d'abord. La règle « jamais en bloc » vaut ici aussi : ouvrir la
+table d'un manuel de huit cents titres ne les traduit pas tous. Seuls les titres à l'écran sont demandés, après la même
+demi-seconde d'arrêt que pour le texte, avec ceux de l'écran suivant quand « Traduire quelques pages d'avance » est activé,
+quarante au plus à la fois ; ceux qu'on a dépassés en faisant défiler ne partent pas, et un « titre » de plus de quarante
+mots (un paragraphe que l'import a pris pour un titre) n'est pas traduit par la table : il l'est dans le texte, quand on le lit. Ils partent ensemble, en une seule
+requête pour le modèle cloud (un par un, chaque titre aurait payé sa requête et son contexte), présentés comme ce qu'ils
+sont : la table des matières du document, avec les deux titres qui précèdent et leur traduction pour que l'ensemble se lise
+d'une seule voix, et jamais le texte des chapitres. Le modèle du téléphone les traduit un par un, dans l'ordre de la table.
+Un titre qui attend sa traduction reste tel que le document l'écrit (un peu plus pâle quand la traduction remplace le
+texte) et change quand elle arrive. Le filtre
+de la table cherche dans le titre d'origine et dans sa traduction quand elle existe ; il ne demande aucune traduction. Limites :
+le titre traduit dans la table l'est sans le début de son chapitre pour contexte, alors que le même titre rencontré d'abord
+dans le texte l'aurait eu ; un titre que la vérification a refusé reste dans la langue d'origine dans la table, sans marque ni
+bouton à cet endroit (le bouton « Réessayer » est sous ce titre, dans le texte).
+
 **La voix lit la traduction affichée.** La demande à la voix garde les numéros de bloc et de phrase du document : le surlignage,
 un appui sur une phrase et la position sont les mêmes dans les deux langues, et seul le texte dit change. Le lecteur audio
 demande le texte de chaque phrase peu avant de la dire, jamais plus d'une minute environ avant l'auditeur. La voix a sa propre

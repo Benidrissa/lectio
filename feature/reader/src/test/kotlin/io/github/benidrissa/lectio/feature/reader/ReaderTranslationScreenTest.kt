@@ -1,9 +1,12 @@
 package io.github.benidrissa.lectio.feature.reader
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.click
@@ -681,5 +684,80 @@ class ReaderTranslationScreenTest {
         compose.onNode(hasText("Lire coûte du temps", substring = true)).performTouchInput { longClick() }
         compose.await { compose.exists("reader_tr_key") }
         assertTrue(graph.translator.calls.none { it.startsWith("lookup") || it.startsWith("open") })
+    }
+
+    // ---- the table of contents ------------------------------------------------------------------------------------------------
+
+    private fun openToc() {
+        compose.onNodeWithTag("reader_menu").performClick()
+        compose.onNodeWithTag("reader_menu_toc").performClick()
+        compose.await { compose.exists("reader_toc_list") }
+    }
+
+    /** The texts of the line of the table for [section], as a screen reader gets them: the title, and what is under it. */
+    private fun tocLine(section: Int): List<String> =
+        compose.onAllNodes(hasTestTag("reader_toc_$section")).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+
+    private val headingBlocks = tocEntries(Samples.articleContent()).map { it.firstBlock }
+
+    @Test
+    fun theTableOfContentsReadsInTheLanguageOfTheTranslation() {
+        val graph = FakeGraph()
+        graph.display(TranslationDisplay.TRANSLATION)
+        show(graph)
+        openToc()
+        compose.await { tocLine(2) == listOf("[T] Introduction") }
+        // Every title the table shows, in the place of the original.
+        assertEquals(listOf("[T] Résumé"), tocLine(1))
+        assertEquals(listOf("[T] Références"), tocLine(6))
+        // The table asked for titles and nothing else: every block it named is a heading of the document.
+        val asked = graph.translator.calls.filter { it.startsWith("followTitles $id ") }.flatMap { it.substringAfterLast(' ').split(',').filter(String::isNotEmpty).map(String::toInt) }
+        assertTrue(asked.isNotEmpty())
+        assertTrue("only headings: $asked", headingBlocks.containsAll(asked))
+        // The filter finds a title by the words it is read in, and a touch still goes to its section.
+        compose.onNodeWithTag("reader_toc_filter").performTextInput("[t] conc")
+        compose.await { !compose.exists("reader_toc_3") }
+        compose.onNodeWithTag("reader_toc_5").performClick()
+        compose.await { !compose.exists("reader_sheet") }
+        compose.await { compose.onAllNodes(translated("Conclusion")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("followTitles $id ", graph.translator.calls.last { it.startsWith("followTitles") })
+    }
+
+    @Test
+    fun withBothShownTheTableHasEachTitleAndItsTranslationUnderIt() {
+        val graph = FakeGraph()
+        graph.display(TranslationDisplay.BOTH)
+        show(graph)
+        openToc()
+        compose.await { tocLine(2) == listOf("Introduction", "[T] Introduction") }
+        assertTrue(compose.onAllNodes(hasTestTag("reader_toc_translated_2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(listOf("Méthode", "[T] Méthode"), tocLine(3))
+    }
+
+    @Test
+    fun withTheOriginalShownTheTableIsTheDocumentsOwnAndAsksForNothing() {
+        val graph = FakeGraph()
+        show(graph)
+        openToc()
+        assertEquals(listOf("Introduction"), tocLine(2))
+        compose.advance(1_000)
+        assertEquals(listOf("Introduction"), tocLine(2))
+        assertTrue(graph.translator.calls.none { it.startsWith("followTitles") || it.startsWith("open") })
+    }
+
+    @Test
+    fun aTitleStaysAsWrittenUntilItsTranslationComes() {
+        val graph = FakeGraph()
+        graph.translator.translateOnFollow = false
+        graph.display(TranslationDisplay.TRANSLATION)
+        show(graph)
+        openToc()
+        compose.await { graph.translator.calls.any { it.startsWith("followTitles $id ") } }
+        assertEquals(listOf("Introduction"), tocLine(2))
+        // The translation arrives: the line changes without the table being touched.
+        graph.translator.translateOnFollow = true
+        graph.translator.sessions.last().followTitles(listOf(headingBlocks[2]))
+        compose.await { tocLine(2) == listOf("[T] Introduction") }
+        assertEquals(listOf("Méthode"), tocLine(3))
     }
 }

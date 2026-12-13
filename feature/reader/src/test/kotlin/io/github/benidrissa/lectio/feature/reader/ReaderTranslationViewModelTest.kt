@@ -1203,4 +1203,162 @@ class ReaderTranslationViewModelTest {
             h.vm.retranslate(4)
             assertEquals(1, h.calls().count { it == "retranslate $id 4" })
         }
+
+    // ---- the table of contents reads in the language shown -------------------------------------------------------------------
+
+    private val headings = tocEntries(Samples.articleContent()).map { it.firstBlock }
+
+    private fun titlesCall(blocks: List<Int>) = "followTitles $id ${blocks.joinToString(",")}"
+
+    @Test
+    fun theTitlesTheTableShowsAreAskedForWhileATranslationIsDisplayedAndOnlyThen() =
+        vmTest {
+            val h = Harness(this)
+            // The original is shown: the table asks for nothing, and no session is opened for it.
+            h.vm.openToc()
+            h.vm.showTocTitles(headings)
+            h.run(1_000)
+            assertEquals(emptyList<String>(), h.calls())
+            h.vm.closeSheet()
+            h.run()
+
+            h.vm.setTranslationDisplay(TranslationDisplay.TRANSLATION)
+            h.run()
+            assertTrue("no title is asked for while the table is closed: " + h.calls(), h.calls().none { it.startsWith("followTitles") })
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(3))
+            h.run()
+            assertEquals(titlesCall(headings.take(3)), h.calls().last())
+            // The table reads them where the text reads its translations.
+            val view = h.state.translation.engine!!.view
+            assertEquals("[T] Introduction", view[headings[2]]!!.text)
+            assertNull("a title the table does not show is not translated", view[headings[5]])
+            // The list moved.
+            h.vm.showTocTitles(headings.drop(2).take(3))
+            h.run()
+            assertEquals(titlesCall(headings.drop(2).take(3)), h.calls().last())
+            // Closing the table says so, once.
+            h.vm.closeSheet()
+            h.run()
+            assertEquals(1, h.calls().count { it == titlesCall(emptyList()) })
+            h.vm.showTocTitles(emptyList())
+            h.vm.onViewport(2, 6)
+            h.run(1_000)
+            assertEquals(1, h.calls().count { it == titlesCall(emptyList()) })
+        }
+
+    @Test
+    fun jumpingFromTheTableClosesItForTheTranslatorToo() =
+        vmTest {
+            val h = Harness(this)
+            h.vm.setTranslationDisplay(TranslationDisplay.BOTH)
+            h.run()
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(4))
+            h.run()
+            assertEquals(titlesCall(headings.take(4)), h.calls().last())
+            h.vm.jumpTo(headings[3])
+            h.run()
+            assertNull(h.state.sheet)
+            assertEquals(titlesCall(emptyList()), h.calls().last())
+        }
+
+    @Test
+    fun aTableLeftOpenAsksForItsTitlesAgainWhenTheScreenComesBack() =
+        vmTest {
+            val h = Harness(this)
+            h.vm.setTranslationDisplay(TranslationDisplay.TRANSLATION)
+            h.run()
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(3))
+            h.run()
+            h.vm.setInFront(false)
+            h.vm.leave()
+            h.run()
+            h.vm.setInFront(true)
+            h.run(1_000)
+            // The session went with the screen; the new one is told what the table still shows.
+            assertEquals(2, h.translator.sessions.size)
+            assertEquals(2, h.calls().count { it == titlesCall(headings.take(3)) })
+            assertEquals(titlesCall(headings.take(3)), h.calls().last { it.startsWith("followTitles") })
+        }
+
+    @Test
+    fun whileTheSearchShowsTheOriginalTheTableAsksForNothing() =
+        vmTest {
+            val h = Harness(this)
+            h.vm.setTranslationDisplay(TranslationDisplay.TRANSLATION)
+            h.run()
+            h.vm.onViewport(2, 5)
+            h.run(1_000)
+            // The search works on the original text, which it shows: the table opened over it is the document's own.
+            h.vm.openSearch()
+            h.run()
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(3))
+            h.run(1_000)
+            assertTrue("the original is shown: " + h.calls(), h.calls().none { it.startsWith("followTitles") })
+        }
+
+    @Test
+    fun theTableStillGetsItsTitlesWhenTheTextBehindItIsCovered() =
+        vmTest {
+            val h = Harness(this)
+            h.vm.setTranslationDisplay(TranslationDisplay.TRANSLATION)
+            h.run()
+            h.vm.onViewport(2, 5)
+            h.run(1_000)
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(3))
+            h.run()
+            // The player covers the text: the session rests, which drops the titles with the text, and the table asks for its own again.
+            h.vm.showPlayer(true)
+            h.run()
+            val calls = h.calls()
+            val rest = calls.lastIndexOf("rest $id")
+            assertTrue("the text rests: $calls", rest >= 0)
+            assertEquals(listOf(titlesCall(headings.take(3))), calls.drop(rest + 1).filter { it.startsWith("followTitles") })
+        }
+
+    @Test
+    fun aCloudThatBecomesReadyWhileTheTableIsOpenStopsItsTitlesUntilThePersonSaysYes() =
+        vmTest {
+            val h = Harness(this, noteSeen = false)
+            phoneTranslating(h)
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(3))
+            h.run()
+            assertEquals("the phone translates the titles", titlesCall(headings.take(3)), h.calls().last())
+            cloudAppears(h)
+            h.run()
+            // The session rests, titles included, and the question takes the place of the table.
+            assertTrue("the session rests: " + h.calls(), "rest $id" in h.calls())
+            assertTrue((h.state.sheet as ReaderSheet.TranslationSetup).confirm)
+            // The person opens the table again instead of answering: its titles do not go to the cloud.
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(5))
+            h.run(2_000)
+            val since = h.calls().drop(h.calls().lastIndexOf("rest $id") + 1)
+            assertTrue("no title leaves while the yes is missing: $since", since.none { it.startsWith("followTitles") && it != titlesCall(emptyList()) })
+            // The yes, then the table: they go.
+            h.vm.confirmTranslationCloud(AfterSetup(display = TranslationDisplay.TRANSLATION))
+            h.run(1_000)
+            h.vm.openToc()
+            h.vm.showTocTitles(headings.take(5))
+            h.run()
+            assertEquals(titlesCall(headings.take(5)), h.calls().last { it.startsWith("followTitles") })
+        }
+
+    @Test
+    fun theTableSendsNothingBeforeThePersonHasSaidYesToTheCloud() =
+        vmTest {
+            val h = Harness(this, noteSeen = false)
+            h.vm.setTranslationDisplay(TranslationDisplay.TRANSLATION)
+            h.run()
+            // The confirmation is asked; the person opens the table instead of answering.
+            h.vm.openToc()
+            h.vm.showTocTitles(headings)
+            h.run(1_000)
+            assertTrue("nothing leaves before the yes: " + h.calls(), h.calls().none { it.startsWith("followTitles") || it.startsWith("open") })
+        }
 }

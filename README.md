@@ -114,7 +114,8 @@ la formule a exactement la forme que le livre lui donne, à la taille et à la c
 **Traduire** — du français vers l'anglais et de l'anglais vers le français, au fil de la lecture : le texte d'origine, la
 traduction, ou les deux (chaque paragraphe suivi de sa traduction), au choix pour chaque document ; un appui long sur un passage
 en montre la traduction et le sens du mot touché (il n'existe qu'une fois la traduction activée au moins une fois : avant, le
-texte se comporte comme toujours). La traduction est faite par Claude dès que vous avez fourni une clé et votre
+texte se comporte comme toujours). La table des matières se lit dans la langue affichée : les titres qu'elle montre sont
+traduits quand vous l'ouvrez, et ceux-là seulement. La traduction est faite par Claude dès que vous avez fourni une clé et votre
 accord ; sans clé, par le modèle du téléphone s'il est installé, avec une qualité moindre, et l'écran le dit. Rien n'est traduit
 en bloc : seulement ce que vous lisez et quelques pages d'avance, et la dépense, comptée pour chaque document, s'arrête pour
 vous demander à chaque palier. Une traduction automatique peut contenir des erreurs : le texte d'origine fait foi.
@@ -150,8 +151,10 @@ une voix ou un modèle, synchroniser avec votre Drive si vous l'avez relié, ou 
 vous-même (désactivée par défaut, avec votre propre clé). Les règles de confidentialité complètes sont sur
 [le site de l'application](https://benidrissa.github.io/lectio/confidentialite.html).
 Avec l'IA cloud, la traduction envoie à Anthropic le passage que vous lisez, avec le titre du document, celui de la section
-et quelques lignes voisines pour le contexte ; tant que le texte d'origine est affiché, rien n'est envoyé, sauf le passage
-sur lequel vous appuyez longuement pour en demander la traduction. Quand la voix lit la traduction, le passage qu'elle
+et quelques lignes voisines pour le contexte ; ouvrir la table des matières pendant qu'une traduction est affichée envoie de
+la même façon les titres qu'elle montre (et, avec « Traduire quelques pages d'avance », ceux de l'écran suivant) ; tant que le
+texte d'origine est affiché, rien n'est envoyé, sauf le passage sur lequel vous appuyez longuement pour en demander la
+traduction. Quand la voix lit la traduction, le passage qu'elle
 prépare est envoyé de la même façon, y compris écran éteint, avec les quelques pages qui suivent si « Traduire quelques pages
 d'avance » est activé. Le tuteur envoie le passage affiché, le titre du document
 et celui de la section, et vos messages, seulement quand vous lui écrivez. Les repères IA du survol envoient la page où vous

@@ -31,8 +31,11 @@ internal class Budget(
     }
 }
 
-/** What a request asks for: stretches of blocks, in reading order. [careful] is a translation the reader asked to be done again. */
-internal class Batch(val blocks: List<ReqBlock>, val careful: Boolean = false) {
+/**
+ * What a request asks for: stretches of blocks, in reading order. [careful] is a translation the reader asked to be done again.
+ * [titles] is the table of contents: headings that are not neighbours in the document, asked for together as the outline they are.
+ */
+internal class Batch(val blocks: List<ReqBlock>, val careful: Boolean = false, val titles: Boolean = false) {
     val firstDocBlock: Int get() = blocks.first().docBlock
     val lastDocBlock: Int get() = blocks.last().docBlock
     val words: Int get() = blocks.sumOf { b -> b.sentences.sumOf { countWords(it) } }
@@ -210,6 +213,36 @@ internal object Planner {
         return result
     }
 
+    /**
+     * The titles the table of contents shows ([order]: heading blocks, in the order of the list) as one batch, cut at the budget; what
+     * does not fit is for the next one. They are not neighbours in the document, but they are one text, the outline, and each is a few
+     * words: asked for one by one, each would pay for a request and its context. Null when none of them has anything to translate.
+     */
+    fun titles(
+        content: DocumentContent,
+        order: List<Int>,
+        direction: TranslationDirection,
+        budget: Budget,
+        missing: (Int) -> List<IntRange>? = { null },
+    ): Batch? {
+        val current = ArrayList<ReqBlock>()
+        var words = 0
+        var sentences = 0
+        outer@ for (index in order) {
+            val block = content.blocks.getOrNull(index) ?: continue
+            if (block.kind != BlockKind.HEADING || isKept(block, direction)) continue
+            // No note about what follows a title: in the table, what follows it is the next title.
+            for (piece in pieces(block, emptyList(), missing(index))) {
+                val w = piece.sentences.sumOf { countWords(it) }
+                if (current.isNotEmpty() && (words + w > budget.maxWords || sentences + piece.sentences.size > budget.maxSentences || current.size >= budget.maxBlocks)) break@outer
+                current.add(piece)
+                words += w
+                sentences += piece.sentences.size
+            }
+        }
+        return if (current.isEmpty()) null else Batch(current.mapIndexed { i, b -> b.withLocal(i + 1) }, titles = true)
+    }
+
     /** The requests that carry [blocks]: one when they fit the budget, else several, cutting a long block between sentences. */
     fun split(blocks: List<ReqBlock>, budget: Budget): List<List<ReqBlock>> {
         val out = ArrayList<List<ReqBlock>>()
@@ -303,6 +336,7 @@ internal object Planner {
         known: (Int) -> String?,
         glossary: List<Pair<String, String>>,
     ): ContextInfo {
+        if (batch.titles) return outlineContext(content, info, batch, budget, known, glossary)
         val preceding = ArrayList<Preceding>()
         var remaining = budget.precedingWords
         var i = batch.firstDocBlock - 1
@@ -331,8 +365,42 @@ internal object Planner {
                 j++
             }
         }
+        return ContextInfo(info.title, info.docType, sectionPath(content, batch.firstDocBlock), termsIn(batch, glossary), preceding, following)
+    }
+
+    /** The terms already settled that appear in the excerpt, the most recent thirty. */
+    private fun termsIn(batch: Batch, glossary: List<Pair<String, String>>): List<Pair<String, String>> {
         val text = batch.blocks.joinToString("\n") { b -> b.sentences.joinToString(" ") }.lowercase()
-        val terms = glossary.filter { text.contains(it.first.lowercase()) }.takeLast(30)
-        return ContextInfo(info.title, info.docType, sectionPath(content, batch.firstDocBlock), terms, preceding, following)
+        return glossary.filter { text.contains(it.first.lowercase()) }.takeLast(30)
+    }
+
+    /** Where an excerpt made of the titles of the table of contents stands in the document: said in the place of a section's path. */
+    const val TABLE_OF_CONTENTS = "table of contents (the headings of the document)"
+
+    /**
+     * The context of the titles of the table of contents: what the document is, that the excerpt is its outline, the terms already
+     * settled, and the titles just before the first of them in the outline, with their translation when it is known, so that the
+     * table reads as one. Never the text around a title: the paragraph before the first one says nothing about the others.
+     */
+    private fun outlineContext(
+        content: DocumentContent,
+        info: DocumentInfo,
+        batch: Batch,
+        budget: Budget,
+        known: (Int) -> String?,
+        glossary: List<Pair<String, String>>,
+    ): ContextInfo {
+        val preceding = ArrayList<Preceding>()
+        val first = batch.firstDocBlock
+        var s = (content.blocks.getOrNull(first)?.section ?: 0).coerceAtMost(content.sections.lastIndex)
+        while (s >= 0 && preceding.size < budget.precedingBlocks) {
+            val section = content.sections[s]
+            val heading = content.blocks.getOrNull(section.firstBlock)
+            if (section.firstBlock < first && section.title.isNotBlank() && heading?.kind == BlockKind.HEADING) {
+                preceding.add(0, Preceding(lastWords(heading.text, budget.precedingWords), known(heading.index)?.let { lastWords(it, budget.precedingWords) }))
+            }
+            s--
+        }
+        return ContextInfo(info.title, info.docType, TABLE_OF_CONTENTS, termsIn(batch, glossary), preceding, null)
     }
 }

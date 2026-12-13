@@ -54,6 +54,13 @@ internal data class Tuning(
     val settleMs: Long = 500,
     /** The window the reader reports is cut at this many words: a screen never shows more, and a bug must not cost a book. */
     val maxScreenWords: Int = 1_000,
+    /** The table of contents is translated this many titles at a time at most: what it shows and a little after, one request. */
+    val maxTitles: Int = 40,
+    /**
+     * And a title has this many words at most: a paragraph that the import took for a heading is not translated through the table (a
+     * table of forty of them would be pages of text nobody is reading). It is translated where it is read, in the text.
+     */
+    val maxTitleWords: Int = 40,
     // The SDK has already retried twice (0.5 to 8 seconds) when an error reaches this module: these waits are for what lasts longer.
     // Each outer retry is up to three attempts of the SDK, so they are few.
     val networkBackoffMs: List<Long> = listOf(5_000),

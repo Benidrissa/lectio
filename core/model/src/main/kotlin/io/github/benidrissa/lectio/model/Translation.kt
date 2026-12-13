@@ -282,9 +282,22 @@ interface TranslationSession : AutoCloseable {
     fun translateBlock(block: Int)
 
     /**
-     * The text is no longer in front of the person: a sheet, the search, another view covers it, or the app left the screen. Work
-     * that is not sent yet is dropped and nothing more is asked for until the next [follow]; a request already sent finishes and is
-     * kept. Unlike [pause] it needs no [resume], and it accepts nothing on the person's behalf.
+     * Tells which titles the table of contents shows, while it is open and a translation is shown: [headings] are the heading blocks
+     * of the lines on screen (and of the few that follow them), in the order of the list. As for [follow], nothing is asked for while
+     * the list is moving, and only these titles are translated, together when they fit one request: those the person scrolled past
+     * and that are not sent yet are dropped, and the table of a whole book is never translated for having been opened. An empty list
+     * says that the table is closed. Blocks that are not headings are ignored.
+     *
+     * A title translated here is the translation of its heading in the text, and the other way round ([TranslationState.view]):
+     * neither is paid for twice.
+     */
+    fun followTitles(headings: List<Int>) {}
+
+    /**
+     * The text is no longer in front of the person: the search, another view covers it, or the app left the screen. Work that is not
+     * sent yet is dropped, the titles of [followTitles] included, and nothing more is asked for until the next [follow] or
+     * [followTitles]; a request already sent finishes and is kept. Unlike [pause] it needs no [resume], and it accepts nothing on the
+     * person's behalf.
      */
     fun rest() {}
 
