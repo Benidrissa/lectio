@@ -2,12 +2,14 @@ package io.github.benidrissa.lectio.importer
 
 import android.content.Context
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.contentstream.operator.text.SetTextRenderingMode
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageTree
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
+import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDNamedDestination
@@ -294,10 +296,21 @@ internal class LineStripper : PDFTextStripper() {
     private val tracker = PdfShapeTracker(this).also { it.install() }
     private var drawn = PdfShapes.NONE
 
+    /** The characters of the page that the file writes without painting them: the text a recognition tool laid over a scan. */
+    private val unseen = IdentityHashMap<TextPosition, Boolean>()
+
     init {
         // Keep the order of the content stream: sorting a whole page would weave the columns together.
         sortByPosition = false
         suppressDuplicateOverlappingText = true
+        // How the text is painted ("3 Tr": not at all) is not something a reader of text follows by itself.
+        addOperator(SetTextRenderingMode())
+    }
+
+    override fun processTextPosition(text: TextPosition) {
+        val mode = try { graphicsState?.textState?.renderingMode } catch (e: RuntimeException) { null }
+        if (mode == RenderingMode.NEITHER || mode == RenderingMode.NEITHER_CLIP) unseen[text] = true
+        super.processTextPosition(text)
     }
 
     /** The one page [linesOf] is reading, 1 based. */
@@ -324,6 +337,11 @@ internal class LineStripper : PDFTextStripper() {
         lines.clear()
         words.setLength(0)
         positions.clear()
+        // The styles are remembered for one page only. A font object holds all it has parsed, and a file may give every page a
+        // font of its own: the invisible text a recognition tool lays over a scan comes with a table of 65 536 characters for
+        // each page, which no phone can keep for four hundred pages.
+        styles.clear()
+        unseen.clear()
         target = number
         drawn = PdfShapes.NONE
         tracker.begin(null)
@@ -332,10 +350,14 @@ internal class LineStripper : PDFTextStripper() {
         endPage = Int.MAX_VALUE
         try {
             writeText(document, DiscardingWriter)
+            flushLine()
         } finally {
-            drawn = tracker.end()
+            // The masks a scanner paints the ink of a sheet with are not pictures; a mask drawn on a page whose text is the
+            // file's own is one (a drawing in one colour): the text of the page says which page this is.
+            val scan = lines.isNotEmpty() && lines.count { it.hidden } * 2 > lines.size
+            drawn = tracker.end(dropMasks = scan)
+            unseen.clear()
         }
-        flushLine()
         val found = ArrayList(lines)
         lines.clear()
         return found
@@ -382,12 +404,15 @@ internal class LineStripper : PDFTextStripper() {
         var boldChars = 0
         var italicChars = 0
         var monoChars = 0
+        var unseenChars = 0
         val baselines = HashMap<Int, Int>()
         // Wide blanks between two characters that follow each other: counted in characters that are not spaces, placed in the text below.
         var gapsAt: ArrayList<Int>? = null
         var gapEdges: ArrayList<Float>? = null
         var solid = 0
         var lastRight = Float.NaN
+        // The left and the right edge of every character that is not a space, in their order: where the words stand.
+        var edges = FloatArray(2 * source.size + 8)
         for (position in source) {
             val unicode = position.unicode ?: continue
             var weight = 0
@@ -408,8 +433,13 @@ internal class LineStripper : PDFTextStripper() {
                     edges.add(lastRight)
                     edges.add(x)
                 }
-                solid += glyphSolid
                 lastRight = x + if (width.isFinite() && width > 0f) width else 0f
+                if (edges.size < 2 * (solid + glyphSolid)) edges = edges.copyOf(2 * (solid + glyphSolid) + 16)
+                for (k in solid until solid + glyphSolid) {
+                    edges[2 * k] = x
+                    edges[2 * k + 1] = lastRight
+                }
+                solid += glyphSolid
             }
             baselines.merge(Math.round(y * 2f), weight) { a, b -> a + b }
             var height = position.heightDir
@@ -424,6 +454,7 @@ internal class LineStripper : PDFTextStripper() {
             if (style.bold) boldChars += weight
             if (style.italic) italicChars += weight
             if (style.monospace) monoChars += weight
+            if (style.layer || unseen.containsKey(position)) unseenChars += weight
         }
         if (total == 0 || left > right || top > bottom) return null
         val dominant = sizes.maxByOrNull { it.value }?.key?.let { it / 10f } ?: (bottom - top)
@@ -445,7 +476,52 @@ internal class LineStripper : PDFTextStripper() {
             monospace = monospace,
             baseline = (baseline - top).coerceIn(0f, bottom - top),
             gaps = if (monospace) emptyList() else gapsIn(text, solid, gapsAt, gapEdges),
+            words = if (monospace) PdfTextLine.NO_WORDS else wordsIn(text, solid, edges),
+            hidden = unseenChars * 2 > total,
         )
+    }
+
+    /**
+     * The left and right edges of each word of the cleaned [text], from those of its characters; none when the two do not agree
+     * (see [gapsIn]).
+     */
+    private fun wordsIn(text: String, solid: Int, edges: FloatArray): FloatArray {
+        var inText = 0
+        var count = 0
+        var inside = false
+        for (c in text) {
+            if (c.isWhitespace()) {
+                inside = false
+            } else {
+                inText++
+                if (!inside) count++
+                inside = true
+            }
+        }
+        // (A line that is nothing but a soft hyphen has a character in its text and none that was counted.)
+        if (count == 0 || solid <= 0 || (inText != solid && !(inText == solid + 1 && text.endsWith('-')))) return PdfTextLine.NO_WORDS
+        val out = FloatArray(2 * count)
+        var word = -1
+        var seen = 0
+        inside = false
+        for (c in text) {
+            if (c.isWhitespace()) {
+                inside = false
+                continue
+            }
+            if (!inside) {
+                word++
+                out[2 * word] = Float.MAX_VALUE
+                out[2 * word + 1] = -Float.MAX_VALUE
+                inside = true
+            }
+            // (The hyphen that a soft hyphen became at the end of the line has the place of the last character.)
+            val k = minOf(seen, solid - 1).coerceAtLeast(0)
+            out[2 * word] = minOf(out[2 * word], edges[2 * k])
+            out[2 * word + 1] = maxOf(out[2 * word + 1], edges[2 * k + 1])
+            seen++
+        }
+        return out
     }
 
     /** The blanks found among the characters, each given its place in the cleaned [text]. None when the two do not agree. */
@@ -491,11 +567,12 @@ internal class LineStripper : PDFTextStripper() {
             val bold = FontStyle.isBold(name, descriptor?.fontWeight ?: 0f, descriptor?.isForceBold ?: false)
             val italic = FontStyle.isItalic(name, descriptor?.italicAngle ?: 0f, descriptor?.isItalic ?: false)
             val fixedPitch = try { descriptor?.isFixedPitch ?: false } catch (e: Exception) { false }
-            Style(bold, italic, FontStyle.isMonospace(name, fixedPitch))
+            Style(bold, italic, FontStyle.isMonospace(name, fixedPitch), FontStyle.isOcrLayer(name))
         }
     }
 
-    private class Style(val bold: Boolean, val italic: Boolean, val monospace: Boolean)
+    /** [layer]: the font is the one a recognition tool writes its unseen text in. */
+    private class Style(val bold: Boolean, val italic: Boolean, val monospace: Boolean, val layer: Boolean = false)
 
     private object DiscardingWriter : Writer() {
         override fun write(cbuf: CharArray, off: Int, len: Int) = Unit
@@ -546,6 +623,9 @@ internal object FontStyle {
     }
 
     private val ocrLayerName = Regex("glyphless|invisible|hidden(horz|vert)?ocr")
+
+    /** True for the font of the unseen text a recognition tool lays over a scan ("GlyphLessFont", "HiddenHorzOCR"). */
+    fun isOcrLayer(fontName: String?): Boolean = ocrLayerName.containsMatchIn(plain(fontName))
 
     private val monoName =
         Regex(

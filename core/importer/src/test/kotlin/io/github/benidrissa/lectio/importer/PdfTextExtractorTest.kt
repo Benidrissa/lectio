@@ -35,6 +35,9 @@ class PdfTextExtractorTest {
 
     private val extractor by lazy { PdfTextExtractor(context, Messages(context)) }
 
+    /** U+00AD, built here so that no tool turns the escape into the character on the way to this file. */
+    private val SOFT_HYPHEN = 0xAD.toChar().toString()
+
     private fun extract(file: File, maxPages: Int = 3000, seen: MutableList<Int> = ArrayList()): PdfExtraction =
         blocking(timeoutMs = 120_000) { extractor.extract(file, temp.newFolder(), maxPages, 20) { page, _ -> seen.add(page) } }
 
@@ -264,6 +267,99 @@ class PdfTextExtractorTest {
         assertEquals(1, pages[1].shapes.size)
         assertEquals(numbers[0], pages[1].shapes.pictures.single())
         assertFalse(pages[0].shapes.coversPage(612f, 792f))
+    }
+
+    @Test
+    fun theWordsOfALineHaveTheirPlaces() {
+        val file =
+            TestPdfs.create(context, temp.newFile("words.pdf")) { document ->
+                TestPdfs.page(document, listOf(Line("Un premier paragraphe en caractères normaux.", TestPdfs.body, 11f, 72f, 660f)))
+            }
+        val line = extract(file).pages.single().lines.single()
+        val words = line.words
+        // Two edges a word, in the order of the words.
+        assertEquals(2 * 6, words.size)
+        assertEquals(line.x, words[0], 0.01f)
+        assertEquals(line.x + line.width, words[11], 0.01f)
+        for (k in 0 until 6) assertTrue(words[2 * k] < words[2 * k + 1])
+        for (k in 1 until 6) assertTrue(words[2 * k] > words[2 * k - 1])
+        // "paragraphe" and "caractères" are the longest words, "Un" and "en" the shortest.
+        val widths = (0 until 6).map { words[2 * it + 1] - words[2 * it] }
+        assertEquals(setOf(2, 4), widths.indices.sortedByDescending { widths[it] }.take(2).toSet())
+        assertEquals(setOf(0, 3), widths.indices.sortedBy { widths[it] }.take(2).toSet())
+    }
+
+    @Test
+    fun theInkMasksOfAScannedSheetAreNotPictures() {
+        val file =
+            TestPdfs.create(context, temp.newFile("masks.pdf")) { document ->
+                fun mask() = TestPdfs.grayPicture(document).also { it.cosObject.setBoolean(com.tom_roush.pdfbox.cos.COSName.getPDFName("ImageMask"), true) }
+                // A sheet as a scanner that parts the ink from the paper writes it: the picture of the sheet, then masks that
+                // paint its text over it, and the text a machine read.
+                val scanned = PDPage(PDRectangle.LETTER)
+                document.addPage(scanned)
+                val sheet = TestPdfs.grayPicture(document)
+                val first = mask()
+                val second = mask()
+                PDPageContentStream(document, scanned).use { stream ->
+                    stream.drawImage(sheet, 0f, 0f, 612f, 792f)
+                    stream.drawImage(first, 72f, 600f, 400f, 120f)
+                    stream.drawImage(second, 72f, 300f, 300f, 200f)
+                    stream.beginText()
+                    // Written without being painted: the text of a scan.
+                    stream.setRenderingMode(com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode.NEITHER)
+                    stream.setFont(TestPdfs.body, 11f)
+                    stream.newLineAtOffset(72f, 700f)
+                    stream.showText("Le texte de la feuille, lu par une machine.")
+                    stream.endText()
+                }
+                // A page born digital on a picture that covers it, with a mask drawn on it: a drawing in one colour, a picture
+                // like another, and text that the file prints.
+                val digital = PDPage(PDRectangle.LETTER)
+                document.addPage(digital)
+                val ground = TestPdfs.grayPicture(document)
+                val drawing = mask()
+                PDPageContentStream(document, digital).use { stream ->
+                    stream.drawImage(ground, 0f, 0f, 612f, 792f)
+                    stream.beginText()
+                    stream.setFont(TestPdfs.body, 11f)
+                    stream.newLineAtOffset(72f, 700f)
+                    stream.showText("Une page de texte avec un dessin au trait.")
+                    stream.endText()
+                    stream.drawImage(drawing, 100f, 300f, 200f, 120f)
+                }
+            }
+        val pages = extract(file).pages
+        // The scanned sheet: one picture, the sheet itself, and text that is marked as read from it.
+        val shapes = pages[0].shapes
+        assertEquals(1, (0 until shapes.size).count { shapes.kinds[it] == PdfShapes.PICTURE })
+        assertTrue(shapes.coversPage(612f, 792f))
+        assertEquals(1, shapes.pictures.size)
+        assertTrue(pages[0].lines.single().hidden)
+        // The other page keeps its drawing, and its text is its own.
+        val drawn = pages[1].shapes
+        assertEquals(2, drawn.size)
+        assertTrue((0 until 2).all { drawn.kinds[it] == PdfShapes.PICTURE })
+        assertEquals(200f, drawn.width(1), 0.01f)
+        assertFalse(pages[1].lines.single().hidden)
+    }
+
+    @Test
+    fun aLineThatIsOnlyASoftHyphenDoesNotLoseThePage() {
+        val file =
+            TestPdfs.create(context, temp.newFile("soft.pdf")) { document ->
+                TestPdfs.page(
+                    document,
+                    listOf(
+                        Line("Une ligne de texte avant le trait.", TestPdfs.body, 11f, 72f, 700f),
+                        Line(SOFT_HYPHEN, TestPdfs.body, 11f, 72f, 660f),
+                        Line("Une ligne de texte après le trait.", TestPdfs.body, 11f, 72f, 620f),
+                    ),
+                )
+            }
+        val lines = extract(file).pages.single().lines
+        assertTrue(lines.any { it.text.startsWith("Une ligne de texte avant") })
+        assertTrue(lines.any { it.text.startsWith("Une ligne de texte après") })
     }
 
     @Test

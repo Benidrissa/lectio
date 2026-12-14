@@ -36,6 +36,9 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
     private var count = 0
     private var names = IntArray(16)
     private var pictureCount = 0
+
+    // For each picture, in their order: it is a stencil (one bit a pixel, painted in the colour in force).
+    private var stencils = BooleanArray(16)
     private var inks = 0
     private var tints = 0
     private var crowded = false
@@ -58,6 +61,7 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
     private var originX = 0f
     private var originY = 0f
     private var pageHeight = 0f
+    private var pageWidth = 0f
 
     // The path being built, as its box in page space.
     private var minX = Float.MAX_VALUE
@@ -182,6 +186,7 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
             originX = box.lowerLeftX
             originY = box.lowerLeftY
             pageHeight = box.height
+            pageWidth = box.width
             active = page.rotation % 360 == 0 && pageHeight > 0f
         }
     }
@@ -190,8 +195,9 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
      * What the page drew. A page that is one big drawing (thousands of strokes) is marked as crowded: its strokes say nothing about
      * formulas, and those that were not kept one by one come as a single box, which still says where the drawing is.
      */
-    fun end(): PdfShapes {
+    fun end(dropMasks: Boolean = false): PdfShapes {
         active = false
+        if (dropMasks) dropScanMasks()
         val spilled = spillLeft <= spillRight && spillTop <= spillBottom
         if (count == 0 && !spilled) return PdfShapes.NONE
         val total = count + if (spilled) 1 else 0
@@ -207,6 +213,52 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
             outKinds[count] = PdfShapes.PATH
         }
         return PdfShapes(outBoxes, outTones, outKinds, crowded, names.copyOf(pictureCount))
+    }
+
+    /**
+     * A scanner that separates the ink from the paper writes a page as one picture of the sheet and, over it, stencils that paint
+     * its text and its line work in their colours. Those stencils are the text of the page, not pictures set in it: taken for
+     * pictures they make a figure of every paragraph. On a page that one picture covers they are left out. (Asked for only for a
+     * page whose text is the unseen text of a scan: a mask drawn on a page born digital is a drawing in one colour.)
+     */
+    private fun dropScanMasks() {
+        if (pictureCount < 2 || !(pageWidth > 0f) || !(pageHeight > 0f)) return
+        var any = false
+        var covered = false
+        var picture = 0
+        for (i in 0 until count) {
+            if (kinds[i] != PdfShapes.PICTURE) continue
+            if (stencils[picture]) {
+                any = true
+            } else if (boxes[4 * i + 2] >= WHOLE_PAGE * pageWidth && boxes[4 * i + 3] >= WHOLE_PAGE * pageHeight) {
+                covered = true
+            }
+            picture++
+        }
+        if (!any || !covered) return
+        var kept = 0
+        var keptPictures = 0
+        picture = 0
+        for (i in 0 until count) {
+            val isPicture = kinds[i] == PdfShapes.PICTURE
+            val drop = isPicture && stencils[picture]
+            if (!drop) {
+                if (kept != i) {
+                    System.arraycopy(boxes, 4 * i, boxes, 4 * kept, 4)
+                    tones[kept] = tones[i]
+                    kinds[kept] = kinds[i]
+                }
+                if (isPicture) {
+                    names[keptPictures] = names[picture]
+                    stencils[keptPictures] = false
+                    keptPictures++
+                }
+                kept++
+            }
+            if (isPicture) picture++
+        }
+        count = kept
+        pictureCount = keptPictures
     }
 
     // --- paths ---
@@ -328,8 +380,19 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
     private fun picture(operands: List<COSBase>): Boolean {
         val name = operands.firstOrNull() as? COSName ?: return false
         if (engine.resources?.isImageXObject(name) != true) return false
-        pictureHere(numberOf(name))
+        pictureHere(numberOf(name), isStencil(name))
         return true
+    }
+
+    /** True when the picture called [name] is a stencil: a mask of one bit a pixel, through which the colour in force is painted. */
+    private fun isStencil(name: COSName): Boolean {
+        var stencil = false
+        quietly {
+            val all = resolve(engine.resources?.cosObject?.getDictionaryObject(COSName.XOBJECT)) as? COSDictionary
+            val picture = resolve(all?.getItem(name)) as? COSDictionary
+            stencil = picture?.getBoolean(IMAGE_MASK, false) == true
+        }
+        return stencil
     }
 
     /**
@@ -347,7 +410,7 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
     }
 
     /** A picture fills the unit square of the matrix in force; what the clipping lets through of it is noted. */
-    private fun pictureHere(number: Int = 0) {
+    private fun pictureHere(number: Int = 0, stencil: Boolean = false) {
         if (!active) return
         var left = Float.MAX_VALUE
         var right = -Float.MAX_VALUE
@@ -372,7 +435,11 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
         val before = count
         add(left - originX, pageHeight - (high - originY), right - left, high - low, 1f, PdfShapes.PICTURE)
         if (count > before) {
-            if (pictureCount == names.size) names = names.copyOf(names.size * 2)
+            if (pictureCount == names.size) {
+                names = names.copyOf(names.size * 2)
+                stencils = stencils.copyOf(stencils.size * 2)
+            }
+            stencils[pictureCount] = stencil
             names[pictureCount++] = number
         }
     }
@@ -549,6 +616,10 @@ internal class PdfShapeTracker(private val engine: PDFStreamEngine) {
     }
 
     private companion object {
+        val IMAGE_MASK: COSName = COSName.getPDFName("ImageMask")
+
+        /** The share of a page that the picture of a scanned sheet covers. */
+        const val WHOLE_PAGE = 0.9f
         const val GRAY = 0
         const val RGB = 1
         const val CMYK = 2

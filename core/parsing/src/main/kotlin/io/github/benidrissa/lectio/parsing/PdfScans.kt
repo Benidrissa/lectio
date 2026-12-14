@@ -21,7 +21,7 @@ internal object PdfScans {
         if (pages.isEmpty()) return pages
         val scan = BooleanArray(pages.size) { isScan(pages[it]) }
         if (scan.none { it }) return pages
-        val own = FloatArray(pages.size) { if (scan[it]) runningSize(pages[it]) else 0f }
+        val own = FloatArray(pages.size) { if (scan[it]) runningSize(pages[it]).takeIf { size -> size > 0f } ?: laidOutSize(pages[it]) else 0f }
         val target = documentSize(pages, scan, own) ?: return pages
         var changed = false
         val out =
@@ -69,6 +69,21 @@ internal object PdfScans {
         if (lines < MIN_LINES) return 0f
         val best = chars.maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { -it.key }) ?: return 0f
         if (best.value < PREVAILS * total) return 0f
+        return best.key / 2f
+    }
+
+    /**
+     * A page laid out from its picture ([PdfPage.laidOut]) says its size even when it has next to no running text (a page of
+     * exercises): its lines of text were all brought to the size of the page there. 0 for any other page.
+     */
+    private fun laidOutSize(page: PdfPage): Float {
+        if (!page.laidOut) return 0f
+        val chars = HashMap<Int, Int>()
+        for (line in page.lines) {
+            if (line.figure != null || line.apart || !line.fontSize.isFinite() || line.fontSize <= 0f) continue
+            chars.merge(key(line.fontSize), line.text.length, Int::plus)
+        }
+        val best = chars.maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { -it.key }) ?: return 0f
         return best.key / 2f
     }
 
@@ -126,7 +141,7 @@ internal object PdfScans {
                 out.add(line)
             }
         }
-        return if (changed) PdfPage(page.number, page.width, page.height, out, page.shapes) else page
+        return if (changed) PdfPage(page.number, page.width, page.height, out, page.shapes, page.laidOut) else page
     }
 
     /** True when [other] is a line of running text in the page's own size set right above or right under [line], in its column. */

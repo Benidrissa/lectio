@@ -1272,7 +1272,82 @@ livres publiés, et pas tous ; son image la plus grande fait environ 500 points 
 garde sa page 1 pour couverture, même blanche, jusqu'à ce qu'on la change. Rien de cela n'a tourné sur un téléphone, et la
 recherche n'a été essayée contre le vrai catalogue que depuis un ordinateur, avec cinq livres connus.
 
-## 31. Ce que cette version ne fait pas
+## 31. Livres numérisés de mathématiques : la page est remise en page depuis son image
+
+Un manuel de mathématiques numérisé arrive avec un texte lu par une machine qui connaît les mots, pas les formules. « 10³ »
+devient « 10° » ou « 103 », « ÷ » devient « + », une fraction devient deux nombres sur deux lignes ; les items d'un exercice
+posés sur quatre colonnes sont lus en travers, d'un seul trait ; un dessin est lu comme un mot ou deux qui ne veulent rien dire.
+Affichée comme du texte, une telle page est fausse, et rien ne le signale. Sur le livre qui a servi d'exemple (392 pages, un
+manuel de sixième), l'import donnait soit ce texte faux, soit la page entière en une seule image, sans aucun texte : les
+calques que le scanner pose sur la feuille pour y peindre l'encre du texte étaient pris pour des figures.
+
+**Ce qui est fait.** L'image de la page ne peut pas être fausse : la page est donc découpée depuis son encre (`PageCut`,
+core/parsing). Le papier, et la teinte pâle d'un encadré, est le ton que la plus grande part de la page a ; le reste est de
+l'encre. Des rangées séparées par un blanc, puis des colonnes séparées par un blanc large, donnent les cellules de la page dans
+l'ordre où on les lit : la ligne qui ouvre un exercice, puis ses items, colonne par colonne. Chaque cellule est alors l'une de
+trois choses :
+- du **texte**, quand chaque ligne que la machine y a lue est faite de mots (un nombre peut s'y trouver) : elle est lue comme
+  du texte, remise en page à la largeur de l'écran, et ce qui n'est pas sûr dans une ligne de mots (une expression, une
+  fraction) y est montré à sa place comme le morceau de la page ;
+- un **morceau de la page** montré comme il est imprimé, à l'encre du texte et à sa taille : une expression, les items d'un
+  exercice côte à côte (les colonnes d'une grille gardent leurs rangées alignées et passent à la ligne quand l'écran est
+  étroit), les étapes d'un calcul l'une sous l'autre ;
+- une **image** : un dessin, une photographie, la barre de titre d'un encadré, un tableau tracé au trait, gardés entiers.
+
+Rien n'est reconnu et rien n'est deviné : une cellule qui n'est pas sûrement du texte est montrée, pas lue. C'est la règle des
+formules (voir 24) étendue à la page entière. Le lecteur n'a pas changé : il savait déjà dessiner un morceau de page dans une
+phrase, à l'encre du thème, et une figure.
+
+**Ce qui décide qu'un mot est sûr.** Sa forme (des lettres, ou un nombre simple ; une lettre seule qui n'est pas un mot, une
+majuscule au milieu d'un mot, la même lettre trois fois de suite sont des erreurs de lecture) et l'encre : un mot posé là où
+l'encre est bien plus haute que ses caractères a été lu sur un dessin ou sur une fraction. Un nombre voisin d'un signe mal lu
+part avec lui : l'expression entière est montrée. Une ligne faite surtout de mots, avec une expression au milieu, reste une
+phrase ; une ligne sans vrais mots est un morceau de page. Les courtes pièces posées côte à côte sur une ligne (les items d'un
+exercice) sont toujours montrées telles quelles : la lettre qui nomme chacune est ce que la machine lit le plus mal.
+
+**Les encadrés, les tableaux, les dessins.** Un encadré teinté est un bloc de la page, découpé à son tour de l'intérieur ; son
+cadre et ses filets sont écartés, sa barre de titre est une image. Des filets qui se croisent, trois dans un sens et deux
+dans l'autre au moins, sont un tableau : il est gardé entier, en image. Un trait seul, ou deux qui se rencontrent, restent de
+l'encre : la droite graduée d'un exercice et les axes d'un graphique sont des dessins. Un dessin posé dans un bloc de texte
+(un personnage et sa bulle dans le coin d'un encadré) ne s'en sépare ni par une rangée ni par une colonne blanche : l'encre
+dont aucun mot ne rend compte est retirée de la page comme une image à part, avec les mots imprimés dedans, et le reste est
+découpé de nouveau comme du texte.
+
+**Quelles pages.** Seulement les pages qui sont une image d'elles-mêmes et dont le texte a été lu par une machine : celui que
+le fichier écrit sans le peindre par-dessus l'image, ou celui que Lectio a lu lui-même. Le texte qu'un fichier imprime sur une
+image de fond (une diapositive sur une photographie) est juste tel quel, et n'est jamais touché. Et seulement quand il le
+faut : une page dont le texte se lit bien est laissée à ce qui lit ces pages, avec ses figures et leurs légendes (voir 26).
+Enfin, rien de ce que la machine a lu ne doit disparaître sans être montré : si des mots ne se retrouvent ni dans le texte
+rendu ni dans un morceau ou une image montrés (des caractères trop pâles pour compter comme de l'encre), le découpage a manqué
+une partie de la page, et la page est laissée telle qu'elle a été lue. Mais un livre dont la plupart des pages ont dû être remises en page l'est d'un bout à
+l'autre, pour que ses bandeaux, ses encadrés et ses listes soient traités partout de la même façon. Une page qui n'est qu'une
+image (l'ouverture d'un chapitre) reste montrée entière. La taille du texte de la page est mesurée sur son encre : celle
+qu'annonce la couche de texte est fausse d'un tiers d'une page à l'autre dans certains livres, et toutes les mesures du
+découpage se comptent en tailles du texte.
+
+**Trois défauts corrigés au passage.** L'import d'un tel fichier manquait de mémoire : chaque page y porte sa propre police
+invisible, avec une table de 65 536 caractères, et l'import les gardait toutes (plus de 4 Go pour 392 pages ; il passe
+maintenant avec la mémoire d'un téléphone). Les calques d'encre d'une numérisation ne sont plus pris pour des images (sur une
+page née numérique, un tel calque reste un dessin). Et le
+papier jauni d'un vieux livre est du papier : les seuils se comptent à partir du ton de la feuille, pas du blanc.
+
+**Ce qui a été mesuré.** Le livre d'exemple entier passe : 392 pages, toutes remises en page sauf les 21 qui ne sont qu'une
+image (la couverture, les ouvertures de chapitre), 190 titres au lieu de 680 (les énoncés numérotés des exercices n'en sont
+plus). Un second manuel numérisé, sur papier jauni, passe de même. Une vingtaine de pages ont été relues une à une sur un
+écran simulé, pas le livre entier. L'analyse coûte environ 70 ms par page sur un ordinateur : compter une à trois minutes de
+plus à l'import d'un livre de 400 pages sur un téléphone.
+
+**Limites connues.** Un livre importé avant cette version garde son ancien rendu : il faut l'importer de nouveau. Les mots
+restent ceux que la machine a lus : une faute de lecture dans un mot (« rn » lu « m ») reste, et un mot lu sur le bord
+d'un dessin peut rester dans le texte. Un bloc où texte et dessin s'emboîtent trop est montré entier, en image, donc en petit
+sur un téléphone ; une touche l'ouvre dans la visionneuse. Les bandeaux de section sont des images : ils ne sont pas des
+titres dans la table des matières, qui se fait avec les titres imprimés en capitales (ceux des exercices, par exemple). Les items d'un
+exercice sont lus colonne par colonne. La voix ne lit pas un morceau de page, la recherche ne trouve pas ce qu'il montre, et
+une traduction le garde tel quel. Rien de tout cela n'a encore tourné sur un téléphone : le rendu a été vérifié sur un écran
+simulé à partir des blocs que l'import produit, et le tracé des morceaux de page par le lecteur est celui des formules et des
+figures, inchangé.
+
+## 32. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

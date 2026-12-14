@@ -320,6 +320,14 @@ internal class PdfStructurer(
                 i++
                 continue
             }
+            if (l.apart) {
+                // Pieces of a scanned page set side by side (the items of an exercise, the steps of a calculation): a block of
+                // their own, as the page prints them.
+                closeMain()
+                out.add(PBlock(BlockKind.PARAGRAPH, l.text, l.pageNo, size = l.size, clips = l.clips))
+                i++
+                continue
+            }
             if (l.isTable) {
                 tableCount++
                 val table = PBlock(BlockKind.TABLE, l.tableText.orEmpty(), l.pageNo, figure = l.tableClip)
@@ -366,7 +374,7 @@ internal class PdfStructurer(
             }
             val next = nextLine(lines, i)
             // A formula on a line of its own is never a title, whatever stands around it.
-            val head = if (l.display) null else autoHeading(l, prev, next)
+            val head = if (l.display || l.joins) null else autoHeading(l, prev, next)
             if (head != null) {
                 i = emitHeading(lines, i, head, 0)
                 continue
@@ -422,7 +430,9 @@ internal class PdfStructurer(
             val after = gapAfter(l, next)
             if (numbering.lettered) {
                 if (styled && alone) return Head(HeadKind.NUMBER, numbering.depth)
-            } else if (styled || (!outlineMode && alone && after && !(last == ':' && next?.mono == true))) {
+            } else if (styled || (!outlineMode && alone && after && !l.laidOut && !(last == ':' && next?.mono == true))) {
+                // (On a scanned page laid out from its picture every block stands alone, and a line that opens with a number is
+                // the statement of an exercise far more often than the title of a section.)
                 // "1. Type the three lines below, then run them:" above a listing is a step of an exercise.
                 return Head(HeadKind.NUMBER, numbering.depth)
             }
@@ -457,7 +467,7 @@ internal class PdfStructurer(
                 i++
                 continue
             }
-            if (n.isTable || n.footnote || n.display || n.figure != null || outlineLevels.containsKey(n)) break
+            if (n.isTable || n.footnote || n.display || n.figure != null || n.opens || n.apart || outlineLevels.containsKey(n)) break
             val sameStyle = abs(n.size - first.size) <= 1.1f && n.bold == first.bold
             val close = n.pageIdx == first.pageIdx && n.y - lines[i - 1].y <= 1.5f * stats.pitchFor(first.size)
             val previousText = text.toString()
@@ -545,6 +555,12 @@ internal class PdfStructurer(
             mainPara = startPara(BlockKind.FORMULA, l, stream, geo)
             return
         }
+        if (l.joins && current != null && (current.kind == BlockKind.PARAGRAPH || current.kind == BlockKind.LIST_ITEM || current.kind == BlockKind.CAPTION)) {
+            // On a page laid out from its picture, the lines of one cell are one block: where they stand says nothing more
+            // (the lines of a caption are centred, those of an item hang under its letter).
+            append(current, text, l, geo)
+            return
+        }
         // Captions, formulas and list items open their own paragraph; references are entries.
         val caption = PdfRules.captionStart(text)?.takeIf { c -> isCaption(c, l, prev, current, geo) }
         if (caption != null && !inReferences) {
@@ -584,7 +600,7 @@ internal class PdfStructurer(
             }
             return
         }
-        if (current != null && continues(current, l, geo, stream)) {
+        if (current != null && !l.opens && continues(current, l, geo, stream)) {
             append(current, text, l, geo)
             return
         }

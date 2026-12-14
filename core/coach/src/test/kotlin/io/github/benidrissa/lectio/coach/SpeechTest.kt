@@ -277,4 +277,27 @@ class SpeechTest {
         assertEquals(alone, batched.map { it.text })
         assertTrue(batched.size > 400)
     }
+
+    @Test
+    fun aParagraphThatIsOnlyPiecesOfThePageIsPassedOverAndASentenceAroundOneIsRead() {
+        // A scanned page laid out from its picture: the items of an exercise are pieces of the page, an expression in a sentence too.
+        val mark = io.github.benidrissa.lectio.model.CLIP_MARK
+        val clip = io.github.benidrissa.lectio.model.PageClip(3, 40f, 100f, 80f, 12f, 10f)
+        val pieces = "$mark $mark"
+        val sentence = "La valeur de $mark dépend de l'ordre des opérations."
+        val scanned =
+            doc {
+                p("Écris chaque produit avec des puissances.") // 0
+                p(pieces, listOf(TextSpan(0, mark.length, SpanKind.CLIP, clip = clip), TextSpan(mark.length + 1, pieces.length, SpanKind.CLIP, clip = clip))) // 1
+                p(sentence, listOf(TextSpan(sentence.indexOf(mark), sentence.indexOf(mark) + mark.length, SpanKind.CLIP, clip = clip))) // 2
+            }
+        val items = coach.speech(scanned, "fr", false, emptyList(), 0)
+        assertEquals(listOf("Écris chaque produit avec des puissances."), items.filter { it.block == 0 }.map { it.text })
+        // Nothing is said of what is only shown: no blank utterance, no sign read aloud.
+        assertTrue(items.none { it.block == 1 })
+        val said = items.single { it.block == 2 }.text
+        assertFalse(said.contains(mark))
+        assertTrue(said.startsWith("La valeur de") && said.endsWith("dépend de l'ordre des opérations."))
+        assertTrue(items.none { it.text.isBlank() && it.kind == SpeechKind.TEXT })
+    }
 }

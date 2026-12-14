@@ -9,8 +9,10 @@ import io.github.benidrissa.lectio.model.ImportError
 import io.github.benidrissa.lectio.model.ImportProgress
 import io.github.benidrissa.lectio.model.ImportStage
 import io.github.benidrissa.lectio.model.ImportWarning
+import io.github.benidrissa.lectio.model.PageClip
 import io.github.benidrissa.lectio.model.PdfPage
 import io.github.benidrissa.lectio.model.PdfShapes
+import io.github.benidrissa.lectio.model.PdfTextLine
 import io.github.benidrissa.lectio.model.SourceKind
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -373,11 +375,11 @@ class PdfImportTest {
         val harness = Harness(context, parsers = parsers, raster = raster, ocr = FakeOcr(recognised))
         harness.run(harness.importer.importUri(uri(file))).done()
 
-        // Each page is looked at once, from the picture drawn for the recognition, reduced to a few hundred pixels.
+        // Each page is looked at once, from the picture drawn for the recognition, reduced to two pixels a point.
         assertEquals(listOf(0, 1, 0), raster.rendered.toList())
         assertEquals(2, parsers.pictureCalls.size)
         val call = parsers.pictureCalls[0]
-        assertTrue("width ${call.width}", call.width in 639..640)
+        assertTrue("width ${call.width}", call.width in 1223..1224)
         assertEquals(call.width * call.height, call.pixels)
         // What is looked at is the page with the text just read and the one picture it is.
         assertEquals(listOf("Texte reconnu de la page 1", "Seconde ligne reconnue ici"), call.page.lines.map { it.text })
@@ -392,7 +394,7 @@ class PdfImportTest {
     }
 
     @Test
-    fun aPageOfTextThatIsAPictureOfItselfIsDrawnSmallAndLookedAtToo() {
+    fun aPageOfTextThatIsAPictureOfItselfIsDrawnAndLookedAtToo() {
         // A scanned book that came with a layer of text: every page has its text and one picture that covers it.
         val file =
             TestPdfs.create(context, temp.newFile("layered.pdf")) { document ->
@@ -408,12 +410,81 @@ class PdfImportTest {
 
         assertEquals(DocFormat.PDF, info.format)
         assertEquals("no page needs the engine", 0, ocr.created)
-        // Pages 1 and 3 are drawn about 640 pixels wide; page 2 says by itself what it draws. Then the cover.
+        // Pages 1 and 3 are drawn two pixels a point (what laying a page out from its picture takes); page 2 says by itself what
+        // it draws. Then the cover.
         assertEquals(listOf(0, 2, 0), raster.rendered.toList())
-        assertEquals(640f / 612f, raster.scales[0], 0.001f)
+        assertEquals(2f, raster.scales[0], 0.001f)
         assertEquals(listOf(1, 3), parsers.pictureCalls.map { it.page.number })
-        assertTrue(parsers.pictureCalls.all { it.width in 639..640 && it.page.lines.size == 1 })
+        assertTrue(parsers.pictureCalls.all { it.width in 1223..1224 && it.page.lines.size == 1 })
+        // The words of the lines come with their places: laying the page out needs them.
+        assertTrue(parsers.pictureCalls.all { call -> call.page.lines.single().let { it.words.size == 2 * it.text.split(' ').size } })
         assertEquals(3, parsers.pdfCalls.single().pages.size)
+    }
+
+    @Test
+    fun aPageLaidOutFromItsPictureKeepsThatLayout() {
+        // A book with its layer of text: page 1 comes back laid out from its picture, page 2 with that layout set aside.
+        val file =
+            TestPdfs.create(context, temp.newFile("laid.pdf")) { document ->
+                TestPdfs.page(document, listOf(Line("Une page numérisée avec sa couche de texte bien lisible.", TestPdfs.body, 11f, 72f, 700f)), wholePage = true)
+                TestPdfs.page(document, listOf(Line("Une autre page numérisée avec sa couche de texte.", TestPdfs.body, 11f, 72f, 700f)), wholePage = true)
+            }
+        val piece = PageClip(1, 72f, 80f, 200f, 30f, 10f)
+        val again = listOf(PdfTextLine("\uFFFC", 72f, 80f, 200f, 30f, 10f, clips = listOf(piece), opens = true, apart = true))
+        val parsers = FakeParsers()
+        parsers.pictures = { page, _, _, _ ->
+            if (page.number == 1) {
+                PdfPage(page.number, page.width, page.height, again, page.shapes, laidOut = true)
+            } else {
+                PdfPage(page.number, page.width, page.height, page.lines, page.shapes, relaid = again)
+            }
+        }
+        val harness = Harness(context, parsers = parsers, raster = FakeRaster(pages = 2), ocr = FakeOcr(recognised))
+        harness.run(harness.importer.importUri(uri(file))).done()
+        val pages = parsers.pdfCalls.single().pages
+        assertTrue(pages[0].laidOut)
+        assertEquals(again, pages[0].lines)
+        assertFalse(pages[1].laidOut)
+        assertEquals(again, pages[1].relaid)
+        assertEquals("Une autre page numérisée avec sa couche de texte.", pages[1].lines.single().text)
+    }
+
+    @Test
+    fun aScannedPageLaidOutFromItsPictureKeepsThatLayoutAndTheSizeOfItsPieces() {
+        // A scan from end to end, read by the engine: page 1 comes back laid out, page 2 with its layout set aside.
+        val file = TestPdfs.scan(context, temp.newFile("laid-scan.pdf"), pages = 2)
+        val parsers = FakeParsers()
+        parsers.pictures = { page, _, _, _ ->
+            val text = page.lines.first()
+            val piece = PageClip(page.number, 30f, 100f, 200f, 30f, 9f)
+            val again =
+                listOf(
+                    text.copy(opens = true),
+                    PdfTextLine("\uFFFC", 30f, 100f, 200f, 30f, 9f, clips = listOf(piece), opens = true, apart = true),
+                )
+            if (page.number == 1) {
+                PdfPage(page.number, page.width, page.height, again, page.shapes, laidOut = true)
+            } else {
+                PdfPage(page.number, page.width, page.height, page.lines, page.shapes, relaid = again)
+            }
+        }
+        val harness = Harness(context, parsers = parsers, raster = FakeRaster(pages = 2), ocr = FakeOcr(recognised))
+        harness.run(harness.importer.importUri(uri(file))).done()
+        val pages = parsers.pdfCalls.single().pages
+        // The lines the engine read came to the layout with their baseline, which stands above the bottom of their box.
+        val seen = parsers.pictureCalls[0].page.lines[0]
+        assertTrue(seen.baseline < seen.height)
+        assertTrue(pages[0].laidOut)
+        assertEquals(2, pages[0].lines.size)
+        assertEquals("Texte reconnu de la page 1", pages[0].lines[0].text)
+        assertTrue(pages[0].lines[0].opens)
+        // The piece of the page keeps the size its page is printed in, whatever size the text of the document is given.
+        assertEquals(9f, pages[0].lines[1].clips.single().textSize, 0.001f)
+        assertEquals(9f, pages[0].lines[1].fontSize, 0.001f)
+        assertFalse(pages[1].laidOut)
+        assertEquals(listOf("Texte reconnu de la page 2", "Seconde ligne reconnue ici"), pages[1].lines.map { it.text })
+        assertEquals(2, pages[1].relaid?.size)
+        assertEquals(pages[1].lines[0].fontSize, pages[1].relaid!![0].fontSize, 0.001f)
     }
 
     @Test
