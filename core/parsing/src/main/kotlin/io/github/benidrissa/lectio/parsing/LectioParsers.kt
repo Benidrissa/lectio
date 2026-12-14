@@ -32,16 +32,29 @@ class LectioParsers : DocumentParsers {
         structurePdf(pages, title, author, emptyList())
 
     override fun structurePdf(pages: List<PdfPage>, title: String?, author: String?, outline: List<PdfOutlineEntry>): ParsedDocument =
-        guarded { PdfStructurer(PdfScans.level(pages), title, author, outline).run() }
+        guarded { PdfStructurer(PdfScans.level(PageCut.settle(pages)), title, author, outline).run() }
 
-    override fun findPictures(page: PdfPage, pixels: IntArray, width: Int, height: Int): PdfPage =
-        try {
-            PagePictures.find(page, pixels, width, height)
+    override fun findPictures(page: PdfPage, pixels: IntArray, width: Int, height: Int): PdfPage {
+        val seen =
+            try {
+                PagePictures.find(page, pixels, width, height)
+            } catch (e: RuntimeException) {
+                page
+            } catch (e: OutOfMemoryError) {
+                page
+            }
+        // A page whose text cannot be shown as a machine read it is laid out again from its picture. Whatever goes wrong
+        // there, the page keeps the pictures just found.
+        return try {
+            PageCut.find(seen, pixels, width, height)
         } catch (e: RuntimeException) {
-            page
+            seen
         } catch (e: OutOfMemoryError) {
-            page
+            seen
+        } catch (e: StackOverflowError) {
+            seen
         }
+    }
 
     /** Meta tags useful to find the full text of a scholarly page: citation_pdf_url, citation_doi, citation_title... */
     fun scholarlyMeta(html: String, baseUrl: String?): Map<String, String> =

@@ -58,6 +58,18 @@ internal class Ln(
 
     /** The first line of a caption that has no figure on its page: [captionLines] are its lines, this one included. */
     var captionOnly = false
+
+    /** A line of a scanned page laid out from its picture (see [PageCut]): what it is was settled there. */
+    var laidOut = false
+
+    /** On such a page: the line opens a block; it never goes on from the line before. */
+    var opens = false
+
+    /** On such a page: the line is a block by itself (pieces of the page set side by side). */
+    var apart = false
+
+    /** On such a page: the line goes on from the one before it, in the same block. */
+    var joins = false
     val isTable: Boolean get() = tableText != null
     val words: Int by lazy(LazyThreadSafetyMode.NONE) { TextUtil.wordCount(text) }
 }
@@ -68,6 +80,8 @@ internal enum class Listing { NONE, TOC, INDEX }
 internal class Stream(val id: Int, val lines: List<Ln>, val side: Boolean)
 
 internal class Pg(val idx: Int, val number: Int, val width: Float, val height: Float, val lines: List<Ln>) {
+    /** A scanned page laid out from its picture: its lines are in the order they are read, in one flow. */
+    var laidOut = false
     var streams: List<Stream> = emptyList()
     var complex = false
     var listing = Listing.NONE
@@ -90,11 +104,18 @@ internal class PdfStats(val bodySize: Float, val pitch: Float) {
 internal object PdfLayout {
     fun prepare(pagesIn: List<PdfPage>): List<Pg> {
         val out = ArrayList<Pg>(pagesIn.size)
+        // A scanned page laid out from its picture has its figures and its pieces already: nothing more is sought on it.
+        val sought = if (pagesIn.none { it.laidOut }) pagesIn else pagesIn.map { if (it.laidOut) PdfPage(it.number, it.width, it.height, emptyList()) else it }
         // The tables of every page, from the grids the pages draw; then the figures, which leave the tables alone.
-        val tablesByPage = PdfTables.all(pagesIn, PdfFigures.bodySize(pagesIn))
+        val tablesByPage = PdfTables.all(sought, PdfFigures.bodySize(sought))
         // The figures of every page: the pieces of the pages that are shown as they are printed, with the lines printed in them.
-        val figuresByPage = PdfFigures.all(pagesIn, tablesByPage)
+        val figuresByPage = PdfFigures.all(sought, tablesByPage)
+        val pieceSize = pieceSize(pagesIn)
         pagesIn.forEachIndexed { idx, page ->
+            if (page.laidOut) {
+                out.add(laidOut(idx, page, pieceSize))
+                return@forEachIndexed
+            }
             val lines = ArrayList<Ln>(page.lines.size)
             val figures = figuresByPage[idx]
             // A grid that a caption calls a figure is left to the figures. When one shows it, the words of its cells are in that
@@ -245,6 +266,67 @@ internal object PdfLayout {
         dropMonoOfTypedDocuments(out)
         dropRepeatedDrawings(out)
         return out
+    }
+
+    /**
+     * The size of the text of the scanned pages laid out from their pictures: each page measured its own, to half a point or so,
+     * and the pieces of a book set in one size must all be shown at one scale. The one most pages gave.
+     */
+    private fun pieceSize(pages: List<PdfPage>): Float {
+        val sizes = ArrayList<Float>()
+        for (page in pages) {
+            if (!page.laidOut) continue
+            val first = page.lines.firstNotNullOfOrNull { line -> line.figure ?: line.clips.firstOrNull() } ?: continue
+            sizes.add(first.textSize)
+        }
+        if (sizes.isEmpty()) return 0f
+        sizes.sort()
+        return sizes[sizes.size / 2]
+    }
+
+    /** The lines of a page laid out from its picture, as it gave them: in order, each with its pieces of the page. */
+    private fun laidOut(idx: Int, page: PdfPage, pieceSize: Float): Pg {
+        // (A page that measured a size plainly other than the book's is a page set, or scanned, at another size: it keeps it.)
+        fun sized(clip: PageClip): PageClip = if (pieceSize > 0f && abs(clip.textSize - pieceSize) <= 0.1f * pieceSize) clip.copy(textSize = pieceSize) else clip
+        val lines = ArrayList<Ln>(page.lines.size)
+        for (raw in page.lines) {
+            val size = if (raw.fontSize.isFinite() && raw.fontSize > 0f) raw.fontSize else 10f
+            val h = if (raw.height.isFinite() && raw.height > 0f) raw.height else size * 1.2f
+            val figure = raw.figure
+            if (figure != null) {
+                val clip = sized(figure)
+                val ln = Ln(idx, page.number, TextUtil.CLIP.toString(), clip.x, clip.y, clip.width, clip.height, clip.textSize, false, false)
+                ln.figure = clip
+                ln.laidOut = true
+                ln.opens = true
+                ln.apart = true
+                lines.add(ln)
+                continue
+            }
+            var text = TextUtil.cleanPdfText(raw.text)
+            var clips = raw.clips.map { sized(it) }
+            if (clips.isNotEmpty()) {
+                text = TextUtil.spaceClips(text)
+                if (text.count { it == TextUtil.CLIP } != clips.size) {
+                    // The cleaning took one away: without a sure place for each, none is shown.
+                    text = TextUtil.stripClips(text)
+                    clips = emptyList()
+                }
+            } else {
+                text = TextUtil.stripClips(text)
+            }
+            if (text.isEmpty()) continue
+            val ln = Ln(idx, page.number, text, raw.x, raw.y, if (raw.width > 0f) raw.width else text.length * size * 0.5f, h, size, raw.bold, raw.italic)
+            ln.clips = clips
+            ln.laidOut = true
+            ln.opens = raw.opens
+            ln.joins = raw.joins && !raw.opens
+            ln.apart = raw.apart && clips.isNotEmpty()
+            lines.add(ln)
+        }
+        val height = if (page.height.isFinite() && page.height > 0f) page.height else (lines.maxOfOrNull { it.bottom } ?: 0f) + 36f
+        val width = if (page.width.isFinite() && page.width > 0f) page.width else (lines.maxOfOrNull { it.right } ?: 0f) + 36f
+        return Pg(idx, page.number, width, height, lines).also { it.laidOut = true }
     }
 
     /**
@@ -407,7 +489,8 @@ internal object PdfLayout {
                     // The label of a figure or of a table printed at the top of a page ("FIGURE 6.9") has the same shape on every
                     // page that has one, and is no running head for that.
                     // Nor is a table: its text is its rows, and two tables that start alike are two tables.
-                    if (ln.figure != null || ln.captionOnly || ln.isTable || PdfRules.captionStart(ln.text) != null) continue
+                    // Nor are pieces of a scanned page set side by side: the items of the exercise a page opens with.
+                    if (ln.figure != null || ln.captionOnly || ln.isTable || ln.apart || PdfRules.captionStart(ln.text) != null) continue
                     // "42" at the top of a page is the number of the page, unless it is what a program printed: a line of a listing.
                     val folio = PdfRules.isPageNumber(ln.text) && !(ln.mono && besideListing(ln, pg.lines))
                     if (folio || PdfRules.isWatermark(ln.text)) {
@@ -531,6 +614,14 @@ internal object PdfLayout {
             val lines = pg.lines.filter { !it.dropped }
             if (lines.isEmpty()) {
                 pg.streams = emptyList()
+                continue
+            }
+            if (pg.laidOut) {
+                // Laid out from its picture: its lines are in their order already, and they are one flow.
+                for (ln in lines) ln.streamId = streamId
+                pg.streams = listOf(Stream(streamId++, lines, false))
+                pg.listing = Listing.NONE
+                previousListing = Listing.NONE
                 continue
             }
             val raw = splitStreams(pg, lines, stats)

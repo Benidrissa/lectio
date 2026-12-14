@@ -188,8 +188,11 @@ internal class ImportPipeline(
     /** A line as the OCR engine read it, in points. [edges] are the left and right edges of its words, two numbers a word; empty when unknown. */
     private class ScaledLine(val text: String, val x: Float, val y: Float, val width: Float, val height: Float, val confidence: Float, val edges: FloatArray)
 
-    /** [drawn] is what the page prints besides its text, found in its picture (see [picturesOf]). */
-    private class ScaledPage(val number: Int, val width: Float, val height: Float, val lines: List<ScaledLine>, val drawn: PdfShapes)
+    /**
+     * [drawn] is what the page prints besides its text, found in its picture (see [picturesOf]); [laidOut] the page as that
+     * picture laid it out again ([PdfPage.laidOut]), or with that layout set aside ([PdfPage.relaid]).
+     */
+    private class ScaledPage(val number: Int, val width: Float, val height: Float, val lines: List<ScaledLine>, val drawn: PdfShapes, val laidOut: PdfPage?)
 
     /**
      * Reads the scanned pages with the OCR engine. Pages that already have text are left as they are. When the scanned pages are
@@ -276,15 +279,29 @@ internal class ImportPipeline(
         var characters = 0L
         val replaced = HashMap<Int, PdfPage>()
         for (page in scaled) {
+            fun sizeOf(height: Float): Float {
+                val own = fontSizeFor(height, median)
+                return if (scale == 1f) own else (Math.round(own * scale * 2f) / 2f).coerceIn(4f, 200f)
+            }
+            for (line in page.lines) {
+                weighted += line.confidence.toDouble() * line.text.length
+                characters += line.text.length
+            }
+            // A page laid out from its picture: its lines of text get the size of the document like the others; the pieces of
+            // the page keep theirs, which is the size the page is printed in.
+            fun sized(lines: List<PdfTextLine>): List<PdfTextLine> =
+                lines.map { line -> if (line.apart || line.figure != null) line else line.copy(fontSize = sizeOf(line.height)) }
+            val again = page.laidOut
+            if (again != null && again.laidOut) {
+                replaced[page.number] = PdfPage(page.number, page.width, page.height, sized(again.lines), again.shapes, laidOut = true)
+                continue
+            }
             val lines =
                 page.lines.map { line ->
-                    weighted += line.confidence.toDouble() * line.text.length
-                    characters += line.text.length
-                    val own = fontSizeFor(line.height, median)
-                    val size = if (scale == 1f) own else (Math.round(own * scale * 2f) / 2f).coerceIn(4f, 200f)
-                    PdfTextLine(line.text, line.x, line.y, line.width, line.height, size, gaps = gapsOf(line, size))
+                    val size = sizeOf(line.height)
+                    PdfTextLine(line.text, line.x, line.y, line.width, line.height, size, gaps = gapsOf(line, size), words = line.edges, hidden = true)
                 }
-            replaced[page.number] = PdfPage(page.number, page.width, page.height, lines, page.drawn)
+            replaced[page.number] = PdfPage(page.number, page.width, page.height, lines, page.drawn, relaid = again?.relaid?.let { sized(it) })
         }
         val mean = if (characters == 0L) 0f else (weighted / characters).toFloat()
         return OcrOutcome(extraction.pages.map { replaced[it.number] ?: it }, mean, truncated, replaced.keys)
@@ -339,8 +356,15 @@ internal class ImportPipeline(
                 )
             }
         }
-        return ScaledPage(number, rendered.widthPoints, rendered.heightPoints, kept, picturesOf(number, rendered, kept))
+        val looked = picturesOf(number, rendered, kept)
+        return ScaledPage(number, rendered.widthPoints, rendered.heightPoints, kept, looked.shapes, looked.takeIf { it.laidOut || it.relaid != null })
     }
+
+    /**
+     * Where the baseline of a line read by OCR stands under its top: its box holds the tails of its letters, which hang under
+     * the baseline by about a fifth of its height.
+     */
+    private fun baselineOf(height: Float): Float = 0.8f * height
 
     private class Piece(val text: String, val left: Int, val right: Int, val words: IntArray)
 
@@ -387,10 +411,12 @@ internal class ImportPipeline(
     /**
      * What a scanned page prints besides its text: its plots, its photographs. The file says nothing of them (the page is one
      * picture), so the picture itself is looked at, reduced to a few hundred pixels: that is enough to tell drawn matter from
-     * paper. Nothing found, or anything going wrong, leaves the page with the one picture it is.
+     * paper. Nothing found, or anything going wrong, leaves the page with the one picture it is. The page that comes back may
+     * have been laid out again from its picture ([PdfPage.laidOut]): its lines are then the ones to keep.
      */
-    private fun picturesOf(number: Int, rendered: RenderedPage, lines: List<ScaledLine>): PdfShapes {
+    private fun picturesOf(number: Int, rendered: RenderedPage, lines: List<ScaledLine>): PdfPage {
         val whole = PdfShapes.wholePage(rendered.widthPoints, rendered.heightPoints)
+        val plain = PdfPage(number, rendered.widthPoints, rendered.heightPoints, emptyList(), whole)
         return try {
             val heights = lines.map { it.height }.sorted()
             val median = if (heights.isEmpty()) 0f else heights[heights.size / 2]
@@ -399,20 +425,23 @@ internal class ImportPipeline(
                     number,
                     rendered.widthPoints,
                     rendered.heightPoints,
-                    lines.map { PdfTextLine(it.text, it.x, it.y, it.width, it.height, fontSizeFor(it.height, median)) },
+                    // (For the layout: the baseline where it is, and the mark of text that was read, not printed.)
+                    lines.map {
+                        PdfTextLine(it.text, it.x, it.y, it.width, it.height, fontSizeFor(it.height, median), baseline = baselineOf(it.height), words = it.edges, hidden = true)
+                    },
                     whole,
                 )
-            lookAt(page, rendered.bitmap).shapes
+            lookAt(page, rendered.bitmap)
         } catch (e: Exception) {
-            whole
+            plain
         } catch (e: OutOfMemoryError) {
-            whole
+            plain
         }
     }
 
     /** [page] with what its picture [bitmap] shows besides its text. The bitmap is not kept, and not recycled here. */
     private fun lookAt(page: PdfPage, bitmap: Bitmap): PdfPage {
-        val factor = minOf(1f, PICTURE_WIDTH / bitmap.width.coerceAtLeast(1))
+        val factor = minOf(1f, pictureScale(page.width, page.height) * page.width / bitmap.width.coerceAtLeast(1))
         val width = (bitmap.width * factor).toInt().coerceAtLeast(1)
         val height = (bitmap.height * factor).toInt().coerceAtLeast(1)
         val small = if (width == bitmap.width && height == bitmap.height) bitmap else Bitmap.createScaledBitmap(bitmap, width, height, true)
@@ -449,7 +478,7 @@ internal class ImportPipeline(
                 val page = pages[index]
                 try {
                     if (page.number - 1 < drawer.pageCount) {
-                        val rendered = drawer.render(page.number - 1) { width, _ -> PICTURE_WIDTH / width }
+                        val rendered = drawer.render(page.number - 1) { width, height -> pictureScale(width, height) }
                         try {
                             out[index] = lookAt(page, rendered.bitmap)
                         } finally {
@@ -469,6 +498,24 @@ internal class ImportPipeline(
             }
         }
         return out
+    }
+
+    /**
+     * The width, in pixels, at which a page [widthPoints] wide is looked at: two pixels a point, which is what telling the blank
+     * between two lines from the lines takes, within what a phone draws and keeps at ease.
+     */
+    private fun pictureWidth(widthPoints: Float): Float =
+        if (widthPoints > 0f) (PICTURE_SCALE * widthPoints).coerceIn(PICTURE_WIDTH, MAX_PICTURE_WIDTH) else PICTURE_WIDTH
+
+    /**
+     * Pixels a point at which a page of [widthPoints] by [heightPoints] is looked at: [pictureWidth] across, and no more pixels
+     * in all than [MAX_PICTURE_PIXELS] (a sheet many times higher than wide is drawn smaller).
+     */
+    private fun pictureScale(widthPoints: Float, heightPoints: Float): Float {
+        if (!(widthPoints > 0f) || !(heightPoints > 0f)) return 1f
+        val scale = pictureWidth(widthPoints) / widthPoints
+        val most = kotlin.math.sqrt(MAX_PICTURE_PIXELS / (widthPoints * heightPoints))
+        return minOf(scale, most)
     }
 
     /**
@@ -637,8 +684,15 @@ internal class ImportPipeline(
         /** How many pages from the start are looked at for a cover: the blank pages a book opens on are few. */
         const val COVER_PAGES_TRIED = 5
 
-        /** The width, in pixels, at which a page is looked at for its figures: two points of the page to a cell of the search. */
+        /** The least width, in pixels, at which a page is looked at for its figures: two points of the page to a cell of the search. */
         const val PICTURE_WIDTH = 640f
+
+        /** Pixels a point at which a page is looked at to be laid out from its picture, and the most pixels of width it is drawn with. */
+        const val PICTURE_SCALE = 2f
+        const val MAX_PICTURE_WIDTH = 1400f
+
+        /** The most pixels a page is looked at with: an A4 sheet at two pixels a point is two million. */
+        const val MAX_PICTURE_PIXELS = 4_000_000f
 
         /** A blank this many line heights wide inside a line read by OCR parts two columns. */
         const val COLUMN_BLANK = 2.5f

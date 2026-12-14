@@ -75,7 +75,34 @@ data class PdfTextLine(
     val baseline: Float = height,
     /** The wide blanks inside the line, from left to right: where something that is not text may stand (a formula drawn as shapes). */
     val gaps: List<PdfGap> = emptyList(),
-)
+    /**
+     * Where the words of [text] stand: the left and the right edge of each run of characters between two spaces, two numbers a
+     * word, in their order. Empty when the extractor cannot say (the count would not match the words of the text).
+     */
+    val words: FloatArray = NO_WORDS,
+    /**
+     * The line is not printed by the file: it is text laid unseen over the picture of a page, as a recognition tool writes what
+     * it read of a scan (and as Lectio's own reading of a scanned page is). Such text may be wrong where the page is right.
+     */
+    val hidden: Boolean = false,
+    /**
+     * For a line of a page laid out from its picture ([PdfPage.laidOut]): the pieces of the page shown in the line, one for each
+     * [CLIP_CHAR] of [text], in their order.
+     */
+    val clips: List<PageClip> = emptyList(),
+    /** For such a page: the line is nothing but a picture of the page, this one. */
+    val figure: PageClip? = null,
+    /** For such a page: the line opens a block of its own (it is never the continuation of the line before). */
+    val opens: Boolean = false,
+    /** For such a page: the line is a block by itself (pieces of the page set side by side); no line before or after joins it. */
+    val apart: Boolean = false,
+    /** For such a page: the line goes on from the line before it, in the same block, whatever its place on the page says. */
+    val joins: Boolean = false,
+) {
+    companion object {
+        val NO_WORDS: FloatArray = FloatArray(0)
+    }
+}
 
 /** A blank inside a line of a PDF: [at] is the index in the line's text where the text goes on after it, [left] and [right] its edges. */
 data class PdfGap(val at: Int, val left: Float, val right: Float)
@@ -162,7 +189,24 @@ class PdfShapes(
     }
 }
 
-data class PdfPage(val number: Int, val width: Float, val height: Float, val lines: List<PdfTextLine>, val shapes: PdfShapes = PdfShapes.NONE)
+/**
+ * A page of a PDF as its file gives it. [laidOut] is set on a scanned page that was laid out again from its picture (see
+ * [DocumentParsers.findPictures]): its [lines] are then in reading order, each block marked ([PdfTextLine.opens],
+ * [PdfTextLine.apart]), with the pieces of the page to show where the text read by a machine cannot be trusted; nothing more is
+ * sought on such a page (no figure, no table, no column).
+ *
+ * [relaid] holds those lines for a page that reads well enough as it is, and was left so: a book most of whose pages had to be
+ * laid out from their pictures is laid out that way throughout, which is only known once all its pages were seen.
+ */
+data class PdfPage(
+    val number: Int,
+    val width: Float,
+    val height: Float,
+    val lines: List<PdfTextLine>,
+    val shapes: PdfShapes = PdfShapes.NONE,
+    val laidOut: Boolean = false,
+    val relaid: List<PdfTextLine>? = null,
+)
 
 /**
  * The text of a line set in a fixed-width font, rebuilt from where its characters stand on the page. Every character goes to the
@@ -251,7 +295,11 @@ interface DocumentParsers {
      * Looks at the picture of a page that is an image of itself (a scan, with or without a layer of text read by a machine) and
      * returns the page with the places where it prints something that is not its text noted as pictures ([PdfShapes.PICTURE]), so
      * that its figures are found like those of any other page. [pixels] is the whole page drawn [width] by [height], row by row,
-     * one ARGB value per pixel; some 600 pixels of width are enough. Never throws. This default finds nothing.
+     * one ARGB value per pixel; some 600 pixels of width are enough for that.
+     *
+     * With two pixels a point and more, a page whose text cannot be trusted as it was read (the formulas of a mathematics book,
+     * exercises set in columns) is also laid out again from its picture, and comes back [PdfPage.laidOut]. Never throws. This
+     * default finds nothing.
      */
     fun findPictures(page: PdfPage, pixels: IntArray, width: Int, height: Int): PdfPage = page
 }
