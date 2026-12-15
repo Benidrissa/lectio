@@ -184,8 +184,9 @@ internal class SocraticViewModel(
     /** The deposits the service was seen to hold during this visit: they are not asked about again. */
     private val verified = HashSet<String>()
 
-    /** The chapter whose pages are on their way to the service right now, if any. */
+    /** The chapter whose pages are on their way to the service right now, if any, and the deposit that is the one under way. */
     private var depositingKey: String? = null
+    private var depositing: Any? = null
 
     /** The sessions already built, by chapter: a chapter's Markdown is made once per visit. */
     private val sessions = HashMap<String, SocraticSession>()
@@ -467,17 +468,22 @@ internal class SocraticViewModel(
             return wanted.copy(fileId = known)
         }
         val path = originalPath ?: throw PagesGone()
+        // What says that this deposit is the one under way: an earlier one, given up, may still be finishing its cut.
+        val mine = Any()
+        depositing = mine
         depositingKey = unit.key
         refresh()
         try {
             // The cut is not given up half-way: its file always comes back here, to be deleted here.
-            val file = withContext(NonCancellable) { chapterPages.cut(path, wanted.first, wanted.last) } ?: throw PagesGone()
+            val file = withContext(NonCancellable) { chapterPages.cut(path, wanted.first, wanted.last) }
             val id =
                 try {
+                    // The person may have left or started the chapter again meanwhile: then nothing is sent, and nothing is said.
                     currentCoroutineContext().ensureActive()
+                    if (file == null) throw PagesGone()
                     files.deposit(file, "pages-${wanted.first}-${wanted.last}.pdf", KEEP_DAYS)
                 } finally {
-                    file.delete()
+                    file?.delete()
                 }
             val given = wanted.copy(fileId = id)
             verified.add(id)
@@ -491,8 +497,11 @@ internal class SocraticViewModel(
             }
             return given
         } finally {
-            depositingKey = null
-            refresh()
+            if (depositing === mine) {
+                depositing = null
+                depositingKey = null
+                refresh()
+            }
         }
     }
 

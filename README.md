@@ -174,7 +174,8 @@ d'avance » est activé. Le tuteur envoie le passage affiché, le titre du docum
 et celui de la section, et vos messages, seulement quand vous lui écrivez. Le tuteur socratique envoie le texte du chapitre que vous
 travaillez, le titre du document, son auteur, sa table des matières et vos messages, à partir du moment où vous commencez
 ce chapitre ; si vous avez choisi « Joindre les pages d'origine », les pages du chapitre, découpées dans le PDF, sont déposées
-chez Anthropic à ce moment-là, sans les informations du fichier (titre, auteur, logiciel) ; elles y restent 30 jours, et y
+chez Anthropic à ce moment-là, sans les informations du fichier (titre, auteur, logiciel) ni les notes que vous y auriez
+ajoutées dans une autre application ; elles y restent 30 jours, et y
 sont déposées de nouveau si vous reprenez cette conversation plus tard. Les repères IA du survol envoient la page où vous
 êtes, en entier (celle du livre pour un PDF, sinon un passage d'environ une page : elle peut dépasser ce que l'écran montre),
 avec le titre de sa partie et la fin du paragraphe qui la précède, quand vous appuyez sur « Demander à l'IA » ; si vous

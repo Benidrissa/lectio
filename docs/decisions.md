@@ -1413,7 +1413,8 @@ dépôt et ne renvoie rien. Une fois par visite, le service est interrogé sur l
 dépôt, avant la réponse du tuteur : une réponse qui échoue ne coûte pas un second envoi. Seules les pages du chapitre
 lui-même sont jamais désignées ou envoyées : une conversation venue d'un autre appareil qui en nommerait d'autres n'est pas
 suivie. Le fichier déposé ne porte que les pages : ce que le PDF dit de lui-même (titre, auteur, logiciel qui l'a produit ou
-numérisé) est retiré avant le dépôt. Le choix fait au départ vaut pour toute la conversation : si le dépôt a expiré quand elle
+numérisé) est retiré avant le dépôt, et ce qu'une personne a ajouté à son exemplaire aussi (notes, surlignages, dessins,
+fichiers joints) ; les liens du livre restent. Le choix fait au départ vaut pour toute la conversation : si le dépôt a expiré quand elle
 reprend, les pages repartent sans nouvelle question, et la page de départ le dit.
 
 La personne choisit sur la page qui ouvre le chapitre (« Joindre les pages d'origine »), où sont dits les pages, leur poids

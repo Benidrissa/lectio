@@ -64,10 +64,15 @@ internal class FakeChapterPages(private val directory: File) : ChapterPages {
     val files = ArrayList<File>()
     var impossible = false
 
+    /** When set, a cut waits for it: a large book takes its time. */
+    var gate: CompletableDeferred<Unit>? = null
+
     override suspend fun cut(originalPath: String, first: Int, last: Int): File? {
         cuts.add(Triple(originalPath, first, last))
+        val number = cuts.size
+        gate?.await()
         if (impossible) return null
-        return File(directory, "pages-${cuts.size}.pdf").apply { writeText("%PDF-1.4") }.also { files.add(it) }
+        return File(directory, "pages-$number.pdf").apply { writeText("%PDF-1.4") }.also { files.add(it) }
     }
 }
 
@@ -450,6 +455,56 @@ class SocraticPagesTest {
             assertEquals(ChapterStatus.NEW, open.status)
             assertFalse(open.depositing)
             assertFalse(open.waiting)
+        }
+
+    @Test
+    fun `a chapter started again while its pages are being cut is not told afterwards that they could not be`() =
+        runTest {
+            cutter.gate = CompletableDeferred()
+            cutter.impossible = true
+            val viewModel = viewModelOf()
+            viewModel.open(figures.key)
+            viewModel.start()
+            assertTrue(viewModel.state.value.open!!.depositing)
+
+            // The person starts the chapter again; the cut, which cannot be stopped half-way, ends after that, on a failure.
+            viewModel.restart()
+            cutter.gate!!.complete(Unit)
+            val open = viewModel.state.value.open!!
+            assertNull("the failure of a cut nobody waits for is not news", open.error)
+            assertEquals(ChapterStatus.NEW, open.status)
+            assertFalse(open.depositing)
+            assertTrue("the person's choice is as they left it", open.pages!!.chosen)
+            assertTrue(files.deposits.isEmpty())
+            assertTrue(ai.requests.isEmpty())
+        }
+
+    @Test
+    fun `a deposit given up does not hide the one that follows it`() =
+        runTest {
+            cutter.gate = CompletableDeferred()
+            val viewModel = viewModelOf()
+            viewModel.open(figures.key)
+            viewModel.start()
+            viewModel.restart()
+
+            // A second start while the first cut is still ending: its pages are on their way, and the screen keeps saying so.
+            val first = cutter.gate!!
+            cutter.gate = CompletableDeferred()
+            files.gate = CompletableDeferred()
+            viewModel.start()
+            assertTrue(viewModel.state.value.open!!.depositing)
+            first.complete(Unit)
+            assertTrue("the earlier cut ending does not clear the later one's state", viewModel.state.value.open!!.depositing)
+            assertFalse("what the cut given up left is deleted", cutter.files.first().exists())
+
+            cutter.gate!!.complete(Unit)
+            replies.add(FirstAnswer)
+            files.gate!!.complete(Unit)
+            val open = viewModel.state.value.open!!
+            assertFalse(open.depositing)
+            assertEquals(1, files.deposits.size)
+            assertEquals(ChapterStatus.STARTED, open.status)
         }
 
     @Test

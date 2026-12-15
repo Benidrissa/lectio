@@ -7,6 +7,7 @@ import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.multipdf.Splitter
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDDocumentInformation
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
 import io.github.benidrissa.lectio.model.ChapterPages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,7 +20,8 @@ import java.util.UUID
  * The pages of a chapter as a PDF of their own, cut out of the stored original: what the Socratic tutor is given so that it sees
  * the figures and the formulas as the book prints them. Nothing is drawn again: the pages are the file's own, with their fonts
  * and their pictures. A link that points outside these pages loses its target, so that the rest of the book is not carried along
- * with them, and what the file says about itself (its title, its author, the tool that made it) is left out.
+ * with them. What the file says about itself (its title, its author, the tool that made it) is left out, and so is what a
+ * person added to their copy (notes, highlights, attached files).
  *
  * A PDF that is locked in any way is left alone: its pages are not cut, and the tutor works from the text. Everything runs on the
  * IO dispatcher and nothing throws: what cannot be cut answers null.
@@ -61,6 +63,19 @@ class LectioChapterPages internal constructor(
                             // The pages, and nothing the file says about itself: who wrote it, who scanned it, with what.
                             part.documentInformation = PDDocumentInformation()
                             part.documentCatalog.cosObject.removeItem(COSName.METADATA)
+                            for (page in part.pages) {
+                                page.cosObject.removeItem(COSName.METADATA)
+                                page.cosObject.removeItem(COSName.PIECE_INFO)
+                                // Nor what a person added to their copy: notes, highlights, drawings, attached files. The links of the
+                                // book stay. Notes that cannot be read cannot be sorted either: the page then goes without any.
+                                val links =
+                                    try {
+                                        page.annotations.filterIsInstance<PDAnnotationLink>()
+                                    } catch (_: Exception) {
+                                        emptyList()
+                                    }
+                                page.annotations = links
+                            }
                             part.save(target)
                             true
                         } finally {

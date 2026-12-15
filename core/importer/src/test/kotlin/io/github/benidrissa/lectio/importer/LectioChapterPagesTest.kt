@@ -142,6 +142,44 @@ class LectioChapterPagesTest {
     }
 
     @Test
+    fun `what a person added to their copy does not go with the pages, and the links of the book stay`() {
+        val original =
+            book(3) { document ->
+                val page = document.getPage(1)
+                val note = com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationText()
+                note.contents = "Note de Une Personne"
+                note.rectangle = PDRectangle(300f, 700f, 20f, 20f)
+                val highlight = com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup(com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT)
+                highlight.contents = "Passage important pour Une Personne"
+                highlight.rectangle = PDRectangle(72f, 695f, 120f, 14f)
+                val attachment = com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationFileAttachment()
+                val file = com.tom_roush.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecification()
+                file.file = "brouillon.txt"
+                file.embeddedFile = com.tom_roush.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile(document, ByteArrayInputStream("Brouillon joint par Une Personne".toByteArray()))
+                attachment.file = file
+                attachment.rectangle = PDRectangle(400f, 700f, 20f, 20f)
+                val link = PDAnnotationLink()
+                link.rectangle = PDRectangle(72f, 650f, 100f, 20f)
+                link.destination = TestPdfs.destination(document.getPage(2), top = null)
+                page.annotations = listOf(note, highlight, attachment, link)
+                page.cosObject.setString(com.tom_roush.pdfbox.cos.COSName.PIECE_INFO, "Outil de Une Personne")
+            }
+        val before = String(original.readBytes(), Charsets.ISO_8859_1)
+        for (said in listOf("Note de Une Personne", "Passage important", "Brouillon joint", "brouillon.txt", "Outil de Une Personne")) assertTrue(said, before.contains(said))
+
+        val part = cut(original, 2, 3)!!
+        val after = String(part.readBytes(), Charsets.ISO_8859_1)
+        for (said in listOf("Une Personne", "Passage important", "Brouillon", "brouillon.txt")) assertTrue(said, !after.contains(said))
+        PDDocument.load(part).use { document ->
+            val kept = document.getPage(0).annotations
+            assertEquals(1, kept.size)
+            assertTrue(kept.single() is PDAnnotationLink)
+            assertTrue(document.getPage(1).annotations.isEmpty())
+        }
+        assertEquals(listOf("Page numero 2", "Page numero 3"), textOf(part))
+    }
+
+    @Test
     fun `a link to another page of the book does not carry that page along`() {
         val original =
             book(6) { document ->
