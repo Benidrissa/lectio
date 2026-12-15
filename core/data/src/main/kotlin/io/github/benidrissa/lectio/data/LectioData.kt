@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import io.github.benidrissa.lectio.data.backup.BackupCrypto
 import io.github.benidrissa.lectio.data.backup.BackupServiceImpl
 import io.github.benidrissa.lectio.data.db.LectioDatabase
+import io.github.benidrissa.lectio.data.db.LectioDatabase_Impl
 import io.github.benidrissa.lectio.data.sync.LibrarySync
 import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.DocumentRepository
@@ -109,7 +110,9 @@ class LectioData private constructor(
                 instances[key] ?: assemble(
                     context = app,
                     database =
-                        Room.databaseBuilder(app, LectioDatabase::class.java, LectioDatabase.FILE_NAME)
+                        // The generated class is named here, not looked up by name when the app starts: a build whose generator
+                        // produced nothing then fails to compile, instead of shipping an app that cannot open its database (0.4.29).
+                        Room.databaseBuilder<LectioDatabase>(app, LectioDatabase.FILE_NAME) { LectioDatabase_Impl() }
                             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                             .addMigrations(*LectioDatabase.MIGRATIONS)
                             .build(),
@@ -142,7 +145,7 @@ class LectioData private constructor(
             val app = context.applicationContext
             return assemble(
                 context = app,
-                database = Room.inMemoryDatabaseBuilder(app, LectioDatabase::class.java).build(),
+                database = Room.inMemoryDatabaseBuilder<LectioDatabase>(app) { LectioDatabase_Impl() }.build(),
                 root = directory,
                 audioRoot = File(app.cacheDir, "audio"),
                 clock = clock,
