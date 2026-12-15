@@ -1532,7 +1532,8 @@ floue, tournée ou très petite. Les images du lecteur alourdissent le fichier �
 entier à chaque changement (quelques centaines de kilo-octets par image) : sur un réseau limité, la synchronisation attend le
 Wi-Fi au-delà d'un seuil. Un dessin en cours est perdu si l'écran pivote. Une image retirée ou dont le chapitre est
 recommencé reste chez le service jusqu'à son effacement au bout de trente jours, et sur un autre appareil qui l'avait déjà
-reçue jusqu'à sa synchronisation suivante. Une photo en miroir (certains appareils photo frontaux) n'est pas retournée. Rien
+reçue jusqu'à sa synchronisation suivante. Les notes d'effacement sont datées par l'horloge de chaque appareil : un appareil
+dont l'horloge avance de plus d'un jour peut prendre pour vieille une image gardée à l'instant sur un autre. Une photo en miroir (certains appareils photo frontaux) n'est pas retournée. Rien
 ne vérifie encore ce que le tuteur attribue au texte (pas de contrôle
 des citations, pas de second appel qui juge) : l'écran le dit avant de commencer. Le plan est écrit par le modèle et suivi par
 ses propres marques : s'il oublie une marque, l'avancement affiché prend du retard jusqu'à la suivante. Quitter le tuteur

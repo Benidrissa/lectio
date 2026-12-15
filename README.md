@@ -180,7 +180,8 @@ ajoutées dans une autre application ; elles y restent 30 jours, et y
 sont déposées de nouveau si vous reprenez cette conversation plus tard. Une image jointe à une réponse est réduite et
 débarrassée de ce qu'elle dit de sa prise (lieu, heure, appareil), puis déposée chez Anthropic de la même façon et gardée
 avec le document ; la retirer ou recommencer le chapitre l'efface du téléphone aussitôt et de vos autres appareils à leur
-synchronisation suivante, mais pas de chez Anthropic avant les 30 jours. Les repères IA du survol envoient la page où vous
+synchronisation suivante (sauf si la même conversation s'y est poursuivie entre-temps : c'est alors elle qui est gardée, avec
+ses images), mais pas de chez Anthropic avant les 30 jours. Les repères IA du survol envoient la page où vous
 êtes, en entier (celle du livre pour un PDF, sinon un passage d'environ une page : elle peut dépasser ce que l'écran montre),
 avec le titre de sa partie et la fin du paragraphe qui la précède, quand vous appuyez sur « Demander à l'IA » ; si vous
 allumez leur mode automatique, ils envoient aussi, pendant le survol, la page suivante.

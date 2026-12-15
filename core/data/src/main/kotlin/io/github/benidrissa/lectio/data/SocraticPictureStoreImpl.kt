@@ -280,8 +280,9 @@ internal class SocraticPictureStoreImpl(
                                     }
                                 }
                             }
-                            // A picture erased on the other device is erased here.
-                            for (reference in merged.removed.keys) if (file(documentId, reference).delete()) took = true
+                            // A picture erased on the other device is erased here. One that is still listed is not: when the
+                            // conversations could not be read, nothing was let go of, whatever a note says.
+                            for (reference in merged.removed.keys) if (reference !in merged.pictures && file(documentId, reference).delete()) took = true
                             if (merged != mine && save(documentId, merged)) took = true
                         }
                         val ahead =

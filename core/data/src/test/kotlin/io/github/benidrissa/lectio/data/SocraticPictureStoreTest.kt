@@ -252,6 +252,18 @@ class SocraticPictureStoreTest : DataTestBase() {
         data.pictureWork().export(info.id, carried)
         assertFalse(data.pictureWork().merge(info.id, carried).took)
         assertTrue(data.socraticPictures.file(info.id, one).isFile)
+        // Not even when another device says the picture was erased: the conversation that cannot be read may be the one
+        // that went on with it.
+        File(carried, "socratic-pictures.json").writeText("""{"pictures":{},"removed":{"$one":${clock.now}}}""")
+        File(carried, "$one.jpg").delete()
+        data.pictureWork().merge(info.id, carried)
+        assertTrue(data.socraticPictures.file(info.id, one).isFile)
+        assertEquals(setOf(one), data.socraticPictures.read(info.id).pictures.keys)
+        // Once the conversations read again and still refer to it, the note is dropped and the picture stays.
+        conversation(data, info.id, one)
+        data.pictureWork().merge(info.id, carried)
+        assertTrue(data.socraticPictures.file(info.id, one).isFile)
+        assertTrue(data.socraticPictures.read(info.id).removed.isEmpty())
     }
 
     @Test
