@@ -168,6 +168,14 @@ code natif ferait planter l'application au démarrage, et cela ne peut pas être
 développement. L'APK est donc plus lourd (environ 94 Mo en arm64). La réduction reviendra quand une version publiée sera
 exercée sur un appareil dans l'intégration continue.
 
+**Une version publiée qui ne démarrait pas (0.4.29).** Son APK ne contenait pas les classes que Room fabrique pour la base
+de la bibliothèque : à la seconde construction, le générateur, en mode incrémental, n'avait rien produit et avait retiré ce
+qu'il avait fabriqué avant, sans faire échouer la construction, puisque ces classes n'étaient cherchées que par leur nom, au
+démarrage. Depuis la 0.4.30, les deux bases nomment leur classe fabriquée dans le code (`LectioDatabase_Impl`,
+`EngagementDatabase_Impl`) : une construction sans elles ne compile plus. Le générateur refait tout à chaque construction
+(`ksp.incremental=false`). Et l'APK qui va être publié est d'abord installé et démarré sur un émulateur, en mise à jour de la
+version précédente : une construction qui réussit ne dit rien du démarrage.
+
 ## 14. Un laboratoire de documents réels
 
 `core/lab` ne contient que des tests : ils font passer de vrais documents (désignés par des variables d'environnement, jamais

@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import io.github.benidrissa.lectio.engagement.db.EngagementDatabase
+import io.github.benidrissa.lectio.engagement.db.EngagementDatabase_Impl
 import io.github.benidrissa.lectio.model.FeedEventStore
 import io.github.benidrissa.lectio.model.LibraryWork
 import java.util.concurrent.ConcurrentHashMap
@@ -43,7 +44,8 @@ class LectioEngagement private constructor(
             return synchronized(instances) {
                 instances[key] ?: LectioEngagement(
                     database =
-                        Room.databaseBuilder(app, EngagementDatabase::class.java, FILE_NAME)
+                        // The generated class is named, so that a build without it fails to compile (see LectioData.create).
+                        Room.databaseBuilder<EngagementDatabase>(app, FILE_NAME) { EngagementDatabase_Impl() }
                             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                             .openHelperFactory(KeepFileOnCorruptionFactory())
                             .addMigrations(*EngagementDatabase.MIGRATIONS)
@@ -55,7 +57,7 @@ class LectioEngagement private constructor(
 
         /** In memory, for tests. */
         fun createForTest(context: Context): LectioEngagement =
-            LectioEngagement(Room.inMemoryDatabaseBuilder(context.applicationContext, EngagementDatabase::class.java).build(), null)
+            LectioEngagement(Room.inMemoryDatabaseBuilder<EngagementDatabase>(context.applicationContext) { EngagementDatabase_Impl() }.build(), null)
     }
 }
 
