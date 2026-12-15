@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.AiPreference
+import io.github.benidrissa.lectio.model.LlmDocument
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
@@ -31,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -1012,6 +1014,116 @@ class LectioAiTest {
             ai.setPreference(AiPreference.RULES_ONLY)
             ai.setCloudConsent(false)
             assertEquals(LlmFailure.NOT_READY, runCatching { ai.complete(request.copy(route = LlmRoute.CLOUD)) }.exceptionOrNull().let { (it as LlmException).failure })
+        }
+        assertEquals(0, h.server.requestCount)
+    }
+
+    // ---- files kept at the cloud service --------------------------------------------------------------------------------
+
+    private fun pagesFile(): File = File.createTempFile("pages", ".pdf").apply { writeBytes("%PDF-1.4 pages".toByteArray()) }
+
+    private fun deposited(id: String): MockResponse =
+        MockResponse()
+            .setHeader("content-type", "application/json")
+            .setBody("""{"id":"$id","type":"file","filename":"pages-1-2.pdf","mime_type":"application/pdf","size_bytes":14,"created_at":"2026-12-15T10:00:00Z","downloadable":false}""")
+
+    private suspend fun failureOf(block: suspend () -> Any?): LlmFailure =
+        try {
+            block()
+            throw AssertionError("expected an LlmException")
+        } catch (e: LlmException) {
+            e.failure
+        }
+
+    @Test
+    fun `a file goes to the service only with the person's key and agreement, and never for a person who chose the phone alone`() {
+        val h = harness()
+        val ai = h.build()
+        val file = pagesFile()
+        run {
+            // Neither a key nor an agreement, then a key without the agreement: nothing leaves, and nothing is asked either.
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.deposit(file, "pages-1-2.pdf", keepDays = 30) })
+            ai.setCloudKey(key)
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.deposit(file, "pages-1-2.pdf", keepDays = 30) })
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.holds("file_abc") })
+            // The agreement without a key.
+            ai.setCloudKey(null)
+            ai.setCloudConsent(true)
+            assertEquals(LlmFailure.UNAUTHORIZED, failureOf { ai.deposit(file, "pages-1-2.pdf", keepDays = 30) })
+            // Both, for a person who chose that only the phone's model answers.
+            ai.setCloudKey(key)
+            ai.setPreference(AiPreference.LOCAL_ONLY)
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.deposit(file, "pages-1-2.pdf", keepDays = 30) })
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.holds("file_abc") })
+            assertEquals(0, h.server.requestCount)
+
+            ai.setPreference(AiPreference.AUTO)
+            h.server.enqueue(deposited("file_011abc"))
+            assertEquals("file_011abc", ai.deposit(file, "pages-1-2.pdf", keepDays = 30))
+            val sent = h.server.takeRequest(40, TimeUnit.SECONDS)!!
+            assertTrue(sent.path.orEmpty().startsWith("/v1/files"))
+            assertEquals(key, sent.getHeader("x-api-key"))
+            val body = sent.body.readUtf8()
+            assertTrue(body.contains("%PDF-1.4 pages"))
+            // Thirty days, in seconds.
+            assertTrue(body.contains("2592000"))
+
+            h.server.enqueue(deposited("file_011abc"))
+            assertTrue(ai.holds("file_011abc"))
+            h.server.enqueue(MockResponse().setResponseCode(404).setHeader("content-type", "application/json").setHeader("x-should-retry", "false").setBody("""{"type":"error","error":{"type":"not_found_error","message":"gone"}}"""))
+            assertFalse(ai.holds("file_gone"))
+        }
+        file.delete()
+    }
+
+    @Test
+    fun `a deposit is never kept longer than the service allows, nor for less than a day`() {
+        val h = harness()
+        val ai = h.build()
+        val file = pagesFile()
+        run {
+            ai.setCloudKey(key)
+            ai.setCloudConsent(true)
+            h.server.enqueue(deposited("file_a"))
+            ai.deposit(file, "pages-1-2.pdf", keepDays = 4_000)
+            // Ninety days.
+            assertTrue(h.server.takeRequest(40, TimeUnit.SECONDS)!!.body.readUtf8().contains("7776000"))
+            h.server.enqueue(deposited("file_b"))
+            ai.deposit(file, "pages-1-2.pdf", keepDays = 0)
+            assertTrue(h.server.takeRequest(40, TimeUnit.SECONDS)!!.body.readUtf8().contains("86400"))
+        }
+        file.delete()
+    }
+
+    @Test
+    fun `taking back the agreement stops a deposit already on its way`() {
+        val h = harness()
+        val ai = h.build()
+        val file = pagesFile()
+        h.server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        run {
+            ai.setCloudKey(key)
+            ai.setCloudConsent(true)
+            val call = async(Dispatchers.Default) { runCatching { ai.deposit(file, "pages-1-2.pdf", keepDays = 30) } }
+            assertNotNull(h.server.takeRequest(40, TimeUnit.SECONDS))
+
+            ai.setCloudConsent(false)
+            val outcome = withTimeout(20_000) { call.await() }
+            assertEquals(LlmFailure.NOT_READY, (outcome.exceptionOrNull() as LlmException).failure)
+        }
+        file.delete()
+    }
+
+    @Test
+    fun `a request that carries files is never answered by the model on the phone`() {
+        val h = harness()
+        h.installModel(ModelCatalog.GEMMA_ID)
+        val ai = h.build()
+        run {
+            assertEquals(AiEngineKind.LOCAL_MODEL, ai.ready())
+            // The model on the phone would answer without having seen the pages: better no answer than that one.
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.complete(request.copy(documents = listOf(LlmDocument("file_abc")))) })
+            assertEquals(AiEngineKind.LOCAL_MODEL, ai.complete(request).engine)
         }
         assertEquals(0, h.server.requestCount)
     }

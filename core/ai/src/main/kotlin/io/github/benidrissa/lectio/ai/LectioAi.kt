@@ -101,7 +101,7 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
     private var cachedKey: String? = null
 
     /** Cloud calls on their way, so that taking back the agreement (or the key) can stop them. */
-    private val cloudCalls = ConcurrentHashMap.newKeySet<Deferred<LlmReply>>()
+    private val cloudCalls = ConcurrentHashMap.newKeySet<Deferred<*>>()
 
     @Volatile
     private var cloudStopReason: Int = R.string.ai_error_cloud_withdrawn
@@ -167,7 +167,8 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
         try {
             val reply =
                 when (choose(state.value, request.route)) {
-                    AiEngineKind.LOCAL_MODEL -> completeLocal(request)
+                    // Files are kept at the cloud service: the model on the phone cannot read them, and must not answer as if it had.
+                    AiEngineKind.LOCAL_MODEL -> if (request.documents.isEmpty()) completeLocal(request) else throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
                     AiEngineKind.CLOUD -> completeCloud(request)
                     else -> throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
                 }
@@ -207,13 +208,40 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
         }
     }
 
-    private suspend fun completeCloud(request: LlmRequest): LlmReply =
+    private suspend fun completeCloud(request: LlmRequest): LlmReply = cloudCall(request.route) { key -> parts.cloud.complete(key, request) }
+
+    // ---- files kept at the cloud service --------------------------------------------------------------------------------
+
+    override suspend fun deposit(file: File, name: String, keepDays: Int): String =
+        fileCall { key -> parts.cloud.deposit(key, file, name, keepDays.coerceIn(1, MAX_KEEP_DAYS) * SECONDS_A_DAY) }
+
+    override suspend fun holds(fileId: String): Boolean = fileCall { key -> parts.cloud.holds(key, fileId) }
+
+    /**
+     * A call about a file, under the same watch as a request: the person's key and agreement, and stopped the moment either is
+     * taken back. A person who chose the phone alone sends no file either.
+     */
+    private suspend fun <T> fileCall(block: suspend (String) -> T): T {
+        loaded.join()
+        if (state.value.preference == AiPreference.LOCAL_ONLY) throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_cloud_no_consent))
+        try {
+            return cloudCall(LlmRoute.CLOUD, block)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: LlmException) {
+            throw e
+        } catch (e: Exception) {
+            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_unexpected), e)
+        }
+    }
+
+    private suspend fun <T> cloudCall(route: LlmRoute, block: suspend (String) -> T): T =
         supervisorScope {
-            val call = async(start = CoroutineStart.LAZY) { parts.cloud.complete(currentKeyOrFail(), request) }
+            val call = async(start = CoroutineStart.LAZY) { block(currentKeyOrFail()) }
             // Registered before the check, so that an agreement taken back at any moment either fails the check or stops this call.
             cloudCalls.add(call)
             try {
-                requireCloudAllowed(request.route)
+                requireCloudAllowed(route)
                 call.start()
                 call.await()
             } catch (e: CancellationException) {
@@ -559,6 +587,10 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
         private const val SELF_TEST_TOKENS = 96
         private const val PROGRESS_STEP = 0.005f
         private const val STALE_DOWNLOAD_MILLIS = 30L * 24 * 60 * 60 * 1000
+
+        /** The longest the service keeps a deposit, in days. */
+        private const val MAX_KEEP_DAYS = 90
+        private const val SECONDS_A_DAY = 86_400L
 
         /**
          * The app's one [LectioAi]. [settings] gives `wifiOnlyDownloads`. Everything else (the model, the choices, the encrypted key)

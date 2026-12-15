@@ -120,6 +120,20 @@ internal fun LectioNavHost(
                 documentId = documentId,
                 onStart = { sessionId -> flow.start(documentId, sessionId) },
                 onOpenSources = openSources,
+                onOpenSocratic = { navController.navigate(Routes.socratic(documentId)) { launchSingleTop = true } },
+                onBack = goBack,
+                modifier = fill,
+            )
+        }
+
+        composable(Routes.SOCRATIC, arguments = listOf(idArgument)) { entry ->
+            val documentId = entry.documentId
+            screens.Socratic(
+                documentId = documentId,
+                onOpenAiSettings = openAiSettings,
+                // The chapter itself stays one touch away: the book opens at its first block.
+                onOpenPassage = { block -> flow.openPassage(documentId, block) },
+                onOpenVoices = openVoices,
                 onBack = goBack,
                 modifier = fill,
             )

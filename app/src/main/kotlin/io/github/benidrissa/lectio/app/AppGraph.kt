@@ -8,11 +8,13 @@ import io.github.benidrissa.lectio.app.sync.SyncLinkingService
 import io.github.benidrissa.lectio.coach.LectioCoach
 import io.github.benidrissa.lectio.data.LectioData
 import io.github.benidrissa.lectio.engagement.LectioEngagement
+import io.github.benidrissa.lectio.importer.LectioChapterPages
 import io.github.benidrissa.lectio.importer.LectioCovers
 import io.github.benidrissa.lectio.importer.LectioImporter
 import io.github.benidrissa.lectio.model.AiManager
 import io.github.benidrissa.lectio.model.AudioController
 import io.github.benidrissa.lectio.model.BackupService
+import io.github.benidrissa.lectio.model.ChapterPages
 import io.github.benidrissa.lectio.model.Coach
 import io.github.benidrissa.lectio.model.CoverService
 import io.github.benidrissa.lectio.model.Dictation
@@ -32,6 +34,7 @@ import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.SourceKind
 import io.github.benidrissa.lectio.model.SyncService
 import io.github.benidrissa.lectio.model.KeySentenceStore
+import io.github.benidrissa.lectio.model.SocraticStore
 import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.VoiceRepository
 import io.github.benidrissa.lectio.parsing.LectioParsers
@@ -116,6 +119,7 @@ internal class AppGraph(
 
     // Built when a cover is changed for the first time: it only holds the context and the library.
     private val coversLazy = lazy { LectioCovers(context, data.documents) }
+    private val chapterPagesLazy = lazy { LectioChapterPages(context) }
 
     override val documents: DocumentRepository get() = data.documents
     override val importer: ImportService get() = importerImpl
@@ -130,12 +134,14 @@ internal class AppGraph(
     override val ai: AiManager get() = aiLazy.value
     override val translator: Translator get() = translatorLazy.value
     override val keySentences: KeySentenceStore get() = data.keySentences
+    override val socratic: SocraticStore get() = data.socratic
     override val settings: SettingsRepository get() = data.settings
     override val pronunciation: PronunciationRepository get() = data.pronunciation
     override val progress: ProgressRepository get() = data.progress
     override val backup: BackupService get() = data.backup
     override val sync: SyncService get() = syncLazy.value
     override val covers: CoverService get() = coversLazy.value
+    override val chapterPages: ChapterPages get() = chapterPagesLazy.value
 
     /** The synchronisation itself, for what the app starts on its own: a pass when it comes to the front, one when it has left. */
     val synchronisation: LectioSync get() = syncLazy.value

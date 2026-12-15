@@ -124,12 +124,28 @@ internal class StubScreens(
         documentId: String,
         onStart: (sessionId: Long) -> Unit,
         onOpenSources: () -> Unit,
+        onOpenSocratic: () -> Unit,
         onBack: () -> Unit,
         modifier: Modifier,
     ) = Stub(
         "document",
         "doc=$documentId",
-        listOf("start" to { onStart(sessionToStart) }, "sources" to onOpenSources, "back" to onBack),
+        listOf("start" to { onStart(sessionToStart) }, "sources" to onOpenSources, "socratic" to onOpenSocratic, "back" to onBack),
+        modifier,
+    )
+
+    @Composable
+    override fun Socratic(
+        documentId: String,
+        onOpenAiSettings: () -> Unit,
+        onOpenPassage: (block: Int) -> Unit,
+        onOpenVoices: () -> Unit,
+        onBack: () -> Unit,
+        modifier: Modifier,
+    ) = Stub(
+        "socratic",
+        "doc=$documentId",
+        listOf("ai-settings" to onOpenAiSettings, "passage" to { onOpenPassage(12) }, "voices" to onOpenVoices, "back" to onBack),
         modifier,
     )
 

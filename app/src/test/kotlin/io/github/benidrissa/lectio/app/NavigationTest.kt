@@ -155,6 +155,33 @@ class NavigationTest {
     }
 
     @Test
+    fun `the Socratic tutor opens from the document sheet, leads to the AI settings and to the book, and comes back to the sheet`() {
+        launch()
+        click("open-article")
+        assertOn("document")
+        click("socratic")
+        assertOn("socratic")
+        compose.onNodeWithTag("details:socratic").assertTextContains("doc=doc-article", substring = true)
+        click("ai-settings")
+        compose.onNodeWithTag("details:settings-page").assertTextContains("AI", substring = true)
+        click("exit")
+        assertOn("socratic")
+        // The voice that reads the tutor's messages is chosen where every voice is.
+        click("voices")
+        compose.onNodeWithTag("details:settings-page").assertTextContains("VOICES", substring = true)
+        click("exit")
+        assertOn("socratic")
+        // The chapter itself stays one touch away: the book opens at the block the tutor names, outside any session.
+        click("passage")
+        assertOn("reader")
+        compose.onNodeWithTag("details:reader").assertTextContains("doc=doc-article session=null block=12", substring = true)
+        click("back")
+        assertOn("socratic")
+        click("back")
+        assertOn("document")
+    }
+
+    @Test
     fun `the tutor opens above the reader on the passage shown, leads to the AI settings, and comes back to the reader`() {
         launch()
         compose.onNodeWithTag(tabTag(Routes.REVIEWS)).performClick()

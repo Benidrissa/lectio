@@ -53,6 +53,20 @@ interface DocumentRepository {
     suspend fun delete(id: String)
 }
 
+/** Cuts the pages of a chapter out of a document's original PDF. Implemented in `:core:importer`, where the PDF library lives. */
+interface ChapterPages {
+    /**
+     * A PDF that holds pages [first] to [last] (from 1, inclusive) of the PDF at [originalPath], in a temporary file that the
+     * caller deletes. Null when it cannot be made: no such file, a locked or damaged PDF, pages the file does not have.
+     */
+    suspend fun cut(originalPath: String, first: Int, last: Int): File?
+}
+
+/** For an app built without the PDF library, and for the tests: no page can be cut. */
+object NoChapterPages : ChapterPages {
+    override suspend fun cut(originalPath: String, first: Int, last: Int): File? = null
+}
+
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK, SEPIA }
 
@@ -131,6 +145,8 @@ data class AppSettings(
      * Off until the person turns it on, on each device: it is something that leaves the phone by itself.
      */
     val coverLookup: Boolean = false,
+    /** True: in the Socratic tutor, each answer of the tutor is read aloud as it comes. */
+    val socraticReadAloud: Boolean = false,
 ) {
     companion object {
         /** "You can pinch the text to change its size." */
@@ -244,6 +260,12 @@ interface LectioGraph {
 
     /** Where the sentences an AI chose for the skim mode are kept, document by document. */
     val keySentences: KeySentenceStore
+
+    /** Where the conversations with the Socratic tutor are kept, document by document. */
+    val socratic: SocraticStore
+
+    /** The pages of a chapter, cut out of the original PDF for the Socratic tutor. Until the app wires `:core:importer`'s, none can be cut. */
+    val chapterPages: ChapterPages get() = NoChapterPages
 
     /** The synchronisation of the library through the person's Google Drive. Until the app wires `:core:sync`, nothing synchronises. */
     val sync: SyncService get() = NoSync

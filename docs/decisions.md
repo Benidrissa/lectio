@@ -1355,7 +1355,147 @@ une traduction le garde tel quel. Rien de tout cela n'a encore tourné sur un t�
 simulé à partir des blocs que l'import produit, et le tracé des morceaux de page par le lecteur est celui des formules et des
 figures, inchangé.
 
-## 32. Ce que cette version ne fait pas
+## 32. Le tuteur socratique : maîtriser un document en dialoguant, chapitre par chapitre
+
+Le tuteur du lecteur (voir 23) travaille un passage que la personne a sous les yeux. Le tuteur socratique est un autre mode,
+avec sa propre entrée sur la fiche du document : il sert à maîtriser un document sans le lire. Le tuteur a le texte, pas le
+lecteur ; il fait trouver les idées par des questions, dit ce que le texte établit une fois que le lecteur a cherché, puis le
+lui fait redire. Le tuteur du lecteur reste tel qu'il est, modèle du téléphone compris.
+
+**Chapitre par chapitre.** Un livre entier coûterait à chaque message le prix de tout son texte, et une conversation sur un
+livre entier perd son fil. Le document est donc découpé en unités d'une conversation (`SocraticUnits`) : un chapitre qui tient
+(6 000 mots au plus) est une unité ; un chapitre trop long est divisé le long de ses propres intertitres ; des sections courtes
+qui se suivent sont prises ensemble jusqu'à valoir une conversation ; un long texte sans intertitres est coupé par la taille,
+entre deux blocs. Le texte de l'unité est donné en Markdown (`SocraticMarkdown`) : titres, listes, citations, code et tableaux
+gardent leur forme. Avec lui partent le titre du document, son auteur et la table des matières (les deux premiers niveaux de
+titres), pour que le tuteur sache où il est. Il lui est dit de ne rien affirmer sur les autres chapitres, même s'il croit
+connaître le livre : ce que le lecteur retient est ce que le tuteur lui dit, et la mémoire qu'un modèle a d'un livre n'est pas
+le livre.
+
+**Le plan est écrit d'abord, et l'application tient le fil.** Les tuteurs dont la tenue a été mesurée ne s'en remettent pas à
+leurs seules consignes : le tuteur de physique de Harvard reçoit la solution pas à pas et c'est la plateforme qui tient l'ordre
+des parties ; celui de Google et Eedi écrit un plan d'enseignement privé avant son premier message, réinjecté à chaque tour ;
+CS50 observe que des consignes longues se diluent au fil d'une conversation. Ici, le premier message du tuteur commence par un
+plan entre `<plan>` et `</plan>` : trois à huit idées du chapitre, une phrase chacune. Chaque message se termine par une marque
+(`[idée 2/5]`, puis `[chapitre terminé]`). L'application retire le plan et les marques de l'écran, lit où en est le travail
+(`Socratic.progress`), l'affiche (« Idée 2 sur 5 »), et le rappelle au tuteur sous chaque message du lecteur : l'idée en cours,
+avec son texte, et les deux règles de forme qui s'usent le plus vite. Au troisième message du lecteur sur une même idée,
+l'application dit au tuteur de donner ce que le texte établit et d'avancer : c'est le plafond que les tuteurs à script
+appliquent pour ne pas tourner en rond.
+
+**Pour chaque idée :** amener (ce qu'il faut pour réfléchir, puis une seule question), réagir (ce qui est juste, ce qui
+manque, un indice tiré du texte, deux essais au plus), dire ce que le texte établit, vérifier par une tâche (redire avec ses
+mots, appliquer à un cas nouveau). Le tuteur ne demande jamais « avez-vous compris ? » : la réponse à cette question ne dit
+rien. Tenter de répondre avant de recevoir le contenu aide à le retenir, à condition que le contenu vienne ensuite : c'est
+pour cela qu'il est dit après l'essai, et non à la place.
+
+**Les pages d'origine, pour un PDF.** Le Markdown ne porte ni les figures ni les formules que le livre dessine : il en garde
+une légende, ou le signe « […] ». Pour un PDF dont l'original est gardé, le chapitre peut donc partir avec ses pages
+elles-mêmes. Elles sont découpées dans le fichier d'origine (`LectioChapterPages`, par la bibliothèque PDF déjà là) : ce sont
+les pages du livre, avec leurs polices et leurs images, et non un dessin refait. Le service lit chaque page deux fois, comme
+image et comme texte ; le tuteur voit donc ce que le lecteur verrait. Le texte du chapitre part toujours avec elles : c'est
+lui qui dit où le chapitre commence et finit, puisque ses pages portent aussi la fin du chapitre d'avant et le début du
+suivant. Il est dit au tuteur que la page fait foi, que la personne ne voit pas ces pages, et de dire en mots ce qu'une
+figure montre avant d'interroger dessus.
+
+Le fichier entier ne part jamais : un livre de trois cents pages pèserait à chaque message le prix de trois cents images, et
+le service ne sait pas prendre quelques pages d'un fichier. Pour la même raison, une unité ne court jamais sur plus de
+vingt-quatre pages d'un PDF (`SocraticCut.maxPages`) : au-delà elle est divisée le long de ses intertitres, ou à la fin d'une
+page, en parts égales de douze pages au plus. Un livre d'images a peu de mots sur beaucoup de pages, et la limite en mots ne
+l'aurait pas coupé. Les mots décident d'abord, comme dans un document sans pages : seule une part qu'ils ont laissée sur
+trop de pages est recoupée. Un PDF de texte dense est donc découpé exactement comme avant.
+
+Les pages sont déposées une fois chez le service (`CloudFiles`, l'API de fichiers d'Anthropic), qui les efface de lui-même au
+bout de trente jours ; chaque demande les désigne ensuite par le nom de ce dépôt et ne les transporte plus. Ce nom est gardé
+avec la conversation (`SocraticChapter.pages`) et voyage avec elle : un autre téléphone, avec la même clé, désigne le même
+dépôt et ne renvoie rien. Une fois par visite, le service est interrogé sur le dépôt avant de s'en servir ; s'il ne l'a plus
+(effacé, expiré, autre compte), les pages sont découpées et déposées de nouveau depuis le livre. Le nom est enregistré dès le
+dépôt, avant la réponse du tuteur : une réponse qui échoue ne coûte pas un second envoi. Seules les pages du chapitre
+lui-même sont jamais désignées ou envoyées : une conversation venue d'un autre appareil qui en nommerait d'autres n'est pas
+suivie. Le fichier déposé ne porte que les pages : ce que le PDF dit de lui-même (titre, auteur, logiciel qui l'a produit ou
+numérisé) est retiré avant le dépôt, et ce qu'une personne a ajouté à son exemplaire aussi (notes, surlignages, dessins,
+fichiers joints) ; les liens du livre restent. Le choix fait au départ vaut pour toute la conversation : si le dépôt a expiré quand elle
+reprend, les pages repartent sans nouvelle question, et la page de départ le dit.
+
+La personne choisit sur la page qui ouvre le chapitre (« Joindre les pages d'origine »), où sont dits les pages, leur poids
+approximatif, ce qu'elles apportent et ce qu'elles coûtent. Le choix est proposé d'office là où le texte seul laisserait le
+tuteur aveugle (une figure, une formule, un morceau de page montré à la place des mots), et pas ailleurs : un chapitre de
+texte courant dit la même chose en Markdown pour plusieurs fois moins cher. Une conversation garde jusqu'au bout ce avec quoi
+elle a commencé. Un PDF verrouillé, de quelque façon que ce soit, n'est pas découpé : le chapitre se travaille sur le texte.
+Un EPUB ou une page web n'ont pas de pages : rien ne change pour eux.
+
+**Entre deux chapitres.** Une conversation par chapitre : la suivante repart à neuf, ce qui borne son coût et lui évite de
+perdre son fil. Elle reçoit ce que le tuteur a conclu sur les chapitres déjà fermés (huit au plus, 500 caractères chacun) et
+s'ouvre sur une question de rappel, de mémoire, sur le chapitre travaillé juste avant.
+
+**Seule l'IA en ligne répond.** Un chapitre ne tient pas dans un modèle de téléphone, et mener ce dialogue lui demande plus
+qu'il ne donne. Sans clé ou sans accord, l'écran dit ce qu'il faut et mène aux réglages. Si la personne a choisi « IA sur le
+téléphone », ce mode ne fonctionne pas, le dit, et n'envoie rien, même avec une clé.
+
+**Ce qui est envoyé, et quand.** Ouvrir l'écran ou un chapitre n'envoie rien. Le modèle est appelé quand la personne appuie
+sur « Commencer ce chapitre », puis à chacun de ses messages, et quand elle demande de terminer. Partent alors les consignes,
+le titre, l'auteur, la table des matières, le texte du chapitre (150 000 caractères au plus) et la conversation de ce
+chapitre. Si la personne a choisi de joindre les pages d'origine, elles sont déposées chez le service juste avant, à ce même
+geste et jamais plus tôt, sous un nom qui ne dit rien du livre (`pages-41-55.pdf`). Un dépôt passe par les mêmes contrôles
+qu'une demande : la clé, l'accord, et rien pour qui a choisi « IA sur le téléphone », ce que le module d'IA vérifie lui-même.
+
+**Coût.** Les consignes et le chapitre forment un préfixe qui ne change pas tant que le chapitre est le même : il est marqué
+pour le cache du service. La conversation l'est aussi (`LlmRequest.cacheConversation`) : elle repart entière à chaque message,
+et la marque posée sur le dernier fait que le suivant relit tout ce qui précède au prix du cache. Le cache dure cinq minutes
+et se prolonge à chaque lecture : après une pause plus longue, le chapitre est payé une fois de plus au prix d'écriture. Ce
+que chaque réponse a consommé est additionné chapitre par chapitre, et la somme est montrée pour le document, comme une
+estimation : deux appareils qui travaillent deux chapitres s'additionnent, et un chapitre recommencé garde ce qu'il a coûté.
+Une seule demande est en route à la fois, quel que soit le chapitre affiché : tant que le tuteur écrit, rien d'autre ne part.
+Un chapitre est fermé d'office à la réponse au soixantième message du lecteur, que le tuteur ait écrit sa marque ou non.
+
+**Ce qui est gardé.** Chaque réponse est enregistrée aussitôt dans le dossier du document (`socratic.json`), la conversation
+telle qu'elle a été tenue : les messages du tuteur avec leur plan et leurs marques, ceux du lecteur avec la ligne que
+l'application avait ajoutée, pour qu'elle puisse repartir exactement comme elle était. Un chapitre se reprend donc où il a été
+laissé. La sauvegarde l'emporte, et la synchronisation aussi (`DocumentWork` nommé `socratic`, voir 28) : sur un autre
+téléphone le chapitre se reprend au même endroit, sans rien refaire. De deux versions d'une conversation, celle qui a changé
+en dernier est gardée, la même sur les deux appareils ; « Recommencer ce chapitre » laisse une conversation vide et datée,
+pour que l'ancienne ne revienne pas d'un autre appareil. Une conversation tenue sur un autre texte (document importé de
+nouveau) n'est pas reprise.
+
+**La voix.** Le dialogue peut se tenir sans regarder le texte. Sous chaque message du tuteur, « Écouter » le fait lire par la
+voix choisie dans l'application pour sa langue (la langue du message, que le tuteur règle sur celle du lecteur) : aucune voix
+nouvelle, aucune voix en ligne. La lecture passe par le lecteur audio de l'application, une phrase par élément, sous le titre
+« Tuteur socratique » : c'est à ce titre que l'écran reconnaît sa propre demande, et il n'arrête jamais la lecture d'un livre
+qui aurait repris le lecteur audio entre-temps. Ce qui est dit est ce qui est affiché : ni le plan ni les marques. Un réglage
+du menu, « Lire les réponses à voix haute », fait lire chaque réponse dès son arrivée ; il est gardé avec les réglages. Sans
+voix prête pour la langue, l'écran le dit et mène au choix des voix. Le micro, à côté du champ, dicte la réponse par le
+reconnaisseur du téléphone : les mots apparaissent pendant qu'on parle, puis vont dans le champ, où ils restent à relire et à
+corriger ; la dictée n'envoie jamais rien d'elle-même, parce qu'un mot mal reconnu deviendrait une réponse fausse jugée comme
+telle. Le micro et la voix ne tournent jamais ensemble, et tous deux s'arrêtent quand l'écran est quitté, qu'un message part
+ou qu'un autre chapitre est ouvert.
+
+**Ce que la recherche soutient, et ce qu'elle ne soutient pas.** Faire chercher avant de dire, faire redire, interroger de
+mémoire plus tard : ces gestes ont des preuves. Qu'un dialogue remplace la lecture d'un texte avec un meilleur résultat n'en a
+pas : aucune étude lue ne le montre, et aucune ne porte sur un lecteur qui ne lit pas du tout. Le mode est donc bâti autour de
+ce que le lecteur produit, et le chapitre reste à une touche (« Lire ce chapitre dans le livre »).
+
+**Limites connues.** Sans les pages d'origine (un EPUB, une page web, un PDF verrouillé ou sans original, ou le choix du
+texte seul), les formules et les figures que le livre garde en image ne sont pas dans le Markdown : le tuteur ne les voit
+pas, et il lui est dit de ne pas les deviner. Avec les pages, le tuteur les voit mais le lecteur non : l'écran ne montre pas
+encore la figure dont le tuteur parle, il faut ouvrir le livre. Les pages coûtent plusieurs fois le texte seul, d'après les
+chiffres du service (jusqu'à 1 568 jetons par page pour son image, en plus de son texte), ce qui n'a pas été mesuré ici. Un
+dépôt reste chez le service jusqu'à trente jours après le dernier envoi, même si le document est supprimé du téléphone entre-temps.
+Une conversation commencée avec des pages que le service n'a plus, sur un téléphone qui n'a pas le fichier du livre, ne peut
+pas continuer là, pas plus que sur un téléphone où ce fichier ne se laisse plus découper : il faut la recommencer sur le
+texte. La limite de pages ne change le découpage que là où une unité aurait couru sur plus de vingt-quatre pages (peu de mots
+par page) : les conversations tenues sur ces chapitres-là avec les deux versions d'essai précédentes ne sont pas reprises. Un
+dépôt dont l'envoi est interrompu peut rester chez le service jusqu'à son effacement, sans rien coûter. Rien
+ne vérifie encore ce que le tuteur attribue au texte (pas de contrôle
+des citations, pas de second appel qui juge) : l'écran le dit avant de commencer. Le plan est écrit par le modèle et suivi par
+ses propres marques : s'il oublie une marque, l'avancement affiché prend du retard jusqu'à la suivante. Quitter le tuteur
+pendant qu'il écrit abandonne cette réponse (revenir à la liste des chapitres la garde). Le choix « IA sur le téléphone » est
+vérifié par le tuteur juste avant chaque demande, pas par le module d'IA lui-même. Une section faite seulement d'images n'est
+pas proposée. La voix lit mal ce qui n'est pas de la prose (une formule, un tableau), et la dictée dépend du reconnaisseur du
+téléphone, dont les erreurs sur un français parlé avec accent n'ont pas été mesurées. L'enchaînement mains libres (le micro
+qui s'ouvre seul après la voix) n'existe pas : chaque geste reste au lecteur. La réponse arrive d'un bloc. Rien de tout cela
+n'a encore tourné avec une vraie clé ni sur un téléphone.
+
+## 33. Ce que cette version ne fait pas
 
 - Étude pilote et mesure de l'efficacité réelle (conception 2.11 et 2.12) : hors de portée d'un logiciel seul.
 - Version iOS.

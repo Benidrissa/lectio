@@ -12,6 +12,7 @@ import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.DocumentWork
 import io.github.benidrissa.lectio.model.KeySentenceStore
+import io.github.benidrissa.lectio.model.SocraticStore
 import io.github.benidrissa.lectio.model.PronunciationRepository
 import io.github.benidrissa.lectio.model.ProgressRepository
 import io.github.benidrissa.lectio.model.QuestionStore
@@ -50,6 +51,8 @@ class LectioData private constructor(
     val backup: BackupService,
     /** The sentences an AI chose for the skim mode, kept in each document's directory. */
     val keySentences: KeySentenceStore,
+    /** The conversations with the Socratic tutor, kept in each document's directory. */
+    val socratic: SocraticStore,
     /** What this module keeps that an AI wrote and the person paid for, as the synchronisation carries it between their devices. */
     val works: List<DocumentWork>,
     /**
@@ -190,6 +193,7 @@ class LectioData private constructor(
             val store = SettingsStores.acquire(settingsFile)
             val settings = SettingsRepositoryImpl(store)
             val keySentences = KeySentenceStoreImpl(files)
+            val socratic = SocraticStoreImpl(files)
             return LectioData(
                 documents = documents,
                 sessions = SessionRepositoryImpl(database, clock),
@@ -201,7 +205,8 @@ class LectioData private constructor(
                 progress = ProgressRepositoryImpl(database, clock, zone),
                 backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations, adding),
                 keySentences = keySentences,
-                works = listOf(keySentences.work, QuestionWork(database)),
+                socratic = socratic,
+                works = listOf(keySentences.work, QuestionWork(database), socratic.work),
                 history = listOf(HistoryWork(database, clock)),
                 sync = LibrarySync(database, files, tracker, documents, settings, sweep, adding),
                 database = database,

@@ -26,6 +26,8 @@ android {
 dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:tutor"))
+    // To tell which language a message of the tutor is written in, for the voice that reads it.
+    implementation(project(":core:text"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)

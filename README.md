@@ -128,6 +128,20 @@ une entrée, et une conversation s'arrête à huit messages pour que son coût r
 sur le téléphone uniquement », c'est le modèle installé sur le téléphone qui répond : rien n'est envoyé, mais il mène ce
 dialogue moins bien et l'écran le dit.
 
+**Tuteur socratique** — sur la fiche d'un document, « Tuteur socratique » ouvre une autre façon de le travailler : le maîtriser
+en dialoguant, chapitre par chapitre, sans le lire. Le tuteur a le chapitre sous les yeux, pas vous : il écrit d'abord le plan
+des idées à maîtriser, vous amène chacune par une question, vous dit ce que le texte établit une fois que vous avez cherché,
+puis vous le fait redire avec vos mots. L'écran montre où vous en êtes (« Idée 2 sur 5 », chapitres terminés), chaque
+conversation est gardée et se reprend où elle a été laissée, sur ce téléphone ou sur un autre si vous synchronisez Lectio.
+Seule l'IA en ligne (Claude) répond, avec votre clé et votre accord ; rien n'est envoyé avant « Commencer ce chapitre », et ce
+que ce mode a coûté pour le document est affiché. Le dialogue peut se tenir à la voix : « Écouter » sous un message le fait lire
+par la voix choisie dans l'application (ou toutes les réponses, avec « Lire les réponses à voix haute »), et le micro dicte votre
+réponse dans le champ, où vous la relisez avant de l'envoyer. Pour un PDF, « Joindre les pages d'origine » donne au tuteur les
+pages du chapitre telles que le livre les imprime, avec leurs figures et leurs formules : elles sont déposées chez Anthropic
+au lieu de repartir à chaque message, Anthropic les efface au bout de 30 jours (elles sont déposées de nouveau si la
+conversation reprend après), et la séance coûte alors plusieurs fois le prix du texte seul. Ce que dit
+le tuteur vient d'une IA, qui peut se tromper sur le texte : le chapitre reste à une touche, dans le livre.
+
 **Agrandir** — pincez le texte avec deux doigts : sa taille va de 80 % à 400 % et il est remis en page à la largeur de l'écran,
 sans défilement de côté. Les mêmes réglages existent en boutons dans la feuille « Affichage ». Un toucher sur une image fait ce
 qu'il a toujours fait (montrer les barres, tourner la page) ; le bouton « Agrandir l'image » placé sur l'image l'ouvre en grand.
@@ -157,7 +171,12 @@ texte d'origine est affiché, rien n'est envoyé, sauf le passage sur lequel vou
 traduction. Quand la voix lit la traduction, le passage qu'elle
 prépare est envoyé de la même façon, y compris écran éteint, avec les quelques pages qui suivent si « Traduire quelques pages
 d'avance » est activé. Le tuteur envoie le passage affiché, le titre du document
-et celui de la section, et vos messages, seulement quand vous lui écrivez. Les repères IA du survol envoient la page où vous
+et celui de la section, et vos messages, seulement quand vous lui écrivez. Le tuteur socratique envoie le texte du chapitre que vous
+travaillez, le titre du document, son auteur, sa table des matières et vos messages, à partir du moment où vous commencez
+ce chapitre ; si vous avez choisi « Joindre les pages d'origine », les pages du chapitre, découpées dans le PDF, sont déposées
+chez Anthropic à ce moment-là, sans les informations du fichier (titre, auteur, logiciel) ni les notes que vous y auriez
+ajoutées dans une autre application ; elles y restent 30 jours, et y
+sont déposées de nouveau si vous reprenez cette conversation plus tard. Les repères IA du survol envoient la page où vous
 êtes, en entier (celle du livre pour un PDF, sinon un passage d'environ une page : elle peut dépasser ce que l'écran montre),
 avec le titre de sa partie et la fin du paragraphe qui la précède, quand vous appuyez sur « Demander à l'IA » ; si vous
 allumez leur mode automatique, ils envoient aussi, pendant le survol, la page suivante.
