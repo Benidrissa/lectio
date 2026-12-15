@@ -67,7 +67,9 @@ internal object BackupLayout {
         val parts = relative.split('/')
         if (parts.any { it.isEmpty() || it == "." || it == ".." }) return false
         return when (parts[0]) {
-            DocumentFiles.CONTENT, DocumentFiles.ORIGINAL, DocumentFiles.KEY_SENTENCES, DocumentFiles.SOCRATIC -> parts.size == 1
+            DocumentFiles.CONTENT, DocumentFiles.ORIGINAL, DocumentFiles.KEY_SENTENCES, DocumentFiles.SOCRATIC, DocumentFiles.PICTURES -> parts.size == 1
+            // The pictures the reader joined to an answer: `<reference>.jpg`, the reference being what the app itself hands out.
+            DocumentFiles.PICTURES_DIRECTORY -> parts.size == 2 && ANSWER_PICTURE.matches(parts[1])
             DocumentFiles.IMAGES -> parts.size >= 2
             // state.json, <direction>/glossary.json, <direction>/<engine>/<n>.json: names of letters, digits, dot, dash and underscore.
             DocumentFiles.TRANSLATIONS -> parts.size in 2..4 && parts.drop(1).all { TRANSLATION_PART.matches(it) } && parts.last().endsWith(".json")
@@ -76,6 +78,7 @@ internal object BackupLayout {
     }
 
     private val TRANSLATION_PART = Regex("[A-Za-z0-9._-]{1,40}")
+    private val ANSWER_PICTURE = Regex("[a-z0-9]{8,32}\\.jpg")
 
     val COVER = Regex("cover\\.[A-Za-z0-9]{1,5}")
 }

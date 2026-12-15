@@ -93,6 +93,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.benidrissa.lectio.tutor.SocraticUnit
 import io.github.benidrissa.lectio.ui.InfoNote
 import io.github.benidrissa.lectio.ui.LectioTopBar
+import io.github.benidrissa.lectio.ui.zoom.PictureViewer
 import io.github.benidrissa.lectio.ui.LocalGraph
 import io.github.benidrissa.lectio.ui.wordsLabel
 import java.util.Locale
@@ -115,6 +116,7 @@ internal const val SocraticStatusTag = "socratic_status"
 internal const val SocraticBusyTag = "socratic_busy"
 internal const val SocraticPagesTag = "socratic_pages"
 internal const val SocraticPagesNoticeTag = "socratic_pages_notice"
+internal const val SocraticViewerTag = "socratic_viewer"
 internal const val SocraticMicTag = "socratic_mic"
 internal const val SocraticHeardTag = "socratic_heard"
 internal const val SocraticReadAloudTag = "socratic_read_aloud"
@@ -159,6 +161,7 @@ fun SocraticScreen(
                             store = graph.socratic,
                             voice = SocraticVoice(graph.audio, graph.voices, graph.dictation, graph.settings, documentId, speechTitle),
                             chapterPages = graph.chapterPages,
+                            pictures = graph.socraticPictures,
                         )
                     }
                 },
@@ -176,6 +179,9 @@ fun SocraticScreen(
                 onClose = viewModel::close,
                 onStart = viewModel::start,
                 onChoosePages = viewModel::choosePages,
+                onAttach = viewModel::attach,
+                onDetach = viewModel::detach,
+                onDismissPictureNotice = viewModel::dismissPictureNotice,
                 onDraft = viewModel::onDraft,
                 onSend = viewModel::send,
                 onFinish = viewModel::finish,
@@ -201,6 +207,9 @@ internal class SocraticActions(
     val onClose: () -> Unit = {},
     val onStart: () -> Unit = {},
     val onChoosePages: (Boolean) -> Unit = {},
+    val onAttach: (source: String, temporary: java.io.File?) -> Unit = { _, _ -> },
+    val onDetach: () -> Unit = {},
+    val onDismissPictureNotice: () -> Unit = {},
     val onDraft: (String) -> Unit = {},
     val onSend: () -> Unit = {},
     val onFinish: () -> Unit = {},
@@ -225,6 +234,8 @@ internal fun SocraticContent(ui: SocraticUi, draft: String, actions: SocraticAct
     val open = ui.open.takeIf { ready }
     var confirmFinish by rememberSaveable { mutableStateOf(false) }
     var confirmRestart by rememberSaveable { mutableStateOf(false) }
+    // The picture of an answer shown large, over the conversation.
+    var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     // The system's back gesture leaves the chapter for the list, as the arrow of the top bar does.
     BackHandler(enabled = open != null) { actions.onClose() }
 
@@ -252,7 +263,7 @@ internal fun SocraticContent(ui: SocraticUi, draft: String, actions: SocraticAct
         bottomBar = {
             if (open != null && open.status == ChapterStatus.STARTED) {
                 // One answer at a time: while the tutor is writing, here or on another chapter, nothing more can be sent.
-                AnswerBar(draft = draft, enabled = !open.waiting && !ui.busyElsewhere, voice = ui.voice, actions = actions)
+                AnswerBar(draft = draft, enabled = !open.waiting && !ui.busyElsewhere, voice = ui.voice, open = open, actions = actions)
             }
         },
     ) { padding ->
@@ -265,8 +276,15 @@ internal fun SocraticContent(ui: SocraticUi, draft: String, actions: SocraticAct
                     NeedsCloud(Icons.Outlined.Cloud, R.string.socratic_needs_cloud_title, R.string.socratic_needs_cloud_text, actions.onOpenAiSettings)
                 SocraticPhase.PHONE_ONLY ->
                     NeedsCloud(Icons.Outlined.PhoneAndroid, R.string.socratic_phone_only_title, R.string.socratic_phone_only_text, actions.onOpenAiSettings)
-                SocraticPhase.READY -> if (open != null) Chapter(open, ui.busyElsewhere, ui.voice, actions) else ChapterList(ui, actions)
+                SocraticPhase.READY -> if (open != null) Chapter(open, ui.busyElsewhere, ui.voice, actions, onOpenPicture = { viewing = it }) else ChapterList(ui, actions)
             }
+        }
+    }
+
+    // Over everything, and closed by the system's back before the chapter is: the viewer handles it itself.
+    viewing?.let { path ->
+        Surface(Modifier.fillMaxSize().testTag(SocraticViewerTag)) {
+            PictureViewer(path = path, title = stringResource(R.string.socratic_picture_title), caption = null, onClose = { viewing = null })
         }
     }
 
@@ -511,7 +529,7 @@ private fun ChapterRow(chapter: ChapterUi, onClick: () -> Unit) {
 
 /** The chapter that is open: the page that offers to start it, or its conversation with where the work stands above it. */
 @Composable
-private fun Chapter(open: OpenChapter, busyElsewhere: Boolean, voice: VoiceUi, actions: SocraticActions) {
+private fun Chapter(open: OpenChapter, busyElsewhere: Boolean, voice: VoiceUi, actions: SocraticActions, onOpenPicture: (String) -> Unit = {}) {
     val list = rememberLazyListState()
     val done = open.status == ChapterStatus.DONE
     // The newest thing said is what the person came for: the list follows it.
@@ -547,7 +565,7 @@ private fun Chapter(open: OpenChapter, busyElsewhere: Boolean, voice: VoiceUi, a
             }
             itemsIndexed(open.messages) { index, message ->
                 Column {
-                    Bubble(message, Modifier.testTag(tutorMessageTag(index)))
+                    Bubble(message, Modifier.testTag(tutorMessageTag(index)), pictureTag = socraticPictureTag(index), onOpenPicture = onOpenPicture)
                     if (voice.available && message.fromTutor) {
                         ListenButton(speaking = voice.speaking == index, onListen = { actions.onSpeak(index) }, onStop = actions.onStopSpeaking, tag = socraticListenTag(index))
                     }
@@ -559,6 +577,7 @@ private fun Chapter(open: OpenChapter, busyElsewhere: Boolean, voice: VoiceUi, a
             if (open.waiting) {
                 item(key = "waiting") {
                     when {
+                        open.sendingPicture -> Waiting(stringResource(R.string.socratic_sending_picture))
                         open.depositing -> Waiting(stringResource(R.string.socratic_depositing))
                         open.messages.isEmpty() -> Waiting(stringResource(R.string.socratic_preparing))
                         else -> Waiting()
@@ -715,9 +734,11 @@ private fun SpeechNotice(problem: SpeechProblem, actions: SocraticActions) {
  * heard is written into the field and stays there to be read again and corrected: the dictation never sends by itself.
  */
 @Composable
-private fun AnswerBar(draft: String, enabled: Boolean, voice: VoiceUi, actions: SocraticActions) {
+private fun AnswerBar(draft: String, enabled: Boolean, voice: VoiceUi, open: OpenChapter, actions: SocraticActions) {
     val context = LocalContext.current
     var denied by rememberSaveable { mutableStateOf(false) }
+    // The phone has no app that takes a photo or shows its pictures.
+    var noCamera by rememberSaveable { mutableStateOf(false) }
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             denied = !granted
@@ -766,7 +787,30 @@ private fun AnswerBar(draft: String, enabled: Boolean, voice: VoiceUi, actions: 
                     ) { Text(stringResource(R.string.tutor_error_dismiss)) }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+            if (open.pictureProblem || noCamera) {
+                Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp).testTag(SocraticPictureNoticeTag), verticalAlignment = Alignment.CenterVertically) {
+                    InfoNote(stringResource(if (open.pictureProblem) R.string.socratic_picture_problem else R.string.socratic_picture_no_app), modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            noCamera = false
+                            actions.onDismissPictureNotice()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.tutor_error_dismiss)) }
+                }
+            }
+            open.draftPicture?.let { DraftPictureRow(it, actions.onDetach, Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp)) }
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                // A picture can be joined while the chapter still allows one; the tutor reads it before it judges.
+                AttachButton(
+                    enabled = enabled && open.picturesLeft > 0,
+                    onAttach = { source, temporary ->
+                        noCamera = false
+                        actions.onAttach(source, temporary)
+                    },
+                    onNoCamera = { noCamera = true },
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
                 OutlinedTextField(
                     value = draft,
                     onValueChange = actions.onDraft,
@@ -791,7 +835,8 @@ private fun AnswerBar(draft: String, enabled: Boolean, voice: VoiceUi, actions: 
                 Spacer(Modifier.width(8.dp))
                 FilledIconButton(
                     onClick = actions.onSend,
-                    enabled = enabled && draft.isNotBlank(),
+                    // A picture alone is an answer too.
+                    enabled = enabled && (draft.isNotBlank() || open.draftPicture != null),
                     modifier = Modifier.padding(bottom = 4.dp).size(48.dp).testTag(TutorSendTag),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.tutor_send))

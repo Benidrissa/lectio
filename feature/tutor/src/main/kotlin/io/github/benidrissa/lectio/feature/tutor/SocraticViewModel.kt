@@ -13,13 +13,16 @@ import io.github.benidrissa.lectio.model.CloudModels
 import io.github.benidrissa.lectio.model.CloudPricing
 import io.github.benidrissa.lectio.model.DictationEvent
 import io.github.benidrissa.lectio.model.DocumentContent
+import io.github.benidrissa.lectio.model.DocumentPictures
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.DocumentSocratic
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.NoChapterPages
+import io.github.benidrissa.lectio.model.NoSocraticPictures
 import io.github.benidrissa.lectio.model.SocraticChapter
 import io.github.benidrissa.lectio.model.SocraticPages
+import io.github.benidrissa.lectio.model.SocraticPictureStore
 import io.github.benidrissa.lectio.model.SocraticSpeaker
 import io.github.benidrissa.lectio.model.SocraticStore
 import io.github.benidrissa.lectio.model.SocraticTurn
@@ -99,6 +102,14 @@ internal data class OpenChapter(
     val pages: PagesOffer? = null,
     /** True while the pages of the chapter are on their way to the service, before the tutor is asked anything. */
     val depositing: Boolean = false,
+    /** The picture that will go with the next message, as a file to show; null when none is waiting. */
+    val draftPicture: String? = null,
+    /** How many pictures the reader may still join to their answers in this chapter. */
+    val picturesLeft: Int = 0,
+    /** True when what the person chose could not be read as a picture, or could not be kept. */
+    val pictureProblem: Boolean = false,
+    /** True while a picture of the reader is on its way to the service. */
+    val sendingPicture: Boolean = false,
 )
 
 internal data class SocraticUi(
@@ -152,6 +163,8 @@ internal class SocraticViewModel(
     private val files: CloudFiles = ai,
     /** The size of the original, to say about how much a chapter's pages weigh; the tests have no file. */
     private val sizeOf: (String) -> Long = { path -> File(path).length() },
+    /** Where the pictures the reader joins to an answer are kept. */
+    private val pictures: SocraticPictureStore = NoSocraticPictures,
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
 
@@ -183,6 +196,19 @@ internal class SocraticViewModel(
 
     /** The deposits the service was seen to hold during this visit: they are not asked about again. */
     private val verified = HashSet<String>()
+
+    /** What is known of the pictures joined to the answers of this document: above all, the name of each one's deposit. */
+    private var known = DocumentPictures()
+
+    /** The picture waiting to go with the next message, by chapter. */
+    private val draftPictures = HashMap<String, DraftPicture>()
+
+    /** The chapter where a chosen picture could not be read, and the one whose picture is on its way to the service. */
+    private var pictureProblemKey: String? = null
+    private var sendingPictureKey: String? = null
+
+    /** The picture of the message that is leaving, while it has no reference yet: what its bubble shows meanwhile. */
+    private var leavingPicture: String? = null
 
     /** The chapter whose pages are on their way to the service right now, if any, and the deposit that is the one under way. */
     private var depositingKey: String? = null
@@ -241,6 +267,15 @@ internal class SocraticViewModel(
             return
         }
         kept = store.read(documentId)
+        // A picture kept for a message that never left (the screen was closed, the app stopped) is let go of here, a day later.
+        try {
+            pictures.prune(documentId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The pictures stay as they are for this visit.
+        }
+        known = picturesKnown()
         val readAloud =
             try {
                 voice?.settings?.current()?.socraticReadAloud == true
@@ -314,8 +349,22 @@ internal class SocraticViewModel(
             next = after?.key,
             pages = if (chapter == null && !waiting) offer(unit) else null,
             depositing = depositingKey == unit.key,
+            draftPicture = draftPictures[unit.key]?.file?.path,
+            picturesLeft = if (chapter != null && !chapter.done) tutor.remainingPictures(turns) else 0,
+            pictureProblem = pictureProblemKey == unit.key,
+            sendingPicture = sendingPictureKey == unit.key,
         )
     }
+
+    /** What the store knows of the pictures; nothing when it cannot be read. */
+    private suspend fun picturesKnown(): DocumentPictures =
+        try {
+            pictures.read(documentId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            DocumentPictures()
+        }
 
     /**
      * The pages [unit] can be given with: those its blocks stand on, when the document kept its original and they are few enough
@@ -334,10 +383,16 @@ internal class SocraticViewModel(
 
     /** The conversation as the person sees it: what they wrote and what the tutor said, without the app's own messages, the plan or the marks. */
     private fun shown(turns: List<SocraticTurn>): List<TutorMessage> =
-        turns.mapNotNull { turn ->
+        turns.mapIndexedNotNull { index, turn ->
             when (turn.speaker) {
                 SocraticSpeaker.APP -> null
-                SocraticSpeaker.READER -> TutorMessage(fromTutor = false, text = turn.text)
+                SocraticSpeaker.READER -> {
+                    // The picture is the file kept under the reference the app wrote under the message; on a device it has not reached yet, the message says so.
+                    val file = turn.picture?.let { pictures.file(documentId, it) }
+                    // The message that is leaving shows its picture from the first moment, before it has a reference.
+                    val leaving = leavingPicture?.takeIf { file == null && index == turns.lastIndex }
+                    TutorMessage(fromTutor = false, text = turn.text, picture = file?.takeIf { it.isFile }?.path ?: leaving, pictureMissing = file != null && !file.isFile)
+                }
                 SocraticSpeaker.TUTOR -> TutorMessage(fromTutor = true, text = Socratic.read(turn.text).shown)
             }
         }
@@ -382,19 +437,78 @@ internal class SocraticViewModel(
         ask(open.unit, emptyList(), tutor.opening(earlier(open.unit)), restore = null, pages = pages)
     }
 
-    /** Sends what is in the field. */
+    /**
+     * The person chose a picture to join to their next message: a photo just taken, a picture of the phone, a drawing just made.
+     * [source] is its address; [temporary] is the file behind it when the screen wrote it itself, deleted once it has been read.
+     * Nothing is sent: the picture waits beside the field, and replaces the one that was waiting there.
+     */
+    fun attach(source: String, temporary: File? = null) {
+        val open = _state.value.open
+        if (open == null || open.status != ChapterStatus.STARTED || open.picturesLeft <= 0 || open.waiting) {
+            temporary?.delete()
+            return
+        }
+        val key = open.unit.key
+        scope.launch {
+            val prepared =
+                try {
+                    pictures.prepare(source)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    temporary?.delete()
+                }
+            if (prepared == null) {
+                pictureProblemKey = key
+            } else {
+                pictureProblemKey = null
+                discard(draftPictures.put(key, DraftPicture.Prepared(prepared)))
+            }
+            refresh()
+        }
+    }
+
+    /** The person takes back the picture that was waiting beside the field. */
+    fun detach() {
+        val key = _state.value.open?.unit?.key ?: return
+        val waiting = draftPictures.remove(key) ?: return
+        refresh()
+        scope.launch { discard(waiting) }
+    }
+
+    fun dismissPictureNotice() {
+        pictureProblemKey = null
+        refresh()
+    }
+
+    /** Lets go of a picture that will not be sent: its file, and what was kept of it. */
+    private suspend fun discard(waiting: DraftPicture?) {
+        when (waiting) {
+            null -> Unit
+            is DraftPicture.Prepared -> waiting.file.delete()
+            is DraftPicture.Kept -> withContext(NonCancellable) { pictures.remove(documentId, listOf(waiting.reference)) }
+        }
+    }
+
+    /** Sends what is in the field, with the picture waiting beside it when there is one: a picture alone is a message too. */
     fun send() {
         val open = sendable() ?: return
         val message = draft.trim().take(tutor.limits.maxMessageChars)
-        if (message.isEmpty() || open.status != ChapterStatus.STARTED) return
+        val picture = draftPictures[open.unit.key]
+        if ((message.isEmpty() && picture == null) || open.status != ChapterStatus.STARTED) return
         val chapter = chapterOf(open.unit) ?: return
         val turns = chapter.turns
         if (tutor.remaining(turns) == 0) return
         quiet()
         draft = ""
-        val turn = tutor.readerTurn(message, turns)
+        draftPictures.remove(open.unit.key)
+        pictureProblemKey = null
+        // A picture that is only prepared has no reference yet: it gets one when it is kept, just before the message leaves.
+        val turn = tutor.readerTurn(message, turns, (picture as? DraftPicture.Kept)?.reference)
         // The last message a chapter allows asks the tutor to conclude: its answer closes the chapter, with or without the mark.
-        ask(open.unit, turns, turn, restore = message, closing = tutor.remaining(turns + turn) == 0, pages = chapter.pages)
+        ask(open.unit, turns, turn, restore = message, closing = tutor.remaining(turns + turn) == 0, pages = chapter.pages, picture = picture)
     }
 
     /** Asks the tutor to close the open chapter now, before its plan is through. */
@@ -417,10 +531,19 @@ internal class SocraticViewModel(
         scope.launch {
             // Kept as an empty conversation with its date, so that the talk that was erased does not come back from another
             // device; what the chapter has cost so far stays counted, and the deposit of its pages can serve again.
+            var joined = emptyList<String>()
             save { all ->
                 val previous = all.chapters[open.unit.key]
+                joined = Socratic.pictures(previous?.turns.orEmpty())
                 val emptied = SocraticChapter(updatedAt = now(), spentUsd = previous?.spentUsd ?: 0.0, requests = previous?.requests ?: 0, pages = previous?.pages)
                 all.copy(chapters = all.chapters + (open.unit.key to emptied))
+            }
+            // The pictures joined to the answers go with the conversation, and the one that was waiting too.
+            discard(draftPictures.remove(open.unit.key))
+            pictureProblemKey = null
+            if (joined.isNotEmpty()) {
+                withContext(NonCancellable) { pictures.remove(documentId, joined) }
+                known = picturesKnown()
             }
             draft = ""
             _state.update { it.copy(open = opened(open.unit), chapters = chapters(), pending = pendingKey) }
@@ -508,19 +631,84 @@ internal class SocraticViewModel(
     /** Draws the open chapter again, whichever it is, with what it was showing: the person may be looking at another one. */
     private fun refresh() = _state.update { ui -> ui.copy(open = ui.open?.let { opened(it.unit, it.error) }) }
 
-    private fun ask(unit: SocraticUnit, before: List<SocraticTurn>, turn: SocraticTurn, restore: String?, closing: Boolean = false, pages: SocraticPages? = null) {
+    /**
+     * The deposits of the pictures joined in [turns], by reference: what the tutor is shown with each message. A picture already
+     * deposited and still held is named again; one the service no longer holds is deposited again from its file; one that is
+     * not on this device is left out, and its message still says that a picture was joined.
+     */
+    private suspend fun picturesOf(unit: SocraticUnit, turns: List<SocraticTurn>): Map<String, String> {
+        val references = Socratic.pictures(turns)
+        if (references.isEmpty()) return emptyMap()
+        // Never the cloud when the person chose the phone alone, for a picture no more than for a message.
+        if (tutor.phoneOnlyChosen()) throw LlmException(LlmFailure.NOT_READY)
+        known = picturesKnown()
+        val deposits = LinkedHashMap<String, String>()
+        for (reference in references) {
+            val named = known.pictures[reference]?.fileId.orEmpty()
+            if (named.isNotBlank() && (named in verified || files.holds(named))) {
+                verified.add(named)
+                deposits[reference] = named
+                continue
+            }
+            val file = pictures.file(documentId, reference)
+            if (!file.isFile) continue
+            sendingPictureKey = unit.key
+            refresh()
+            try {
+                val id = files.deposit(file, PICTURE_NAME, KEEP_DAYS, CloudFiles.JPEG)
+                verified.add(id)
+                withContext(NonCancellable) {
+                    pictures.deposited(documentId, reference, id)
+                    known = picturesKnown()
+                }
+                deposits[reference] = id
+            } finally {
+                sendingPictureKey = null
+                refresh()
+            }
+        }
+        return deposits
+    }
+
+    private fun ask(
+        unit: SocraticUnit,
+        before: List<SocraticTurn>,
+        turn: SocraticTurn,
+        restore: String?,
+        closing: Boolean = false,
+        pages: SocraticPages? = null,
+        picture: DraftPicture? = null,
+    ) {
         val session = session(unit)
-        val sent = before + turn
+        var sent = before + turn
         pendingKey = unit.key
         pendingTurns = sent
+        leavingPicture = (picture as? DraftPicture.Prepared)?.file?.path
         _state.update { ui -> ui.copy(open = if (ui.open?.unit?.key == unit.key) opened(unit) else ui.open, pending = unit.key) }
         answering =
             scope.launch {
                 var given: SocraticPages? = null
+                // The reference of the picture that goes with this message, once it is kept with the document.
+                var joined: String? = (picture as? DraftPicture.Kept)?.reference
                 try {
-                    // The pages first, when the conversation is held with them.
+                    if (picture is DraftPicture.Kept) {
+                        // It has waited beside the field since a try that failed: it must still be there, and is in use again.
+                        if (!picture.file.isFile) throw PictureLost()
+                        pictures.touch(documentId, picture.reference)
+                    }
+                    if (picture is DraftPicture.Prepared) {
+                        // Kept with the document before anything leaves: the message that carries it names it.
+                        joined = withContext(NonCancellable) { pictures.keep(documentId, picture.file) }
+                        if (leavingPicture == (picture as? DraftPicture.Prepared)?.file?.path) leavingPicture = null
+                        if (joined == null) throw PictureLost()
+                        sent = before + tutor.readerTurn(turn.text, before, joined)
+                        pendingTurns = sent
+                        refresh()
+                    }
+                    // The pages first, when the conversation is held with them; then the pictures of the reader's answers.
                     given = pages?.let { deposited(unit, it) }
-                    val reply = tutor.reply(session, sent, given)
+                    val seen = picturesOf(unit, sent)
+                    val reply = tutor.reply(session, sent, given, seen)
                     val cost = reply.usage?.let { CloudPricing.usd(it, reply.model) } ?: 0.0
                     // Once the answer is here it is kept, even if the screen is being left at this very moment.
                     withContext(NonCancellable) {
@@ -549,16 +737,28 @@ internal class SocraticViewModel(
                     val now = _state.value
                     if (now.voice.readAloud && onScreen && now.open?.unit?.key == unit.key) speak(now.open.messages.lastIndex)
                 } catch (e: CancellationException) {
+                    // The message was never part of the conversation (the chapter was started again, the screen closed): the picture
+                    // kept for it is not left behind, whether it was kept just now or for an earlier try.
+                    if (leavingPicture == (picture as? DraftPicture.Prepared)?.file?.path) leavingPicture = null
+                    joined?.let { withContext(NonCancellable) { pictures.remove(documentId, listOf(it)) } }
                     throw e
+                } catch (_: PictureLost) {
+                    if (leavingPicture == (picture as? DraftPicture.Prepared)?.file?.path) leavingPicture = null
+                    pictureProblemKey = unit.key
+                    failed(unit, restore, TutorError(null, needsSettings = false, kept = restore != null))
                 } catch (_: PagesGone) {
                     // The chapter can be worked on the text alone, now or once started again: the choice is turned off for the
                     // person to see, and stays theirs to turn back on.
                     pagesChoice[unit.key] = false
+                    // The picture of the message goes back beside the field with it.
+                    joined?.let { draftPictures[unit.key] = DraftPicture.Kept(it, pictures.file(documentId, it)) }
                     val trouble = if (before.isEmpty()) PagesTrouble.NOT_CUT else PagesTrouble.LOST
                     failed(unit, restore, TutorError(null, needsSettings = false, kept = restore != null, pages = trouble))
                 } catch (e: LlmException) {
-                    // The service may have refused the deposit it was named (erased since, another key): it is asked about again.
-                    given?.let { verified.remove(it.fileId) }
+                    // The service may have refused a deposit it was named (erased since, another key): each is asked about again.
+                    verified.clear()
+                    // The picture goes back beside the field with the message, to be sent again or taken back.
+                    joined?.let { draftPictures[unit.key] = DraftPicture.Kept(it, pictures.file(documentId, it)) }
                     // The service answered and billed, even when what it said could not be used: it is counted for the chapter.
                     e.usage?.let { usage ->
                         val cost = CloudPricing.usd(usage, CLOUD_MODEL_NAME)
@@ -571,8 +771,12 @@ internal class SocraticViewModel(
                     }
                     failed(unit, restore, TutorError(e.message, e.failure == LlmFailure.NOT_READY || e.failure == LlmFailure.UNAUTHORIZED, kept = restore != null))
                 } catch (_: Exception) {
-                    given?.let { verified.remove(it.fileId) }
+                    verified.clear()
+                    joined?.let { draftPictures[unit.key] = DraftPicture.Kept(it, pictures.file(documentId, it)) }
                     failed(unit, restore, TutorError(null, needsSettings = false, kept = restore != null))
+                } finally {
+                    // Only this message's: a chapter started again may already have another message leaving.
+                    if (leavingPicture == (picture as? DraftPicture.Prepared)?.file?.path) leavingPicture = null
                 }
             }
     }
@@ -710,6 +914,10 @@ internal class SocraticViewModel(
 
     override fun onCleared() {
         voice?.stop()
+        // A picture that was waiting beside the field does not stay in the cache; one already kept with the document for a
+        // message that got no answer is let go of by the next visit, since no message refers to it.
+        for (waiting in draftPictures.values) if (waiting is DraftPicture.Prepared) waiting.file.delete()
+        draftPictures.clear()
         super.onCleared()
     }
 
@@ -750,10 +958,27 @@ internal class SocraticViewModel(
         /** The language of the app: what the voice reads in when nothing says otherwise. */
         const val DEFAULT_LANGUAGE = "fr"
 
-        /** How long the service keeps the pages of a chapter before it erases them by itself. */
+        /** How long the service keeps the pages of a chapter, and a picture of the reader, before it erases them by itself. */
         const val KEEP_DAYS = 30
+
+        /** What a picture of the reader is called at the service: nothing of the book, nothing of the person. */
+        const val PICTURE_NAME = "reponse.jpg"
     }
 }
+
+/** A picture that waits beside the field to go with the next message. */
+internal sealed interface DraftPicture {
+    val file: File
+
+    /** Just chosen: reduced and waiting in a temporary file. */
+    class Prepared(override val file: File) : DraftPicture
+
+    /** Already kept with the document, under [reference], for a message that got no answer. */
+    class Kept(val reference: String, override val file: File) : DraftPicture
+}
+
+/** The picture of a message could not be kept with the document: the message does not leave. */
+private class PictureLost : Exception()
 
 /** The original pages of a chapter cannot be given: the book's file is not on this phone, it cannot be cut, or the pages asked for are not the chapter's. */
 private class PagesGone : Exception()

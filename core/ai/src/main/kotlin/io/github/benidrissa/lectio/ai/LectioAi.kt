@@ -167,8 +167,8 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
         try {
             val reply =
                 when (choose(state.value, request.route)) {
-                    // Files are kept at the cloud service: the model on the phone cannot read them, and must not answer as if it had.
-                    AiEngineKind.LOCAL_MODEL -> if (request.documents.isEmpty()) completeLocal(request) else throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
+                    // Files and pictures are kept at the cloud service: the model on the phone cannot see them, and must not answer as if it had.
+                    AiEngineKind.LOCAL_MODEL -> if (carriesNothing(request)) completeLocal(request) else throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
                     AiEngineKind.CLOUD -> completeCloud(request)
                     else -> throw LlmException(LlmFailure.NOT_READY, texts.get(R.string.ai_error_not_ready))
                 }
@@ -192,6 +192,10 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
         }
     }
 
+    /** True when [request] is words only: no file, no picture, in the message or before it. */
+    private fun carriesNothing(request: LlmRequest): Boolean =
+        request.documents.isEmpty() && request.images.isEmpty() && request.history.none { it.images.isNotEmpty() }
+
     private suspend fun completeLocal(request: LlmRequest): LlmReply {
         // Read once from the store: the file, the id and the working memory of the model that answers always go together, even
         // while the person is choosing another model or deleting this one.
@@ -212,8 +216,8 @@ class LectioAi private constructor(private val parts: Parts) : AiManager, Secret
 
     // ---- files kept at the cloud service --------------------------------------------------------------------------------
 
-    override suspend fun deposit(file: File, name: String, keepDays: Int): String =
-        fileCall { key -> parts.cloud.deposit(key, file, name, keepDays.coerceIn(1, MAX_KEEP_DAYS) * SECONDS_A_DAY) }
+    override suspend fun deposit(file: File, name: String, keepDays: Int, type: String): String =
+        fileCall { key -> parts.cloud.deposit(key, file, name, keepDays.coerceIn(1, MAX_KEEP_DAYS) * SECONDS_A_DAY, type) }
 
     override suspend fun holds(fileId: String): Boolean = fileCall { key -> parts.cloud.holds(key, fileId) }
 

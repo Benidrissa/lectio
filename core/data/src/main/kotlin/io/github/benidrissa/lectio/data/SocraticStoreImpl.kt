@@ -42,6 +42,25 @@ internal class SocraticStoreImpl(
         }
 
     /**
+     * The references of the pictures that the kept conversations of the document refer to: what tells the picture store which
+     * pictures still serve. Null when the conversations cannot be read: a file that is damaged is not a document without
+     * conversations, and nothing must be erased on the strength of it. What is read is the file as it is, before anything is
+     * left out of it for not making sense.
+     */
+    suspend fun pictureReferences(documentId: String): Set<String>? =
+        mutex.withLock {
+            withContext(io) {
+                val file = files.socraticFile(documentId)
+                if (!file.isFile) return@withContext emptySet()
+                try {
+                    if (file.length() > MAX_BYTES) null else LectioJson.decodeFromString(DocumentSocratic.serializer(), file.readText()).chapters.values.flatMap { it.turns }.mapNotNull { it.picture }.toSet()
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+
+    /**
      * The conversations as the synchronisation carries them from device to device (see [DocumentWork]). A chapter worked on one
      * device only is taken by the other, with what it cost. A chapter worked on both keeps one of the two conversations, the same
      * on both devices: the one that changed last; what that chapter cost is the larger of the two figures. The pages a

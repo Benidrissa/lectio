@@ -67,8 +67,14 @@ enum class LlmDetail {
     TIMEOUT,
 }
 
-/** One earlier message of a conversation: what the person wrote, or what the model answered ([fromModel]). */
-data class LlmTurn(val fromModel: Boolean, val text: String)
+/**
+ * One earlier message of a conversation: what the person wrote, or what the model answered ([fromModel]). A message of the
+ * person can come with pictures ([images]), which the cloud model sees before its text.
+ */
+data class LlmTurn(val fromModel: Boolean, val text: String, val images: List<LlmImage> = emptyList())
+
+/** A picture the cloud service already holds (see [CloudFiles]), for the model to look at with a message of the person. */
+data class LlmImage(val fileId: String)
 
 /**
  * A file the cloud service already holds (see [CloudFiles]), for the model to read with a conversation: a PDF, whose pages it
@@ -106,6 +112,11 @@ data class LlmRequest(
      * answered by it.
      */
     val documents: List<LlmDocument> = emptyList(),
+    /**
+     * Cloud only: pictures that come with [prompt], the message being sent. Those of earlier messages are in [history]. The
+     * model on the phone cannot see them: a request that carries any, here or in its history, is never answered by it.
+     */
+    val images: List<LlmImage> = emptyList(),
 )
 
 data class LlmReply(
@@ -158,16 +169,21 @@ interface LlmClient {
  */
 interface CloudFiles {
     /**
-     * Deposits [file], a PDF, under [name]; the service erases it by itself after [keepDays] days. Returns the name the service
-     * gives the deposit. Throws [LlmException].
+     * Deposits [file] under [name], as what [type] says it is (a PDF, a JPEG picture); the service erases it by itself after
+     * [keepDays] days. Returns the name the service gives the deposit. Throws [LlmException].
      */
-    suspend fun deposit(file: File, name: String, keepDays: Int): String = throw LlmException(LlmFailure.NOT_READY)
+    suspend fun deposit(file: File, name: String, keepDays: Int, type: String = PDF): String = throw LlmException(LlmFailure.NOT_READY)
 
     /**
      * True when the service still holds [fileId] for the person's key. False when it is gone: erased, expired, or deposited with
      * another key. Throws [LlmException] when the service cannot be asked.
      */
     suspend fun holds(fileId: String): Boolean = false
+
+    companion object {
+        const val PDF = "application/pdf"
+        const val JPEG = "image/jpeg"
+    }
 }
 
 /** An open model that can be downloaded to run on the phone. */

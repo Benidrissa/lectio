@@ -12,7 +12,14 @@ import io.github.benidrissa.lectio.model.LlmTurn
 import io.github.benidrissa.lectio.model.LlmUsage
 
 /** One message of a conversation with the tutor. */
-data class TutorMessage(val fromTutor: Boolean, val text: String)
+data class TutorMessage(
+    val fromTutor: Boolean,
+    val text: String,
+    /** The picture the reader joined to the message, as a file to show; null when there is none, or none on this device. */
+    val picture: String? = null,
+    /** True when a picture was joined that this device does not have: it was erased, or has not come from the other device yet. */
+    val pictureMissing: Boolean = false,
+)
 
 /**
  * What keeps a conversation short and its cost known. Every message is sent with the passage and everything said before it, so a

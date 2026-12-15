@@ -12,6 +12,7 @@ import io.github.benidrissa.lectio.model.BackupService
 import io.github.benidrissa.lectio.model.DocumentRepository
 import io.github.benidrissa.lectio.model.DocumentWork
 import io.github.benidrissa.lectio.model.KeySentenceStore
+import io.github.benidrissa.lectio.model.SocraticPictureStore
 import io.github.benidrissa.lectio.model.SocraticStore
 import io.github.benidrissa.lectio.model.PronunciationRepository
 import io.github.benidrissa.lectio.model.ProgressRepository
@@ -53,6 +54,8 @@ class LectioData private constructor(
     val keySentences: KeySentenceStore,
     /** The conversations with the Socratic tutor, kept in each document's directory. */
     val socratic: SocraticStore,
+    /** The pictures the reader joined to their answers for the Socratic tutor, kept in each document's directory. */
+    val socraticPictures: SocraticPictureStore,
     /** What this module keeps that an AI wrote and the person paid for, as the synchronisation carries it between their devices. */
     val works: List<DocumentWork>,
     /**
@@ -194,6 +197,9 @@ class LectioData private constructor(
             val settings = SettingsRepositoryImpl(store)
             val keySentences = KeySentenceStoreImpl(files)
             val socratic = SocraticStoreImpl(files)
+            // The pictures of the reader's answers live by what the conversations refer to.
+            val socraticPictures =
+                SocraticPictureStoreImpl(files, context, referenced = socratic::pictureReferences, now = clock)
             return LectioData(
                 documents = documents,
                 sessions = SessionRepositoryImpl(database, clock),
@@ -206,7 +212,8 @@ class LectioData private constructor(
                 backup = BackupServiceImpl(context, database, files, settings, tracker, clock, sweep, backupIterations, adding),
                 keySentences = keySentences,
                 socratic = socratic,
-                works = listOf(keySentences.work, QuestionWork(database), socratic.work),
+                socraticPictures = socraticPictures,
+                works = listOf(keySentences.work, QuestionWork(database), socratic.work, socraticPictures.work),
                 history = listOf(HistoryWork(database, clock)),
                 sync = LibrarySync(database, files, tracker, documents, settings, sweep, adding),
                 database = database,

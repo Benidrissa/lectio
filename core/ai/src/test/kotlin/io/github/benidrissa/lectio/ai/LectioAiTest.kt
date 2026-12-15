@@ -7,6 +7,8 @@ import io.github.benidrissa.lectio.model.AiPreference
 import io.github.benidrissa.lectio.model.LlmDocument
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmImage
+import io.github.benidrissa.lectio.model.LlmTurn
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
@@ -1123,6 +1125,10 @@ class LectioAiTest {
             assertEquals(AiEngineKind.LOCAL_MODEL, ai.ready())
             // The model on the phone would answer without having seen the pages: better no answer than that one.
             assertEquals(LlmFailure.NOT_READY, failureOf { ai.complete(request.copy(documents = listOf(LlmDocument("file_abc")))) })
+            // Nor one that carries a picture, with the message or with an earlier one.
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.complete(request.copy(images = listOf(LlmImage("file_img")))) })
+            val earlier = listOf(LlmTurn(false, "Voici", listOf(LlmImage("file_img"))), LlmTurn(true, "Je lis un quart."))
+            assertEquals(LlmFailure.NOT_READY, failureOf { ai.complete(request.copy(history = earlier)) })
             assertEquals(AiEngineKind.LOCAL_MODEL, ai.complete(request).engine)
         }
         assertEquals(0, h.server.requestCount)

@@ -37,6 +37,9 @@ import java.io.File
 internal class FakeFiles : CloudFiles {
     /** Each deposit: the name it was given, how long it is kept, and whether the file was there to be read. */
     val deposits = ArrayList<Triple<String, Int, Boolean>>()
+
+    /** What each deposit was said to be: a PDF, a picture. */
+    val types = ArrayList<String>()
     val held = HashSet<String>()
     val asked = ArrayList<String>()
     var failure: LlmException? = null
@@ -44,10 +47,11 @@ internal class FakeFiles : CloudFiles {
     /** When set, a deposit waits for it. */
     var gate: CompletableDeferred<Unit>? = null
 
-    override suspend fun deposit(file: File, name: String, keepDays: Int): String {
+    override suspend fun deposit(file: File, name: String, keepDays: Int, type: String): String {
         gate?.await()
         failure?.let { throw it }
         deposits.add(Triple(name, keepDays, file.isFile && file.length() > 0))
+        types.add(type)
         return "file_${deposits.size}".also { held.add(it) }
     }
 

@@ -1424,6 +1424,48 @@ texte courant dit la même chose en Markdown pour plusieurs fois moins cher. Une
 elle a commencé. Un PDF verrouillé, de quelque façon que ce soit, n'est pas découpé : le chapitre se travaille sur le texte.
 Un EPUB ou une page web n'ont pas de pages : rien ne change pour eux.
 
+**Une image dans la réponse du lecteur.** Poser un calcul, tracer une figure ou un schéma ne se tape pas. À côté du champ,
+un bouton joint une image à la réponse : une photo prise sur le moment, une image du téléphone, ou un dessin fait sur une
+feuille de l'écran, au doigt ou au stylet (encre noire sur papier blanc quel que soit le thème, puisque c'est l'image que le
+tuteur verra). Ni l'appareil photo ni les images du téléphone ne demandent d'autorisation : ce sont l'application photo et le
+sélecteur du téléphone qui font le travail et remettent la seule image choisie (`SocraticCaptureProvider` ne sert qu'à dire à
+l'application photo où écrire). Une image par message, avec ou sans texte ; huit au plus par chapitre, parce que chacune
+repart avec tous les messages qui la suivent.
+
+L'image n'est jamais gardée telle qu'elle a été prise (`SocraticPictureStore.prepare`) : elle est redressée, réduite à 1 280
+points de grand côté, posée sur du blanc et récrite en JPEG. Rien de ce que la photo disait de sa prise n'y reste : ni le
+lieu, ni l'heure, ni l'appareil. Elle attend à côté du champ et ne part qu'avec le message. Elle est alors gardée avec le
+document (`socratic-pictures/<référence>.jpg`), déposée une fois chez le service comme les pages d'origine, effacée là-bas
+au bout de trente jours et déposée de nouveau si la conversation reprend après ; chaque demande la désigne ensuite dans le
+message auquel elle était jointe. Il est dit au tuteur de dire d'abord ce qu'il y lit (« Je lis : … »), pour que le lecteur
+puisse le corriger s'il a mal lu, puis de juger la réponse comme une réponse écrite ; de dire qu'une image est illisible
+plutôt que de deviner ; et de ne rien dire de la personne ni de ce qui l'entoure.
+
+Les images sont gardées à part des conversations, sous un nom à elles dans la synchronisation (`socraticpictures`) : une
+version de l'application qui ne les connaît pas les renvoie comme elles sont venues, alors qu'un champ ajouté aux
+conversations aurait été perdu au premier passage par un appareil resté à la version précédente (voir 28). Un message
+retrouve son image par la référence que l'application écrit sous lui, dans la ligne qu'elle seule écrit et que le tuteur
+reçoit : « image jointe à ce message (réf. …) ». Seule la première ligne de ce que l'application écrit sous un message
+est lue pour cela, et elle doit être cette ligne-là et rien d'autre : ni ce que la personne tape, ni ce que dit le tuteur, ni
+l'idée du plan que l'application recopie plus bas (un texte du modèle, qui lit le livre) ne peuvent joindre une image.
+
+Une image vit tant qu'un message d'une conversation gardée la désigne. La retirer avant l'envoi, ou recommencer le
+chapitre, l'efface de l'appareil aussitôt et la note comme effacée : elle ne revient pas d'un autre appareil, et y est
+effacée à la synchronisation suivante. Une image que plus aucun message ne désigne sans qu'elle ait été effacée (son message
+n'est jamais parti : l'écran a été fermé, l'application arrêtée) est abandonnée quand elle a un jour, à l'ouverture du
+tuteur et quand la synchronisation fusionne ce document ; le jour protège l'image gardée à l'instant pour un message qui
+part encore, et une image qui attend à côté du champ un nouvel essai est datée de nouveau à cet essai. Les conversations
+ont le dernier mot : une image qu'une conversation gardée désigne n'est jamais abandonnée, même notée comme effacée. C'est
+le cas d'un chapitre recommencé sur un téléphone et poursuivi sur l'autre : la conversation gardée est celle qui a
+continué, et ses images reviennent avec elle. Une première version effaçait sur la seule foi de la note, et perdait alors
+les images de la conversation gardée. Si le fichier des conversations ne peut pas être lu, rien n'est abandonné : un
+fichier abîmé n'est pas un document sans conversations. De deux noms de dépôt pour une même image, les deux appareils
+gardent le plus récent : le service a pu effacer l'autre.
+
+Sur un appareil où l'image n'est pas encore arrivée, la bulle le dit, et le tuteur est interrogé sans elle. Il lui est
+alors dit, dans le message même, que l'image n'est pas disponible et de ne pas dire ce qu'elle montre : sans cela il
+décrirait, sur la foi de la ligne qui annonce une image, ce qu'il n'a jamais vu.
+
 **Entre deux chapitres.** Une conversation par chapitre : la suivante repart à neuf, ce qui borne son coût et lui évite de
 perdre son fil. Elle reçoit ce que le tuteur a conclu sur les chapitres déjà fermés (huit au plus, 500 caractères chacun) et
 s'ouvre sur une question de rappel, de mémoire, sur le chapitre travaillé juste avant.
@@ -1484,7 +1526,13 @@ Une conversation commencée avec des pages que le service n'a plus, sur un tél�
 pas continuer là, pas plus que sur un téléphone où ce fichier ne se laisse plus découper : il faut la recommencer sur le
 texte. La limite de pages ne change le découpage que là où une unité aurait couru sur plus de vingt-quatre pages (peu de mots
 par page) : les conversations tenues sur ces chapitres-là avec les deux versions d'essai précédentes ne sont pas reprises. Un
-dépôt dont l'envoi est interrompu peut rester chez le service jusqu'à son effacement, sans rien coûter. Rien
+dépôt dont l'envoi est interrompu peut rester chez le service jusqu'à son effacement, sans rien coûter. La lecture
+d'une écriture manuscrite par le modèle n'a pas été mesurée : la documentation du service prévient d'erreurs sur une image
+floue, tournée ou très petite. Les images du lecteur alourdissent le fichier « travail de l'IA » du document, qui repart
+entier à chaque changement (quelques centaines de kilo-octets par image) : sur un réseau limité, la synchronisation attend le
+Wi-Fi au-delà d'un seuil. Un dessin en cours est perdu si l'écran pivote. Une image retirée ou dont le chapitre est
+recommencé reste chez le service jusqu'à son effacement au bout de trente jours, et sur un autre appareil qui l'avait déjà
+reçue jusqu'à sa synchronisation suivante. Une photo en miroir (certains appareils photo frontaux) n'est pas retournée. Rien
 ne vérifie encore ce que le tuteur attribue au texte (pas de contrôle
 des citations, pas de second appel qui juge) : l'écran le dit avant de commencer. Le plan est écrit par le modèle et suivi par
 ses propres marques : s'il oublie une marque, l'avancement affiché prend du retard jusqu'à la suivante. Quitter le tuteur

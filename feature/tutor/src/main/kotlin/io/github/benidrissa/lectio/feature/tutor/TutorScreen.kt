@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -392,8 +393,15 @@ private fun Starter(icon: ImageVector, title: Int, text: Int, tag: String, onCli
 
 /** The tutor speaks from the left, the reader from the right, and a screen reader hears who said what. */
 @Composable
-internal fun Bubble(message: TutorMessage, modifier: Modifier = Modifier) {
-    val spoken = stringResource(if (message.fromTutor) R.string.tutor_message_tutor else R.string.tutor_message_reader, message.text)
+internal fun Bubble(message: TutorMessage, modifier: Modifier = Modifier, pictureTag: String? = null, onOpenPicture: (String) -> Unit = {}) {
+    val joined = message.picture != null || message.pictureMissing
+    val spoken =
+        when {
+            message.fromTutor -> stringResource(R.string.tutor_message_tutor, message.text)
+            joined && message.text.isBlank() -> stringResource(R.string.socratic_message_picture_only)
+            joined -> stringResource(R.string.socratic_message_picture, message.text)
+            else -> stringResource(R.string.tutor_message_reader, message.text)
+        }
     Box(modifier.fillMaxWidth(), contentAlignment = if (message.fromTutor) Alignment.CenterStart else Alignment.CenterEnd) {
         Surface(
             // One thing to hear for one bubble: who speaks, then what is said.
@@ -407,7 +415,14 @@ internal fun Bubble(message: TutorMessage, modifier: Modifier = Modifier) {
             color = if (message.fromTutor) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
             contentColor = if (message.fromTutor) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
-            Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The picture joined to the answer comes first, as it does for the tutor; a touch shows it large.
+                message.picture?.let { path -> AnswerPicture(path, onOpen = { onOpenPicture(path) }, modifier = if (pictureTag != null) Modifier.testTag(pictureTag) else Modifier) }
+                if (message.pictureMissing) {
+                    Text(stringResource(R.string.socratic_picture_missing), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
+                }
+                if (message.text.isNotBlank() || !joined) Text(message.text, style = MaterialTheme.typography.bodyLarge)
+            }
         }
     }
 }

@@ -136,7 +136,8 @@ conversation est gardée et se reprend où elle a été laissée, sur ce télép
 Seule l'IA en ligne (Claude) répond, avec votre clé et votre accord ; rien n'est envoyé avant « Commencer ce chapitre », et ce
 que ce mode a coûté pour le document est affiché. Le dialogue peut se tenir à la voix : « Écouter » sous un message le fait lire
 par la voix choisie dans l'application (ou toutes les réponses, avec « Lire les réponses à voix haute »), et le micro dicte votre
-réponse dans le champ, où vous la relisez avant de l'envoyer. Pour un PDF, « Joindre les pages d'origine » donne au tuteur les
+réponse dans le champ, où vous la relisez avant de l'envoyer. Vous pouvez aussi joindre une image à votre réponse : une
+photo de votre feuille, une image du téléphone ou un dessin fait à l'écran, que le tuteur lit avant de juger. Pour un PDF, « Joindre les pages d'origine » donne au tuteur les
 pages du chapitre telles que le livre les imprime, avec leurs figures et leurs formules : elles sont déposées chez Anthropic
 au lieu de repartir à chaque message, Anthropic les efface au bout de 30 jours (elles sont déposées de nouveau si la
 conversation reprend après), et la séance coûte alors plusieurs fois le prix du texte seul. Ce que dit
@@ -154,7 +155,7 @@ affichée comme un score.
 Vos documents restent sur le téléphone, sauf si vous reliez votre compte Google pour la synchronisation : ils sont alors
 aussi copiés dans un dossier « Lectio » de votre propre Google Drive, le seul endroit de votre Drive que l'application peut
 voir, avec votre position de lecture, vos réglages, les traductions, les repères IA et les questions de l'IA pour vos
-documents, et votre clé d'API. Ces copies ne sont pas chiffrées par un mot de passe : elles sont protégées par votre compte Google. La clé d'API y
+documents, vos conversations avec le tuteur socratique et les images que vous y avez jointes, et votre clé d'API. Ces copies ne sont pas chiffrées par un mot de passe : elles sont protégées par votre compte Google. La clé d'API y
 est chiffrée, et ce qui l'ouvre n'est remis par Drive qu'à Lectio : elle n'est lisible ni dans Drive ni dans une copie du
 dossier, mais qui entrerait dans votre compte Google pourrait la retrouver. Vous déconnecter, ou désinstaller l'application, ne les efface pas : supprimez le dossier
 dans Drive. Pas de compte Lectio, pas de serveur de Lectio, pas de statistiques d'usage, pas de publicité. Les rappels sont
@@ -176,7 +177,10 @@ travaillez, le titre du document, son auteur, sa table des matières et vos mess
 ce chapitre ; si vous avez choisi « Joindre les pages d'origine », les pages du chapitre, découpées dans le PDF, sont déposées
 chez Anthropic à ce moment-là, sans les informations du fichier (titre, auteur, logiciel) ni les notes que vous y auriez
 ajoutées dans une autre application ; elles y restent 30 jours, et y
-sont déposées de nouveau si vous reprenez cette conversation plus tard. Les repères IA du survol envoient la page où vous
+sont déposées de nouveau si vous reprenez cette conversation plus tard. Une image jointe à une réponse est réduite et
+débarrassée de ce qu'elle dit de sa prise (lieu, heure, appareil), puis déposée chez Anthropic de la même façon et gardée
+avec le document ; la retirer ou recommencer le chapitre l'efface du téléphone aussitôt et de vos autres appareils à leur
+synchronisation suivante, mais pas de chez Anthropic avant les 30 jours. Les repères IA du survol envoient la page où vous
 êtes, en entier (celle du livre pour un PDF, sinon un passage d'environ une page : elle peut dépasser ce que l'écran montre),
 avec le titre de sa partie et la fin du paragraphe qui la précède, quand vous appuyez sur « Demander à l'IA » ; si vous
 allumez leur mode automatique, ils envoient aussi, pendant le survol, la page suivante.

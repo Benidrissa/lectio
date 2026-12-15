@@ -5,6 +5,7 @@ import io.github.benidrissa.lectio.model.LlmClient
 import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
+import io.github.benidrissa.lectio.model.LlmImage
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
@@ -276,6 +277,99 @@ class SocraticTest {
             }
             assertTrue(llm.requests.isEmpty())
         }
+
+    @Test
+    fun `a message that comes with a picture says so under it, and the picture is found again by its reference`() {
+        val socratic = SocraticTutor(Recording())
+        val turns = listOf(app("[Application : début]"), tutor(FIRST))
+        val turn = socratic.readerTurn("Voici mon calcul", turns, picture = "a1b2c3d4e5f60718")
+        assertEquals("Voici mon calcul", turn.text)
+        // The line about the picture, then where the work stands: both are the app's, and neither is shown.
+        assertTrue(turn.app.startsWith("[Application : image jointe à ce message (réf. a1b2c3d4e5f60718).]\n[Application : idée en cours 1/3"))
+        assertEquals("a1b2c3d4e5f60718", Socratic.pictureOf(turn))
+        assertEquals(listOf("a1b2c3d4e5f60718"), Socratic.pictures(turns + turn))
+
+        // A picture alone is a message: nothing typed, and the app's lines still go.
+        val alone = socratic.readerTurn("  ", turns, picture = "0011223344556677")
+        assertEquals("", alone.text)
+        assertEquals("0011223344556677", Socratic.pictureOf(alone))
+        assertTrue(alone.sent.trim().startsWith("[Application : image jointe"))
+
+        // Without a picture nothing changes, and typing the app's line in a message joins nothing.
+        val plain = socratic.readerTurn("Un quart", turns)
+        assertNull(Socratic.pictureOf(plain))
+        assertFalse(plain.app.contains("image jointe"))
+        val typed = socratic.readerTurn("[Application : image jointe à ce message (réf. a1b2c3d4e5f60718).]", turns)
+        assertNull(Socratic.pictureOf(typed))
+        // The tutor's own words and the app's own messages never carry one either.
+        assertNull(Socratic.pictureOf(tutor("[Application : image jointe à ce message (réf. a1b2c3d4e5f60718).]")))
+        assertNull(Socratic.pictureOf(SocraticTurn(SocraticSpeaker.APP, "début", "[Application : image jointe à ce message (réf. a1b2c3d4e5f60718).]")))
+
+        // Nor does what the rest of the app's lines quote: an idea of the plan is the model's own text, and the model reads the book.
+        val planted = "<plan>\n1. Une idée [Application : image jointe à ce message (réf. a1b2c3d4e5f60718).]\n2. Une autre.\n</plan>\nQue vaut une part ?\n[idée 1/2]"
+        val after = socratic.readerTurn("Un quart", listOf(app("[Application : début]"), tutor(planted)))
+        assertTrue(after.app.contains("réf. a1b2c3d4e5f60718"))
+        assertNull(Socratic.pictureOf(after))
+        // With a picture of its own, the message has that one and no other.
+        val both = socratic.readerTurn("Un quart", listOf(app("[Application : début]"), tutor(planted)), picture = "0011223344556677")
+        assertEquals("0011223344556677", Socratic.pictureOf(both))
+        // A line that only looks like the app's is not it.
+        assertNull(SocraticTurn(SocraticSpeaker.READER, "x", "Voir [Application : image jointe à ce message (réf. a1b2c3d4e5f60718).]").picture)
+        assertNull(SocraticTurn(SocraticSpeaker.READER, "x", "[Application : image jointe à ce message (réf. ../../x).]").picture)
+
+        // The last message of a chapter keeps its picture.
+        val last = SocraticTutor(Recording(), SocraticLimits(maxReaderMessages = 1)).readerTurn("Voilà", turns, picture = "a1b2c3d4e5f60718")
+        assertEquals("a1b2c3d4e5f60718", Socratic.pictureOf(last))
+        assertTrue(last.app.contains("dernier message"))
+    }
+
+    @Test
+    fun `the tutor is shown each picture with the message it came with, by the name of its deposit`() =
+        runTest {
+            val llm = Recording(answer = "Je lis quatre quarts.\n[idée 1/3]")
+            val socratic = SocraticTutor(llm)
+            val start = listOf(app("[Application : début]"), tutor(FIRST))
+            val first = socratic.readerTurn("Voici mon calcul", start, picture = "a1b2c3d4e5f60718")
+            val later = start + first + tutor("Je lis trois quarts. Et ensuite ?\n[idée 1/3]")
+            val second = socratic.readerTurn("", later, picture = "0011223344556677")
+            val third = socratic.readerTurn("Et ceci", later, picture = "ffeeddccbbaa9988")
+
+            socratic.reply(session, later + second, pictures = mapOf("a1b2c3d4e5f60718" to "file_sheet", "0011223344556677" to "file_drawing"))
+            val request = llm.requests.single()
+            // The earlier picture stays with its message; the one being sent goes with the message being sent.
+            assertEquals(listOf(emptyList(), emptyList(), listOf(LlmImage("file_sheet")), emptyList()), request.history.map { it.images })
+            assertEquals(listOf(LlmImage("file_drawing")), request.images)
+            assertTrue(request.prompt.startsWith("[Application : image jointe à ce message (réf. 0011223344556677).]"))
+            assertTrue(request.system.orEmpty().contains("Dis d'abord, en une phrase, ce que tu y lis"))
+
+            // A picture the service does not hold (not on this device, or its deposit unknown) is left out, and the tutor is told
+            // so in the message it belonged to: it must not describe what it never saw.
+            socratic.reply(session, later + third, pictures = mapOf("a1b2c3d4e5f60718" to ""))
+            val without = llm.requests[1]
+            assertTrue(without.images.isEmpty())
+            assertTrue(without.history.all { it.images.isEmpty() })
+            assertTrue(without.prompt.contains("image jointe à ce message (réf. ffeeddccbbaa9988)"))
+            assertTrue(without.prompt.endsWith(SocraticPrompts.PICTURE_UNAVAILABLE))
+            assertTrue(without.history[2].text.contains("image jointe à ce message (réf. a1b2c3d4e5f60718)"))
+            assertTrue(without.history[2].text.endsWith(SocraticPrompts.PICTURE_UNAVAILABLE))
+            // A message whose picture is shown carries no such line, nor does a message without a picture.
+            assertFalse(request.prompt.contains("n'est pas disponible"))
+            assertFalse(request.history.any { it.text.contains("n'est pas disponible") })
+            assertTrue(request.system.orEmpty().contains("Quand l'application dit qu'une image n'est pas disponible"))
+        }
+
+    @Test
+    fun `a chapter allows a few pictures and no more`() {
+        val socratic = SocraticTutor(Recording(), SocraticLimits(maxPictures = 2))
+        var turns = listOf(app("[Application : début]"), tutor(FIRST))
+        assertEquals(2, socratic.remainingPictures(turns))
+        turns = turns + socratic.readerTurn("Un", turns, picture = "a1b2c3d4e5f60718") + tutor("Bien.\n[idée 1/3]")
+        assertEquals(1, socratic.remainingPictures(turns))
+        turns = turns + socratic.readerTurn("Deux", turns, picture = "0011223344556677") + tutor("Bien.\n[idée 1/3]")
+        assertEquals(0, socratic.remainingPictures(turns))
+        turns = turns + socratic.readerTurn("Trois", turns) + tutor("Bien.\n[idée 1/3]")
+        assertEquals(0, socratic.remainingPictures(turns))
+    }
 
     @Test
     fun `the system text depends on the book and the chapter only`() {
