@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +81,7 @@ import io.github.benidrissa.lectio.ui.wordsLabel
 import kotlin.math.roundToInt
 
 internal const val StartButtonTag = "start-button"
+internal const val SocraticEntryTag = "socratic-entry"
 internal const val ResumeButtonTag = "resume-button"
 internal const val RestartButtonTag = "restart-button"
 internal const val ModifyButtonTag = "modify-button"
@@ -85,6 +90,8 @@ internal const val TimeSliderTag = "time-slider"
 /**
  * The document sheet. It opens with everything already chosen (the goal and time used last) and the suggestion already computed,
  * so that « Commencer » is one touch away. [onStart] receives the id of the session that was just started (or resumed).
+ *
+ * @param onOpenSocratic opens the Socratic tutor on this document, another way to work it than reading; null hides the entry.
  */
 @Composable
 fun DocumentScreen(
@@ -93,6 +100,7 @@ fun DocumentScreen(
     onOpenSources: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSocratic: (() -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
     val viewModel: DocumentViewModel =
@@ -136,6 +144,7 @@ fun DocumentScreen(
                 onResume = { viewModel.resume(onStart) },
                 onOpenSources = onOpenSources,
                 onBack = onBack,
+                onOpenSocratic = onOpenSocratic,
             ),
         modifyOpen = modifyOpen,
         onModifyOpenChange = { modifyOpen = it },
@@ -163,6 +172,8 @@ internal class DocumentActions(
     val onResume: () -> Unit = {},
     val onOpenSources: () -> Unit = {},
     val onBack: () -> Unit = {},
+    /** Opens the Socratic tutor on this document; null when the sheet is shown without it. */
+    val onOpenSocratic: (() -> Unit)? = null,
 )
 
 /** The sheet for a given state, apart from the view model so that it can be shown and tested on its own. */
@@ -241,6 +252,7 @@ private fun Body(
     ) {
         Header(state)
         Detected(state, actions)
+        actions.onOpenSocratic?.let { SocraticEntry(it) }
         GoalSection(state, actions)
         TimeSection(state.minutes, actions.onMinutes)
         PartSection(state, onChange = onOpenParts, onFollowProposal = actions.onFollowProposedPart)
@@ -271,6 +283,29 @@ private fun Header(state: DocumentUiState.Ready) {
             document.author?.takeIf { it.isNotBlank() }?.let {
                 Text(text = it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** Another way to work the document than reading it: the Socratic tutor, which has its own screen. */
+@Composable
+private fun SocraticEntry(onOpen: () -> Unit) {
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(SocraticEntryTag),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.School, contentDescription = null)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.document_socratic_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.document_socratic_text), style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null)
         }
     }
 }

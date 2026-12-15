@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="socratic_title">Tuteur socratique</string>
+
+    <string name="socratic_intro_title">Maîtriser ce document en dialoguant</string>
+    <string name="socratic_intro_text">Le tuteur a le texte sous les yeux, pas vous. Chapitre par chapitre, il vous fait trouver les idées par des questions, vous dit ce que le texte établit, puis vous le fait redire avec vos mots.</string>
+    <string name="socratic_progress">Chapitres terminés&#160;: %1$d sur %2$d</string>
+    <string name="socratic_begin">Commencer&#160;: %1$s</string>
+    <string name="socratic_continue">Continuer&#160;: %1$s</string>
+    <string name="socratic_all_done">Tous les chapitres sont terminés. Vous pouvez en rouvrir un pour relire la conversation, ou le recommencer.</string>
+    <string name="socratic_chapters_heading">Chapitres</string>
+    <string name="socratic_status_new">À faire</string>
+    <string name="socratic_status_started">En cours</string>
+    <string name="socratic_status_started_idea">En cours · idée %1$d sur %2$d</string>
+    <string name="socratic_status_done">Terminé</string>
+    <string name="socratic_status_new_words">À faire · %1$s</string>
+    <string name="socratic_unit_untitled">Début du document</string>
+    <string name="socratic_unit_part">%1$s (%2$d/%3$d)</string>
+    <string name="socratic_unit_part_untitled">Partie %1$d sur %2$d</string>
+    <string name="socratic_unit_range">%1$s → %2$s</string>
+    <string name="socratic_unit_to">→ %1$s</string>
+    <string name="socratic_chapter_spoken">%1$s, %2$s</string>
+    <string name="socratic_sent_notice">Réponses écrites par l\'IA en ligne (Claude). Lui sont envoyés, avec votre clé&#160;: le texte du chapitre, le titre du document, son auteur, sa table des matières, ce que le tuteur a conclu des chapitres déjà travaillés, et vos messages. Cela consomme votre crédit. Rien n\'est envoyé avant que vous ne commenciez un chapitre. La conversation est gardée avec le document.</string>
+    <string name="socratic_spent">Coût estimé de ce mode pour ce document&#160;: %1$s&#160;$</string>
+
+    <string name="socratic_start_title">Avant de commencer</string>
+    <string name="socratic_start_text">Vous n\'avez pas besoin d\'avoir lu ce chapitre. Le tuteur ouvre par une question&#160;: répondez avec ce que vous savez ou devinez, c\'est en cherchant que l\'on retient. Il vous dit ensuite ce que le texte établit.</string>
+    <string name="socratic_start_check">Ce que dit le tuteur vient d\'une IA&#160;: elle peut se tromper sur le texte. Le chapitre reste à portée, dans le livre.</string>
+    <string name="socratic_start">Commencer ce chapitre</string>
+    <string name="socratic_read">Lire ce chapitre dans le livre</string>
+    <string name="socratic_busy_elsewhere">Le tuteur est en train de répondre sur un autre chapitre. Dès que sa réponse est arrivée, vous pouvez continuer ici.</string>
+    <string name="socratic_error_general">Le tuteur n\'a pas pu répondre. Réessayez dans un moment.</string>
+    <string name="socratic_preparing">Le tuteur lit le chapitre et prépare la séance…</string>
+    <string name="socratic_idea">Idée %1$d sur %2$d</string>
+
+    <string name="socratic_done_title">Chapitre terminé</string>
+    <string name="socratic_done_text">Le tuteur ouvrira le chapitre suivant par une question de rappel sur celui-ci&#160;: c\'est en le redisant de mémoire, plus tard, que vous saurez ce que vous en gardez.</string>
+    <string name="socratic_next">Chapitre suivant</string>
+    <string name="socratic_back_to_list">Retour aux chapitres</string>
+
+    <string name="socratic_menu">Plus d\'actions</string>
+    <string name="socratic_finish">Terminer ce chapitre</string>
+    <string name="socratic_finish_title">Terminer ce chapitre&#160;?</string>
+    <string name="socratic_finish_text">Le tuteur conclut maintenant&#160;: il dit ce qui est acquis et ce qu\'il resterait à voir. Le chapitre sera marqué comme terminé.</string>
+    <string name="socratic_finish_confirm">Terminer</string>
+    <string name="socratic_restart">Recommencer ce chapitre</string>
+    <string name="socratic_restart_title">Recommencer ce chapitre&#160;?</string>
+    <string name="socratic_restart_text">La conversation de ce chapitre sera effacée, sur ce téléphone et, si vous synchronisez Lectio, sur vos autres appareils.</string>
+    <string name="socratic_restart_confirm">Effacer et recommencer</string>
+    <string name="socratic_cancel">Annuler</string>
+
+    <string name="socratic_listen">Écouter</string>
+    <string name="socratic_listen_stop">Arrêter la lecture</string>
+    <string name="socratic_read_aloud">Lire les réponses à voix haute</string>
+    <string name="socratic_read_aloud_on">Lire les réponses à voix haute, activé</string>
+    <string name="socratic_read_aloud_off">Lire les réponses à voix haute, désactivé</string>
+    <string name="socratic_voice_none">Aucune voix n\'est prête pour lire cette réponse. Choisissez-en une dans les réglages des voix.</string>
+    <string name="socratic_voice_failed">La voix n\'a pas pu lire cette réponse.</string>
+    <string name="socratic_open_voices">Choisir une voix</string>
+    <string name="socratic_dictate">Dicter ma réponse au micro</string>
+    <string name="socratic_dictate_stop">Arrêter la dictée</string>
+    <string name="socratic_listening">Écoute en cours</string>
+    <string name="socratic_listening_wait">Parlez&#160;: les mots apparaîtront ici, puis dans le champ, où vous pourrez les corriger avant d\'envoyer.</string>
+    <string name="socratic_dictation_offline">Le paquet vocal hors ligne manque sur ce téléphone. Vous pouvez écrire votre réponse.</string>
+    <string name="socratic_dictation_nothing">Rien n\'a été entendu. Réessayez ou écrivez votre réponse.</string>
+    <string name="socratic_dictation_failed">La dictée n\'a pas abouti. Vous pouvez écrire votre réponse.</string>
+    <string name="socratic_dictation_denied">Le micro n\'est pas autorisé. Vous pouvez écrire votre réponse, ou autoriser le micro dans les réglages du téléphone.</string>
+
+    <string name="socratic_needs_cloud_title">Ce tuteur a besoin de l\'IA en ligne</string>
+    <string name="socratic_needs_cloud_text">Le tuteur socratique travaille sur un chapitre entier&#160;: seul le modèle en ligne (Claude) le peut. Ajoutez votre clé et donnez votre accord dans les réglages de l\'IA. Le tuteur du lecteur, lui, fonctionne aussi avec un modèle installé sur le téléphone.</string>
+    <string name="socratic_phone_only_title">Vous avez choisi «&#160;IA sur le téléphone&#160;»</string>
+    <string name="socratic_phone_only_text">Avec ce choix, rien ne part vers l\'IA en ligne&#160;: le tuteur socratique ne peut pas fonctionner, et il n\'envoie rien. Pour l\'utiliser, changez ce choix dans les réglages de l\'IA. Le tuteur du lecteur fonctionne avec le modèle du téléphone.</string>
+    <string name="socratic_no_text">Ce document ne contient pas de texte sur lequel travailler.</string>
+    <!-- The original pages of a chapter, given to the tutor (a PDF) -->
+    <string name="socratic_pages_title">Joindre les pages d\'origine</string>
+    <string name="socratic_pages_one">Page %1$d du livre.</string>
+    <string name="socratic_pages_range">Pages %1$d à %2$d du livre (%3$d pages).</string>
+    <string name="socratic_pages_weight">Environ %1$s&#160;Mo à envoyer.</string>
+    <string name="socratic_pages_text">Le tuteur voit alors les figures et les formules telles que le livre les imprime. La séance coûte plusieurs fois le prix du texte seul.</string>
+    <string name="socratic_pages_notice">Ces pages sont déposées chez Anthropic avec votre clé, pour ne pas être renvoyées à chaque message ni depuis un autre téléphone. Anthropic les efface au bout de 30&#160;jours&#160;; si la conversation reprend plus tard, elles sont déposées de nouveau.</string>
+    <string name="socratic_depositing">Envoi des pages du chapitre…</string>
+    <string name="socratic_pages_not_cut">Les pages d\'origine n\'ont pas pu être préparées&#160;: le fichier du livre est protégé, abîmé ou absent de ce téléphone. Rien n\'a été envoyé. Le chapitre peut commencer sur le texte seul.</string>
+    <string name="socratic_pages_lost">Les pages d\'origine de ce chapitre ne sont plus chez Anthropic, et elles n\'ont pas pu être renvoyées depuis ce téléphone&#160;: le fichier du livre y est absent, protégé ou abîmé. Pour continuer ici, recommencez le chapitre&#160;: il sera proposé sur le texte seul.</string>
+</resources>

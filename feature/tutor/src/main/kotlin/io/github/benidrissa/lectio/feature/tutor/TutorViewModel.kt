@@ -56,8 +56,26 @@ internal data class TutorOpening(val question: String, val given: String?) {
     }
 }
 
-/** Why the last message got no answer. [message] is for the person to read; null means the app's general sentence. */
-internal data class TutorError(val message: String?, val needsSettings: Boolean)
+/**
+ * Why the last message got no answer. [message] is for the person to read; null means the app's general sentence. [kept] is true
+ * when a message of the person was put back in the field: the screen then says so.
+ */
+internal data class TutorError(
+    val message: String?,
+    val needsSettings: Boolean,
+    val kept: Boolean = true,
+    /** For the Socratic tutor: the original pages of the chapter could not be given, and why. */
+    val pages: PagesTrouble? = null,
+)
+
+/** Why the original pages of a chapter could not be given to the Socratic tutor. */
+internal enum class PagesTrouble {
+    /** A chapter that was starting: its pages could not be cut out of the book. It can start on the text alone. */
+    NOT_CUT,
+
+    /** A conversation held with pages that the service no longer keeps, on a phone that cannot send them again: the book's file is not there, or cannot be cut. */
+    LOST,
+}
 
 internal data class TutorUi(
     val phase: TutorPhase = TutorPhase.LOADING,

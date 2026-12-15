@@ -293,6 +293,6 @@ class QuestionWorkTest : DataTestBase() {
 
     @Test
     fun theLibraryCarriesTheSentencesOfTheSkimModeAndTheQuestions() {
-        assertEquals(listOf("keysentences", "questions"), data.works.map { it.name })
+        assertEquals(listOf("keysentences", "questions", "socratic"), data.works.map { it.name })
     }
 }

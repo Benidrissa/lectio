@@ -2,6 +2,8 @@ package io.github.benidrissa.lectio.ai
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.MultipartField
+import com.anthropic.core.RequestOptions
 import com.anthropic.core.Timeout
 import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicIoException
@@ -21,11 +23,14 @@ import com.anthropic.errors.ServiceUnavailableException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.beta.AnthropicBeta
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
+import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaMessage
 import com.anthropic.models.beta.messages.BetaOutputConfig
+import com.anthropic.models.beta.messages.BetaRequestDocumentBlock
 import com.anthropic.models.beta.messages.BetaStopReason
 import com.anthropic.models.beta.messages.BetaTextBlockParam
 import com.anthropic.models.beta.messages.MessageCreateParams
+import com.anthropic.models.files.FileUploadParams
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.CloudModels
@@ -42,7 +47,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
@@ -103,6 +110,53 @@ internal class ClaudeCloud(
         return replyOf(message, cloudModelOf(request))
     }
 
+    /**
+     * Deposits [file], a PDF, at the service under [name], to be erased there after [keepSeconds]. Returns the name the service
+     * gives the deposit, which a request then carries in place of the file ([LlmRequest.documents]). Throws [LlmException] (and
+     * nothing else, but cancellation).
+     */
+    suspend fun deposit(apiKey: String, file: File, name: String, keepSeconds: Long): String =
+        files {
+            file.inputStream().use { stream ->
+                val part = MultipartField.builder<InputStream>().value(stream).filename(name).contentType(PDF).build()
+                val params = FileUploadParams.builder().file(part).expiresInSeconds(keepSeconds).build()
+                // Several megabytes over a mobile connection take longer than an answer does.
+                val patient = Timeout.builder().connect(timeouts.connect).read(timeouts.read).write(timeouts.write).request(timeouts.deposit).build()
+                // The stream stays open until the service has answered: the file is read while it is sent.
+                clientFor(apiKey).withOptions { it.maxRetries(0) }.async().files().upload(params, RequestOptions.builder().timeout(patient).build()).awaitCancellable().id()
+            }
+        }
+
+    /**
+     * True when the service holds the deposit [fileId] for this key. A deposit that is gone (erased, expired) or that belongs to
+     * another account is not held; anything else that goes wrong throws [LlmException].
+     */
+    suspend fun holds(apiKey: String, fileId: String): Boolean =
+        files {
+            try {
+                clientFor(apiKey).withOptions { it.maxRetries(0) }.async().files().retrieveMetadata(fileId).awaitCancellable()
+                true
+            } catch (e: NotFoundException) {
+                false
+            } catch (e: PermissionDeniedException) {
+                false
+            } catch (e: BadRequestException) {
+                // A name the service does not take for a deposit of its own.
+                false
+            }
+        }
+
+    private suspend fun <T> files(block: suspend () -> T): T =
+        try {
+            withContext(dispatcher) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw mapCloudError(e, texts)
+        } catch (e: LinkageError) {
+            throw LlmException(LlmFailure.OTHER, texts.get(R.string.ai_error_cloud_other), e)
+        }
+
     /** Lets go of the connection and forgets the key held by the client. */
     @Synchronized
     fun reset() {
@@ -158,8 +212,29 @@ internal class ClaudeCloud(
             }
             // A conversation goes as it was held, text only: without the thinking of the earlier answers nothing is tied to an earlier
             // state of the conversation, so the service has nothing to check against.
-            .apply { for (turn in request.history) if (turn.fromModel) addAssistantMessage(turn.text) else addUserMessage(turn.text) }
-            .addUserMessage(request.prompt)
+            .apply {
+                // The files go at the head of the first message the person's side sent, where they stay for the whole conversation.
+                val carrier = request.history.indexOfFirst { !it.fromModel }
+                request.history.forEachIndexed { index, turn ->
+                    when {
+                        turn.fromModel -> addAssistantMessage(turn.text)
+                        index == carrier && request.documents.isNotEmpty() -> addUserMessageOfContentBlockParams(documentBlocks(request) + BetaContentBlockParam.ofText(turn.text))
+                        else -> addUserMessage(turn.text)
+                    }
+                }
+                // No message of the person before this one: it is the one that carries them.
+                val documents = if (carrier < 0) documentBlocks(request) else emptyList()
+                if (request.cacheConversation) {
+                    // The mark goes on the last thing sent: the service keeps everything up to it, and the next message, which
+                    // repeats all of this before its own text, reads it back from the cache.
+                    val block = BetaTextBlockParam.builder().text(request.prompt).cacheControl(BetaCacheControlEphemeral.builder().build()).build()
+                    addUserMessageOfContentBlockParams(documents + BetaContentBlockParam.ofText(block))
+                } else if (documents.isNotEmpty()) {
+                    addUserMessageOfContentBlockParams(documents + BetaContentBlockParam.ofText(request.prompt))
+                } else {
+                    addUserMessage(request.prompt)
+                }
+            }
             // Short, structured text: the lowest effort is the default, and the cheapest. A caller that asks for more keeps it the same for
             // requests that share a system prompt, because a change of effort loses the cache.
             .outputConfig(BetaOutputConfig.builder().effort(effortOf(request.effort)).build())
@@ -172,6 +247,24 @@ internal class ClaudeCloud(
                 }
             }
             .build()
+
+    /**
+     * The files of [request] as the service wants them: each named by its deposit, never carried. They are the same from the
+     * first message of a conversation to the last, so a request that asks for the cache marks the last of them: the service then
+     * keeps the system text and the files together, whatever the conversation after them becomes.
+     */
+    private fun documentBlocks(request: LlmRequest): List<BetaContentBlockParam> =
+        request.documents.mapIndexed { index, document ->
+            val block =
+                BetaRequestDocumentBlock.builder()
+                    .fileSource(document.fileId)
+                    .apply { document.title.takeIf { it.isNotBlank() }?.let { title(it) } }
+                    .apply {
+                        if (index == request.documents.lastIndex && (request.cacheSystem || request.cacheConversation)) cacheControl(BetaCacheControlEphemeral.builder().build())
+                    }
+                    .build()
+            BetaContentBlockParam.ofDocument(block)
+        }
 
     /** [asked] is the model the request named: what the reply is put down to when the service does not say which model served it. */
     internal fun replyOf(message: BetaMessage, asked: String = CLOUD_MODEL): LlmReply {
@@ -215,6 +308,7 @@ internal class ClaudeCloud(
 
     private companion object {
         const val MAX_TOKENS = 16_000
+        const val PDF = "application/pdf"
     }
 }
 
@@ -224,6 +318,8 @@ internal data class CloudTimeouts(
     val read: Duration = Duration.ofSeconds(120),
     val write: Duration = Duration.ofSeconds(60),
     val request: Duration = Duration.ofSeconds(180),
+    /** For the deposit of a file, the whole of it: the pages of a chapter over a slow connection. */
+    val deposit: Duration = Duration.ofMinutes(10),
 )
 
 /**

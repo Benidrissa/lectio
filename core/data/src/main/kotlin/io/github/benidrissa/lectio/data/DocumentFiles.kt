@@ -43,6 +43,9 @@ internal class DocumentFiles(
     /** Where the sentences an AI chose for the skim mode are kept: inside the document's directory, deleted with it. */
     fun keySentencesFile(id: String): File = File(directory(id), KEY_SENTENCES)
 
+    /** Where the conversations with the Socratic tutor are kept: inside the document's directory, deleted with it. */
+    fun socraticFile(id: String): File = File(directory(id), SOCRATIC)
+
     /** A file directly inside the document's directory, such as the cover. */
     fun fileIn(id: String, name: String): File = File(directory(id), if (isSafeName(name)) name else INVALID)
 
@@ -184,6 +187,7 @@ internal class DocumentFiles(
         const val IMAGES = "images"
         const val TRANSLATIONS = "translations"
         const val KEY_SENTENCES = "key-sentences.json"
+        const val SOCRATIC = "socratic.json"
         private const val INVALID = ".invalid"
         private const val CHOSEN_COVER = "cover.u"
 

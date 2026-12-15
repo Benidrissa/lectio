@@ -5,10 +5,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiEngineKind
 import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.LlmDetail
+import io.github.benidrissa.lectio.model.LlmDocument
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
 import io.github.benidrissa.lectio.model.LlmRequest
+import io.github.benidrissa.lectio.model.LlmTurn
 import io.github.benidrissa.lectio.model.LlmUsage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -33,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.File
 import java.io.IOException
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -317,6 +320,151 @@ class CloudClientTest {
         val plain = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
         assertEquals("Sois bref.", plain.getValue("system").jsonPrimitive.content)
         assertEquals("low", plain.getValue("output_config").jsonObject.getValue("effort").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a conversation marked for the cache carries the mark on its last message only`() {
+        server.enqueue(cloudReply())
+        val history = listOf(LlmTurn(fromModel = false, text = "Première question"), LlmTurn(fromModel = true, text = "Première réponse"))
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "Deuxième question", history = history, cacheConversation = true)) }
+        val messages = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals(3, messages.size)
+        // The earlier messages go as they were held, plain text.
+        assertEquals("Première question", messages[0].jsonObject.getValue("content").jsonPrimitive.content)
+        assertEquals("Première réponse", messages[1].jsonObject.getValue("content").jsonPrimitive.content)
+        val last = messages[2].jsonObject
+        assertEquals("user", last.getValue("role").jsonPrimitive.content)
+        val blocks = last.getValue("content").jsonArray
+        assertEquals(1, blocks.size)
+        assertEquals("Deuxième question", blocks[0].jsonObject.getValue("text").jsonPrimitive.content)
+        assertEquals("ephemeral", blocks[0].jsonObject.getValue("cache_control").jsonObject.getValue("type").jsonPrimitive.content)
+
+        // Without the mark the last message stays a plain string, as before.
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "Deuxième question", history = history)) }
+        val plain = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals("Deuxième question", plain[2].jsonObject.getValue("content").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `the files of a conversation go at the head of its first message, named and never carried`() {
+        val pages = listOf(LlmDocument("file_abc", "Pages 41 à 55 du livre"))
+        val history = listOf(LlmTurn(fromModel = false, text = "Début de la séance"), LlmTurn(fromModel = true, text = "Première réponse"))
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(system = "Règles", prompt = "Ma réponse", history = history, cacheSystem = true, cacheConversation = true, documents = pages)) }
+        val messages = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals(3, messages.size)
+        val first = messages[0].jsonObject.getValue("content").jsonArray
+        assertEquals(2, first.size)
+        val document = first[0].jsonObject
+        assertEquals("document", document.getValue("type").jsonPrimitive.content)
+        assertEquals("file", document.getValue("source").jsonObject.getValue("type").jsonPrimitive.content)
+        assertEquals("file_abc", document.getValue("source").jsonObject.getValue("file_id").jsonPrimitive.content)
+        assertEquals("Pages 41 à 55 du livre", document.getValue("title").jsonPrimitive.content)
+        // The file is the same for the whole conversation: it is marked, so that the service keeps it with the rules before it.
+        assertEquals("ephemeral", document.getValue("cache_control").jsonObject.getValue("type").jsonPrimitive.content)
+        assertEquals("Début de la séance", first[1].jsonObject.getValue("text").jsonPrimitive.content)
+        // Nothing of the file itself travels, and the later messages are as they always were.
+        assertFalse("data" in document.getValue("source").jsonObject.keys)
+        assertEquals("Première réponse", messages[1].jsonObject.getValue("content").jsonPrimitive.content)
+        val last = messages[2].jsonObject.getValue("content").jsonArray
+        assertEquals(1, last.size)
+        assertEquals("Ma réponse", last[0].jsonObject.getValue("text").jsonPrimitive.content)
+
+        // The first message of a conversation carries the file itself, before its own text.
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "Début de la séance", cacheConversation = true, documents = pages)) }
+        val opening = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals(1, opening.size)
+        val blocks = opening[0].jsonObject.getValue("content").jsonArray
+        assertEquals(listOf("document", "text"), blocks.map { it.jsonObject.getValue("type").jsonPrimitive.content })
+        assertEquals("ephemeral", blocks[1].jsonObject.getValue("cache_control").jsonObject.getValue("type").jsonPrimitive.content)
+
+        // A request that does not ask for the cache marks nothing.
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "Début de la séance", documents = pages)) }
+        val plain = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        val unmarked = plain[0].jsonObject.getValue("content").jsonArray
+        assertEquals(2, unmarked.size)
+        assertFalse("cache_control" in unmarked[0].jsonObject.keys)
+        assertFalse("cache_control" in unmarked[1].jsonObject.keys)
+    }
+
+    private fun fileMetadata(id: String): MockResponse =
+        MockResponse()
+            .setHeader("content-type", "application/json")
+            .setBody("""{"id":"$id","type":"file","filename":"pages-41-55.pdf","mime_type":"application/pdf","size_bytes":8,"created_at":"2026-12-15T10:00:00Z","downloadable":false}""")
+
+    @Test
+    fun `a file is deposited as a PDF under its name, to be erased after the time given`() {
+        server.enqueue(fileMetadata("file_011abc"))
+        val file = File.createTempFile("pages", ".pdf").apply { writeBytes("%PDF-1.4 pages".toByteArray()) }
+        try {
+            val id = runBlocking { cloud.deposit(key, file, "pages-41-55.pdf", keepSeconds = 2_592_000) }
+            assertEquals("file_011abc", id)
+        } finally {
+            file.delete()
+        }
+        val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("POST", request.method)
+        assertTrue(request.path.orEmpty().startsWith("/v1/files"))
+        assertEquals(key, request.getHeader("x-api-key"))
+        assertEquals("the key goes in x-api-key only", null, request.getHeader("Authorization"))
+        assertTrue(request.getHeader("content-type").orEmpty().startsWith("multipart/form-data"))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("filename=\"pages-41-55.pdf\""))
+        assertTrue(body.contains("application/pdf"))
+        assertTrue(body.contains("%PDF-1.4 pages"))
+        assertTrue(body.contains("expires_in_seconds"))
+        assertTrue(body.contains("2592000"))
+    }
+
+    @Test
+    fun `a deposit that fails is an error of the contract, and nothing is retried behind the caller's back`() {
+        server.enqueue(error(413, "request_too_large"))
+        val file = File.createTempFile("pages", ".pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
+        try {
+            runBlocking { cloud.deposit(key, file, "pages-1-2.pdf", keepSeconds = 86_400) }
+            fail("expected an LlmException")
+        } catch (e: LlmException) {
+            assertEquals(LlmFailure.OTHER, e.failure)
+            assertFalse(e.message.isNullOrBlank())
+        } finally {
+            file.delete()
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a deposit the service keeps is held, one that is gone or another account's is not, and a failing service says so`() {
+        server.enqueue(fileMetadata("file_abc"))
+        assertTrue(runBlocking { cloud.holds(key, "file_abc") })
+        val asked = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("GET", asked.method)
+        assertTrue(asked.path.orEmpty().startsWith("/v1/files/file_abc"))
+
+        server.enqueue(error(404, "not_found_error"))
+        assertFalse(runBlocking { cloud.holds(key, "file_gone") })
+        server.enqueue(error(403, "permission_error"))
+        assertFalse(runBlocking { cloud.holds(key, "file_theirs") })
+        server.enqueue(error(400, "invalid_request_error"))
+        assertFalse(runBlocking { cloud.holds(key, "not-a-file") })
+
+        // A service that is down has not said the deposit is gone: sending the pages again would be a guess.
+        server.enqueue(error(500, "api_error"))
+        try {
+            runBlocking { cloud.holds(key, "file_abc") }
+            fail("expected an LlmException")
+        } catch (e: LlmException) {
+            assertEquals(LlmFailure.OTHER, e.failure)
+        }
+        server.enqueue(error(401, "authentication_error"))
+        try {
+            runBlocking { cloud.holds(key, "file_abc") }
+            fail("expected an LlmException")
+        } catch (e: LlmException) {
+            assertEquals(LlmFailure.UNAUTHORIZED, e.failure)
+        }
     }
 
     @Test

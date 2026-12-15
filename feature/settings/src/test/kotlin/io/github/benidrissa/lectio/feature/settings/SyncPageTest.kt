@@ -378,7 +378,7 @@ class SyncPageTest {
         set { it.copy(progress = SyncProgress(SyncStep.PREPARING)) }
         compose.onNodeWithText("Connexion à Google Drive…").assertExists()
         set { it.copy(progress = SyncProgress(SyncStep.AI_WORK)) }
-        compose.onNodeWithText("Traductions, repères et questions de l'IA…").assertExists()
+        compose.onNodeWithText("Traductions, repères, questions et conversations de l'IA…").assertExists()
         set { it.copy(progress = SyncProgress(SyncStep.HISTORY)) }
         compose.onNodeWithText("Réponses, fiches de révision, séances et Flux…").assertExists()
 
@@ -396,7 +396,7 @@ class SyncPageTest {
         compose.onNodeWithTag(SyncWifiTag).assertIsOn()
         // The history is small, like the reading positions: it does not wait for Wi-Fi either.
         compose.onNodeWithText(
-            "Les positions de lecture, les réglages, votre historique d'apprentissage et ce que l'IA a écrit (traductions, repères, questions), légers, passent aussi par les données mobiles.",
+            "Les positions de lecture, les réglages, votre historique d'apprentissage et ce que l'IA a écrit (traductions, repères, questions, conversations avec le tuteur socratique), légers, passent aussi par les données mobiles.",
         ).assertExists()
 
         compose.tap(SyncAutoTag)

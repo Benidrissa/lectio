@@ -20,6 +20,7 @@ import io.github.benidrissa.lectio.feature.reader.ReaderScreen
 import io.github.benidrissa.lectio.feature.reviews.ReviewsScreen
 import io.github.benidrissa.lectio.feature.settings.SettingsHost
 import io.github.benidrissa.lectio.feature.settings.SettingsPage
+import io.github.benidrissa.lectio.feature.tutor.SocraticScreen
 import io.github.benidrissa.lectio.feature.tutor.TutorScreen
 
 /**
@@ -74,6 +75,18 @@ internal interface Screens {
         documentId: String,
         onStart: (sessionId: Long) -> Unit,
         onOpenSources: () -> Unit,
+        onOpenSocratic: () -> Unit,
+        onBack: () -> Unit,
+        modifier: Modifier,
+    )
+
+    /** The Socratic tutor on a document: a way to master it chapter by chapter, in dialogue, without reading it. */
+    @Composable
+    fun Socratic(
+        documentId: String,
+        onOpenAiSettings: () -> Unit,
+        onOpenPassage: (block: Int) -> Unit,
+        onOpenVoices: () -> Unit,
         onBack: () -> Unit,
         modifier: Modifier,
     )
@@ -191,9 +204,20 @@ internal object RealScreens : Screens {
         documentId: String,
         onStart: (sessionId: Long) -> Unit,
         onOpenSources: () -> Unit,
+        onOpenSocratic: () -> Unit,
         onBack: () -> Unit,
         modifier: Modifier,
-    ) = DocumentScreen(documentId, onStart, onOpenSources, onBack, modifier)
+    ) = DocumentScreen(documentId, onStart, onOpenSources, onBack, modifier, onOpenSocratic = onOpenSocratic)
+
+    @Composable
+    override fun Socratic(
+        documentId: String,
+        onOpenAiSettings: () -> Unit,
+        onOpenPassage: (block: Int) -> Unit,
+        onOpenVoices: () -> Unit,
+        onBack: () -> Unit,
+        modifier: Modifier,
+    ) = SocraticScreen(documentId, onOpenAiSettings, onOpenPassage, onBack, modifier, onOpenVoices = onOpenVoices)
 
     @Composable
     override fun PreQuestions(

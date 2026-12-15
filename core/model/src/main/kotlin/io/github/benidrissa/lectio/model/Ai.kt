@@ -2,6 +2,7 @@ package io.github.benidrissa.lectio.model
 
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
+import java.io.File
 
 /** Which model may answer one request. */
 enum class LlmRoute {
@@ -69,6 +70,12 @@ enum class LlmDetail {
 /** One earlier message of a conversation: what the person wrote, or what the model answered ([fromModel]). */
 data class LlmTurn(val fromModel: Boolean, val text: String)
 
+/**
+ * A file the cloud service already holds (see [CloudFiles]), for the model to read with a conversation: a PDF, whose pages it
+ * sees as they are printed, figures and formulas included.
+ */
+data class LlmDocument(val fileId: String, val title: String = "")
+
 data class LlmRequest(
     val system: String? = null,
     val prompt: String,
@@ -88,6 +95,17 @@ data class LlmRequest(
     val history: List<LlmTurn> = emptyList(),
     /** Cloud only: which of the cloud's models answers. */
     val cloudModel: CloudModel = CloudModel.MAIN,
+    /**
+     * Cloud only, for a long conversation: ask the service to keep the whole conversation up to [prompt] in its cache as well, so
+     * that the next message pays the earlier ones at the cache's price. Worth it only when [history] is sent again unchanged.
+     */
+    val cacheConversation: Boolean = false,
+    /**
+     * Cloud only: files the model reads at the head of the conversation, before its first message. The same for every message
+     * of a conversation, or the cache is lost. The model on the phone cannot read them: a request that carries any is never
+     * answered by it.
+     */
+    val documents: List<LlmDocument> = emptyList(),
 )
 
 data class LlmReply(
@@ -133,6 +151,25 @@ interface LlmClient {
     suspend fun complete(request: LlmRequest): LlmReply
 }
 
+/**
+ * Files kept at the cloud service, so that a request names them instead of carrying them: the pages of a chapter are sent once,
+ * and every message of the conversation refers to them, from this phone or from another one that uses the same key. Only with
+ * the person's key and agreement, as for any request to the cloud.
+ */
+interface CloudFiles {
+    /**
+     * Deposits [file], a PDF, under [name]; the service erases it by itself after [keepDays] days. Returns the name the service
+     * gives the deposit. Throws [LlmException].
+     */
+    suspend fun deposit(file: File, name: String, keepDays: Int): String = throw LlmException(LlmFailure.NOT_READY)
+
+    /**
+     * True when the service still holds [fileId] for the person's key. False when it is gone: erased, expired, or deposited with
+     * another key. Throws [LlmException] when the service cannot be asked.
+     */
+    suspend fun holds(fileId: String): Boolean = false
+}
+
 /** An open model that can be downloaded to run on the phone. */
 data class AiModelInfo(
     val id: String,
@@ -176,7 +213,7 @@ data class AiStatus(
 )
 
 /** The on-device model, the optional cloud model, and the choice between them. Implemented in `:core:ai`. */
-interface AiManager : LlmClient {
+interface AiManager : LlmClient, CloudFiles {
     val status: StateFlow<AiStatus>
 
     /** Models offered for download. */

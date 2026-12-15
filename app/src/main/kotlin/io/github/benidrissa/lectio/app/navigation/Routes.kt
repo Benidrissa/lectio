@@ -39,6 +39,9 @@ internal object Routes {
      */
     const val TUTOR = "tutor/{$ARG_ID}?$ARG_FIRST={$ARG_FIRST}&$ARG_LAST={$ARG_LAST}&$ARG_QUESTION={$ARG_QUESTION}&$ARG_GIVEN={$ARG_GIVEN}"
 
+    /** The Socratic tutor on a document: its chapters, and the conversation of the one that is open. */
+    const val SOCRATIC = "socratic/{$ARG_ID}"
+
     /** Default of the optional arguments: no session (a document simply opened to read), no block (the saved position). */
     const val NO_SESSION = -1L
     const val NO_BLOCK = -1
@@ -55,6 +58,8 @@ internal object Routes {
     fun wrapUp(documentId: String, sessionId: Long?) = "wrapup/${Uri.encode(documentId)}${query(sessionId)}"
 
     fun settingsPage(page: SettingsPage) = "settings/${page.name}"
+
+    fun socratic(documentId: String) = "socratic/${Uri.encode(documentId)}"
 
     /** [question] is a question the person missed (with [given], what they answered, or null for "I do not know"); null from the reader. */
     fun tutor(documentId: String, firstBlock: Int, lastBlock: Int, question: String? = null, given: String? = null): String {

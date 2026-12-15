@@ -67,7 +67,7 @@ internal object BackupLayout {
         val parts = relative.split('/')
         if (parts.any { it.isEmpty() || it == "." || it == ".." }) return false
         return when (parts[0]) {
-            DocumentFiles.CONTENT, DocumentFiles.ORIGINAL, DocumentFiles.KEY_SENTENCES -> parts.size == 1
+            DocumentFiles.CONTENT, DocumentFiles.ORIGINAL, DocumentFiles.KEY_SENTENCES, DocumentFiles.SOCRATIC -> parts.size == 1
             DocumentFiles.IMAGES -> parts.size >= 2
             // state.json, <direction>/glossary.json, <direction>/<engine>/<n>.json: names of letters, digits, dot, dash and underscore.
             DocumentFiles.TRANSLATIONS -> parts.size in 2..4 && parts.drop(1).all { TRANSLATION_PART.matches(it) } && parts.last().endsWith(".json")

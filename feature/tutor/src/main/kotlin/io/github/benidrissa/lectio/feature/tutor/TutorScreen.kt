@@ -392,7 +392,7 @@ private fun Starter(icon: ImageVector, title: Int, text: Int, tag: String, onCli
 
 /** The tutor speaks from the left, the reader from the right, and a screen reader hears who said what. */
 @Composable
-private fun Bubble(message: TutorMessage, modifier: Modifier = Modifier) {
+internal fun Bubble(message: TutorMessage, modifier: Modifier = Modifier) {
     val spoken = stringResource(if (message.fromTutor) R.string.tutor_message_tutor else R.string.tutor_message_reader, message.text)
     Box(modifier.fillMaxWidth(), contentAlignment = if (message.fromTutor) Alignment.CenterStart else Alignment.CenterEnd) {
         Surface(
@@ -413,20 +413,30 @@ private fun Bubble(message: TutorMessage, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Waiting() {
+internal fun Waiting(text: String = stringResource(R.string.tutor_waiting)) {
     Row(
         Modifier.testTag(TutorWaitingTag).semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.tutor_waiting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ErrorCard(error: TutorError, onDismiss: () -> Unit, onOpenAiSettings: () -> Unit) {
-    val text = error.message?.let { it + " " + stringResource(R.string.tutor_error_kept) } ?: stringResource(R.string.tutor_error_general)
+internal fun ErrorCard(error: TutorError, onDismiss: () -> Unit, onOpenAiSettings: () -> Unit) {
+    // Only a message that was really put back in the field is said to be there.
+    val text =
+        when {
+            error.pages == PagesTrouble.NOT_CUT -> stringResource(R.string.socratic_pages_not_cut)
+            error.pages == PagesTrouble.LOST && error.kept -> stringResource(R.string.socratic_pages_lost) + " " + stringResource(R.string.tutor_error_kept)
+            error.pages == PagesTrouble.LOST -> stringResource(R.string.socratic_pages_lost)
+            error.message != null && error.kept -> error.message + " " + stringResource(R.string.tutor_error_kept)
+            error.message != null -> error.message
+            error.kept -> stringResource(R.string.tutor_error_general)
+            else -> stringResource(R.string.socratic_error_general)
+        }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag(TutorErrorTag).semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(12.dp),
@@ -460,7 +470,7 @@ private fun Over(onRestart: () -> Unit) {
 }
 
 @Composable
-private fun MessageField(draft: String, enabled: Boolean, onDraft: (String) -> Unit, onSend: () -> Unit) {
+internal fun MessageField(draft: String, enabled: Boolean, onDraft: (String) -> Unit, onSend: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -505,7 +515,7 @@ private fun NeedsAi(onOpenAiSettings: () -> Unit) {
 }
 
 @Composable
-private fun Notice(text: String) {
+internal fun Notice(text: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
