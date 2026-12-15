@@ -8,6 +8,7 @@ import io.github.benidrissa.lectio.model.LlmDocument
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmImage
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
 import io.github.benidrissa.lectio.model.LlmTurn
@@ -56,6 +57,8 @@ data class SocraticLimits(
     /** How much of each earlier chapter's conclusion the next chapters are told, and of how many chapters. */
     val maxNoteChars: Int = 500,
     val maxNotes: Int = 8,
+    /** The pictures the reader may join to their answers in one chapter: each is sent again with every message that follows it. */
+    val maxPictures: Int = 8,
 )
 
 /** A message of the tutor as the screen shows it, and what it says about where the work stands. */
@@ -117,20 +120,30 @@ class SocraticTutor(
         return SocraticTurn(SocraticSpeaker.APP, SocraticPrompts.opening(notes.firstOrNull(), notes))
     }
 
-    /** The reader's message [text] after [turns], with the line the app adds under it: where the work stands. */
-    fun readerTurn(text: String, turns: List<SocraticTurn>): SocraticTurn {
+    /**
+     * The reader's message [text] after [turns], with what the app adds under it: where the work stands and, when the message
+     * comes with a picture, the reference [picture] it is kept under.
+     */
+    fun readerTurn(text: String, turns: List<SocraticTurn>, picture: String? = null): SocraticTurn {
         val message = text.trim().take(limits.maxMessageChars)
+        val joined = picture?.let { SocraticTurn.pictureLine(it) }
         val sentSoFar = turns.count { it.speaker == SocraticSpeaker.READER }
-        if (sentSoFar + 1 >= limits.maxReaderMessages) return SocraticTurn(SocraticSpeaker.READER, message, SocraticPrompts.LAST_EXCHANGE)
-        val progress = Socratic.progress(turns)
-        val app =
-            if (progress.idea in 1..progress.ideas) {
-                SocraticPrompts.reminder(progress.idea, progress.ideas, progress.plan.getOrNull(progress.idea - 1).orEmpty(), progress.attempts + 1, limits.maxAttempts)
+        val standing =
+            if (sentSoFar + 1 >= limits.maxReaderMessages) {
+                SocraticPrompts.LAST_EXCHANGE
             } else {
-                ""
+                val progress = Socratic.progress(turns)
+                if (progress.idea in 1..progress.ideas) {
+                    SocraticPrompts.reminder(progress.idea, progress.ideas, progress.plan.getOrNull(progress.idea - 1).orEmpty(), progress.attempts + 1, limits.maxAttempts)
+                } else {
+                    ""
+                }
             }
-        return SocraticTurn(SocraticSpeaker.READER, message, app)
+        return SocraticTurn(SocraticSpeaker.READER, message, listOfNotNull(joined, standing.takeIf { it.isNotEmpty() }).joinToString("\n"))
     }
+
+    /** How many pictures the reader may still join in the chapter of [turns]. */
+    fun remainingPictures(turns: List<SocraticTurn>): Int = (limits.maxPictures - Socratic.pictures(turns).size).coerceAtLeast(0)
 
     /** The message that asks the tutor to close the chapter now, written by the app in the reader's place. */
     fun closing(): SocraticTurn = SocraticTurn(SocraticSpeaker.APP, SocraticPrompts.CLOSE_NOW)
@@ -140,16 +153,18 @@ class SocraticTutor(
 
     /**
      * The tutor's answer to the last of [turns], which must be the reader's or the app's. [pages] are the original pages of the
-     * chapter, deposited at the service, when the conversation is held with them. Throws [LlmException] when the cloud model
-     * does not answer (and when it may not be asked), and [IllegalArgumentException] when there is nothing to answer.
+     * chapter, deposited at the service, when the conversation is held with them. [pictures] gives, for each picture the reader
+     * joined that the service holds, the name of its deposit by its reference: a picture that is not there is left out, and its
+     * message says that one was joined. Throws [LlmException] when the cloud model does not answer (and when it may not be
+     * asked), and [IllegalArgumentException] when there is nothing to answer.
      */
-    suspend fun reply(session: SocraticSession, turns: List<SocraticTurn>, pages: SocraticPages? = null): SocraticReply {
+    suspend fun reply(session: SocraticSession, turns: List<SocraticTurn>, pages: SocraticPages? = null, pictures: Map<String, String> = emptyMap()): SocraticReply {
         require(turns.isNotEmpty() && turns.last().speaker != SocraticSpeaker.TUTOR) { "The last message must be the reader's or the app's." }
         require(turns.first().speaker != SocraticSpeaker.TUTOR) { "A conversation does not start with the tutor." }
         require(pages == null || pages.fileId.isNotBlank()) { "The pages must be deposited before the tutor is asked." }
         // Never the cloud when the person chose the phone alone, whatever happened since the screen opened.
         if (phoneOnly()) throw LlmException(LlmFailure.NOT_READY)
-        val sides = merged(turns)
+        val sides = merged(turns, pictures)
         val request =
             LlmRequest(
                 system = SocraticPrompts.system(session, pages?.let { it.first..it.last }),
@@ -164,6 +179,7 @@ class SocraticTutor(
                 cacheSystem = true,
                 cacheConversation = true,
                 documents = pages?.let { listOf(LlmDocument(it.fileId, SocraticPrompts.pagesTitle(it.first..it.last))) }.orEmpty(),
+                images = sides.last().images,
             )
         val reply = llm.complete(request)
         val raw = reply.text.trim()
@@ -174,14 +190,22 @@ class SocraticTutor(
     }
 
     /** The conversation as the service wants it: two sides that take turns, the reader's side first. */
-    private fun merged(turns: List<SocraticTurn>): List<LlmTurn> {
+    private fun merged(turns: List<SocraticTurn>, pictures: Map<String, String>): List<LlmTurn> {
         val out = ArrayList<LlmTurn>()
         for (turn in turns) {
-            val text = turn.sent.trim()
-            if (text.isEmpty()) continue
+            val said = turn.sent.trim()
+            if (said.isEmpty()) continue
             val fromModel = turn.speaker == SocraticSpeaker.TUTOR
+            val reference = turn.picture
+            val images = reference?.let { pictures[it] }?.takeIf { it.isNotBlank() }?.let { listOf(LlmImage(it)) }.orEmpty()
+            // A message that says a picture is joined, without the picture: the tutor is told, so that it does not describe what it never saw.
+            val text = if (reference != null && images.isEmpty()) said + "\n" + SocraticPrompts.PICTURE_UNAVAILABLE else said
             val previous = out.lastOrNull()
-            if (previous != null && previous.fromModel == fromModel) out[out.lastIndex] = LlmTurn(fromModel, previous.text + "\n\n" + text) else out.add(LlmTurn(fromModel, text))
+            if (previous != null && previous.fromModel == fromModel) {
+                out[out.lastIndex] = LlmTurn(fromModel, previous.text + "\n\n" + text, previous.images + images)
+            } else {
+                out.add(LlmTurn(fromModel, text, images))
+            }
         }
         return out
     }
@@ -247,6 +271,12 @@ object Socratic {
         val ideas = if (plan.isNotEmpty()) plan.size else marked
         return SocraticProgress(plan, idea.coerceAtMost(ideas), ideas, attempts, done)
     }
+
+    /** The reference of the picture the reader joined to [turn], or null (see [SocraticTurn.picture]). */
+    fun pictureOf(turn: SocraticTurn): String? = turn.picture
+
+    /** The references of the pictures joined in [turns], in their order. */
+    fun pictures(turns: List<SocraticTurn>): List<String> = turns.mapNotNull { it.picture }
 
     /** What the tutor concluded on a closed chapter, for the chapters that follow: its last message, as the screen showed it. */
     fun conclusion(turns: List<SocraticTurn>): String = turns.lastOrNull { it.speaker == SocraticSpeaker.TUTOR }?.let { read(it.text).shown }.orEmpty()

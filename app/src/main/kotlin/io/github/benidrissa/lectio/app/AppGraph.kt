@@ -34,6 +34,7 @@ import io.github.benidrissa.lectio.model.SettingsRepository
 import io.github.benidrissa.lectio.model.SourceKind
 import io.github.benidrissa.lectio.model.SyncService
 import io.github.benidrissa.lectio.model.KeySentenceStore
+import io.github.benidrissa.lectio.model.SocraticPictureStore
 import io.github.benidrissa.lectio.model.SocraticStore
 import io.github.benidrissa.lectio.model.Translator
 import io.github.benidrissa.lectio.model.VoiceRepository
@@ -135,6 +136,7 @@ internal class AppGraph(
     override val translator: Translator get() = translatorLazy.value
     override val keySentences: KeySentenceStore get() = data.keySentences
     override val socratic: SocraticStore get() = data.socratic
+    override val socraticPictures: SocraticPictureStore get() = data.socraticPictures
     override val settings: SettingsRepository get() = data.settings
     override val pronunciation: PronunciationRepository get() = data.pronunciation
     override val progress: ProgressRepository get() = data.progress

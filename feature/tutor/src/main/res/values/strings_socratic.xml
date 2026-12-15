@@ -20,7 +20,7 @@
     <string name="socratic_unit_range">%1$s → %2$s</string>
     <string name="socratic_unit_to">→ %1$s</string>
     <string name="socratic_chapter_spoken">%1$s, %2$s</string>
-    <string name="socratic_sent_notice">Réponses écrites par l\'IA en ligne (Claude). Lui sont envoyés, avec votre clé&#160;: le texte du chapitre, le titre du document, son auteur, sa table des matières, ce que le tuteur a conclu des chapitres déjà travaillés, et vos messages. Cela consomme votre crédit. Rien n\'est envoyé avant que vous ne commenciez un chapitre. La conversation est gardée avec le document.</string>
+    <string name="socratic_sent_notice">Réponses écrites par l\'IA en ligne (Claude). Lui sont envoyés, avec votre clé&#160;: le texte du chapitre, le titre du document, son auteur, sa table des matières, ce que le tuteur a conclu des chapitres déjà travaillés, et vos messages, avec l\'image que vous y joignez (une photo, un dessin). Cela consomme votre crédit. Rien n\'est envoyé avant que vous ne commenciez un chapitre. La conversation est gardée avec le document.</string>
     <string name="socratic_spent">Coût estimé de ce mode pour ce document&#160;: %1$s&#160;$</string>
 
     <string name="socratic_start_title">Avant de commencer</string>
@@ -81,4 +81,25 @@
     <string name="socratic_depositing">Envoi des pages du chapitre…</string>
     <string name="socratic_pages_not_cut">Les pages d\'origine n\'ont pas pu être préparées&#160;: le fichier du livre est protégé, abîmé ou absent de ce téléphone. Rien n\'a été envoyé. Le chapitre peut commencer sur le texte seul.</string>
     <string name="socratic_pages_lost">Les pages d\'origine de ce chapitre ne sont plus chez Anthropic, et elles n\'ont pas pu être renvoyées depuis ce téléphone&#160;: le fichier du livre y est absent, protégé ou abîmé. Pour continuer ici, recommencez le chapitre&#160;: il sera proposé sur le texte seul.</string>
+    <!-- A picture joined to the reader's answer: a photo, a picture of the phone, a drawing -->
+    <string name="socratic_attach">Joindre une image à la réponse</string>
+    <string name="socratic_attach_photo">Prendre une photo</string>
+    <string name="socratic_attach_gallery">Choisir une image</string>
+    <string name="socratic_attach_draw">Dessiner</string>
+    <string name="socratic_picture_waiting">Cette image partira avec votre message.</string>
+    <string name="socratic_detach">Retirer l\'image</string>
+    <string name="socratic_picture_open">Agrandir l\'image</string>
+    <string name="socratic_picture_title">Image jointe à votre réponse</string>
+    <string name="socratic_picture_missing">Image jointe, qui n\'est pas sur cet appareil.</string>
+    <string name="socratic_picture_problem">Cette image n\'a pas pu être lue ou gardée. Essayez-en une autre.</string>
+    <string name="socratic_picture_no_app">Ce téléphone n\'a pas d\'application pour cela. Les autres façons de joindre une image restent possibles.</string>
+    <string name="socratic_sending_picture">Envoi de l\'image…</string>
+    <string name="socratic_message_picture">Vous, avec une image jointe&#160;: %1$s</string>
+    <string name="socratic_message_picture_only">Vous&#160;: une image jointe.</string>
+    <string name="socratic_drawing_title">Dessiner votre réponse</string>
+    <string name="socratic_drawing_paper">Feuille de dessin</string>
+    <string name="socratic_drawing_close">Fermer sans joindre</string>
+    <string name="socratic_drawing_undo">Annuler le dernier trait</string>
+    <string name="socratic_drawing_clear">Tout effacer</string>
+    <string name="socratic_drawing_done">Joindre ce dessin</string>
 </resources>

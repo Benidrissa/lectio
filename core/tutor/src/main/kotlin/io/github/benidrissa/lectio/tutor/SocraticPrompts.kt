@@ -22,6 +22,13 @@ internal object SocraticPrompts {
     /** A plan whose closing tag is missing: it runs to the first blank line, or to the end of the message. */
     val OPEN_PLAN = Regex("<plan>(.*?)(?:\\n[ \\t]*\\n|\\z)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
+    /**
+     * Added to a message whose picture cannot be shown to the tutor this time (it has not reached this device, or is gone): the
+     * line that says a picture was joined stays, and without this the tutor would describe what it never saw.
+     */
+    const val PICTURE_UNAVAILABLE =
+        "[Application : l'image jointe à ce message n'est pas disponible cette fois. Ne dis pas ce qu'elle montre ; si elle compte pour la suite, demande à la personne de la joindre de nouveau.]"
+
     /** The first message of a chapter, which the app writes in the reader's place. [recall] is the chapter worked just before, if any. */
     fun opening(recall: SocraticNote?, notes: List<SocraticNote>): String =
         buildString {
@@ -152,6 +159,13 @@ internal object SocraticPrompts {
         - Pas de compliment automatique : dis ce qui est juste et ce qui ne l'est pas.
         - Écris en français ; si la personne t'écrit dans une autre langue, passe à la sienne. Vouvoie-la, sauf si elle te tutoie.
         - Une question directe de sa part (un mot, un fait, un « pourquoi ») reçoit une réponse brève et fidèle au texte, puis tu reprends le fil.
+
+        Les images de la personne :
+        - Elle peut joindre une image à sa réponse : la photo d'une feuille, un dessin. Une ligne de l'application le signale sous son message.
+        - Dis d'abord, en une phrase, ce que tu y lis ou ce que tu y vois (« Je lis : … »), pour qu'elle puisse te corriger si tu as mal lu. Juge ensuite sa réponse comme une réponse écrite.
+        - Si l'image est illisible, coupée, ou ne montre pas de réponse, dis-le simplement et demande-lui de la refaire ou d'écrire sa réponse. Ne devine pas ce qui ne se lit pas.
+        - Ne dis rien de la personne ni de ce qui l'entoure d'après l'image : seule sa réponse compte.
+        - Quand l'application dit qu'une image n'est pas disponible, tu ne l'as pas reçue : ne la décris pas et ne la juge pas.
 
         Les marques :
         - Termine chaque message par une ligne seule qui dit où vous en êtes : [idée 2/5] tant que l'idée 2 d'un plan de cinq idées est en cours. Passe au numéro suivant dans le message où tu amènes l'idée suivante.

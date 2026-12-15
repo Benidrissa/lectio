@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Hands the phone's camera app the file to write a photo into. Lectio itself has no access to the camera and asks for none. -->
+        <provider
+            android:name="io.github.benidrissa.lectio.feature.tutor.SocraticCaptureProvider"
+            android:authorities="${applicationId}.socratic.capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/socratic_capture_paths" />
+        </provider>
+    </application>
+
+</manifest>

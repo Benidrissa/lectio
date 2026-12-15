@@ -589,6 +589,6 @@ class HistoryWorkTest : DataTestBase() {
     @Test
     fun theLibraryCarriesTheHistoryApartFromWhatAnAiWrote() {
         assertEquals(listOf("history"), data.history.map { it.name })
-        assertEquals(listOf("keysentences", "questions", "socratic"), data.works.map { it.name })
+        assertEquals(listOf("keysentences", "questions", "socratic", "socraticpictures"), data.works.map { it.name })
     }
 }

@@ -24,6 +24,7 @@ import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.beta.AnthropicBeta
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral
 import com.anthropic.models.beta.messages.BetaContentBlockParam
+import com.anthropic.models.beta.messages.BetaFileImageSource
 import com.anthropic.models.beta.messages.BetaMessage
 import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaRequestDocumentBlock
@@ -38,6 +39,7 @@ import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmImage
 import io.github.benidrissa.lectio.model.LlmReply
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmRoute
@@ -111,14 +113,14 @@ internal class ClaudeCloud(
     }
 
     /**
-     * Deposits [file], a PDF, at the service under [name], to be erased there after [keepSeconds]. Returns the name the service
-     * gives the deposit, which a request then carries in place of the file ([LlmRequest.documents]). Throws [LlmException] (and
-     * nothing else, but cancellation).
+     * Deposits [file] at the service under [name], as what [type] says it is (a PDF, a picture), to be erased there after
+     * [keepSeconds]. Returns the name the service gives the deposit, which a request then carries in place of the file
+     * ([LlmRequest.documents], [LlmTurn.images]). Throws [LlmException] (and nothing else, but cancellation).
      */
-    suspend fun deposit(apiKey: String, file: File, name: String, keepSeconds: Long): String =
+    suspend fun deposit(apiKey: String, file: File, name: String, keepSeconds: Long, type: String): String =
         files {
             file.inputStream().use { stream ->
-                val part = MultipartField.builder<InputStream>().value(stream).filename(name).contentType(PDF).build()
+                val part = MultipartField.builder<InputStream>().value(stream).filename(name).contentType(type).build()
                 val params = FileUploadParams.builder().file(part).expiresInSeconds(keepSeconds).build()
                 // Several megabytes over a mobile connection take longer than an answer does.
                 val patient = Timeout.builder().connect(timeouts.connect).read(timeouts.read).write(timeouts.write).request(timeouts.deposit).build()
@@ -216,21 +218,23 @@ internal class ClaudeCloud(
                 // The files go at the head of the first message the person's side sent, where they stay for the whole conversation.
                 val carrier = request.history.indexOfFirst { !it.fromModel }
                 request.history.forEachIndexed { index, turn ->
-                    when {
-                        turn.fromModel -> addAssistantMessage(turn.text)
-                        index == carrier && request.documents.isNotEmpty() -> addUserMessageOfContentBlockParams(documentBlocks(request) + BetaContentBlockParam.ofText(turn.text))
-                        else -> addUserMessage(turn.text)
+                    if (turn.fromModel) {
+                        addAssistantMessage(turn.text)
+                    } else {
+                        // What the model looks at comes before what the person says about it: the files, then the pictures, then the words.
+                        val seen = (if (index == carrier) documentBlocks(request) else emptyList()) + imageBlocks(turn.images)
+                        if (seen.isEmpty()) addUserMessage(turn.text) else addUserMessageOfContentBlockParams(seen + words(turn.text))
                     }
                 }
-                // No message of the person before this one: it is the one that carries them.
-                val documents = if (carrier < 0) documentBlocks(request) else emptyList()
-                if (request.cacheConversation) {
+                // No message of the person before this one: it is the one that carries the files.
+                val seen = (if (carrier < 0) documentBlocks(request) else emptyList()) + imageBlocks(request.images)
+                if (request.cacheConversation && request.prompt.isNotBlank()) {
                     // The mark goes on the last thing sent: the service keeps everything up to it, and the next message, which
                     // repeats all of this before its own text, reads it back from the cache.
                     val block = BetaTextBlockParam.builder().text(request.prompt).cacheControl(BetaCacheControlEphemeral.builder().build()).build()
-                    addUserMessageOfContentBlockParams(documents + BetaContentBlockParam.ofText(block))
-                } else if (documents.isNotEmpty()) {
-                    addUserMessageOfContentBlockParams(documents + BetaContentBlockParam.ofText(request.prompt))
+                    addUserMessageOfContentBlockParams(seen + BetaContentBlockParam.ofText(block))
+                } else if (seen.isNotEmpty()) {
+                    addUserMessageOfContentBlockParams(seen + words(request.prompt))
                 } else {
                     addUserMessage(request.prompt)
                 }
@@ -265,6 +269,13 @@ internal class ClaudeCloud(
                     .build()
             BetaContentBlockParam.ofDocument(block)
         }
+
+    /** The pictures of a message, each named by its deposit and never carried. */
+    private fun imageBlocks(images: List<LlmImage>): List<BetaContentBlockParam> =
+        images.map { BetaContentBlockParam.ofImage(BetaFileImageSource.builder().fileId(it.fileId).build()) }
+
+    /** The text of a message that comes after pictures or files; a message that is only a picture has none, and the service refuses an empty one. */
+    private fun words(text: String): List<BetaContentBlockParam> = if (text.isBlank()) emptyList() else listOf(BetaContentBlockParam.ofText(text))
 
     /** [asked] is the model the request named: what the reply is put down to when the service does not say which model served it. */
     internal fun replyOf(message: BetaMessage, asked: String = CLOUD_MODEL): LlmReply {
@@ -308,7 +319,6 @@ internal class ClaudeCloud(
 
     private companion object {
         const val MAX_TOKENS = 16_000
-        const val PDF = "application/pdf"
     }
 }
 

@@ -264,6 +264,9 @@ interface LectioGraph {
     /** Where the conversations with the Socratic tutor are kept, document by document. */
     val socratic: SocraticStore
 
+    /** Where the pictures the reader joins to an answer for the Socratic tutor are kept. Until the app wires `:core:data`'s, none can be. */
+    val socraticPictures: SocraticPictureStore get() = NoSocraticPictures
+
     /** The pages of a chapter, cut out of the original PDF for the Socratic tutor. Until the app wires `:core:importer`'s, none can be cut. */
     val chapterPages: ChapterPages get() = NoChapterPages
 

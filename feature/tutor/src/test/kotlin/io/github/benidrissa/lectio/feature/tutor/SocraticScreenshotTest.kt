@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.ThemeMode
 import io.github.benidrissa.lectio.tutor.SocraticUnit
@@ -95,6 +97,54 @@ class SocraticScreenshotTest {
             open(OpenChapter(fractions, error = TutorError(null, needsSettings = false, kept = false, pages = PagesTrouble.NOT_CUT), pages = PagesOffer(41, 55, 6_400_000, chosen = false))),
         ) {
             compose.onNodeWithTag(TutorMessagesTag).performScrollToNode(hasTestTag(TutorErrorTag))
+        }
+
+    /** A drawn answer in a file, as the store keeps them. */
+    private fun sheet(): String {
+        val bitmap = renderDrawing(
+            listOf(
+                listOf(androidx.compose.ui.geometry.Offset(60f, 60f), androidx.compose.ui.geometry.Offset(120f, 60f)),
+                listOf(androidx.compose.ui.geometry.Offset(90f, 30f), androidx.compose.ui.geometry.Offset(90f, 90f)),
+                listOf(androidx.compose.ui.geometry.Offset(180f, 50f), androidx.compose.ui.geometry.Offset(240f, 50f)),
+                listOf(androidx.compose.ui.geometry.Offset(180f, 70f), androidx.compose.ui.geometry.Offset(240f, 70f)),
+                listOf(androidx.compose.ui.geometry.Offset(300f, 30f), androidx.compose.ui.geometry.Offset(300f, 90f)),
+            ),
+            width = 360,
+            height = 120,
+            ink = 6f,
+        )
+        val file = java.io.File(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "sheet-shot.jpg")
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        return file.path
+    }
+
+    @Test
+    fun answerWithPicture() {
+        val path = sheet()
+        val messages = talk.take(1) + TutorMessage(false, "Voici mon calcul", picture = path) + TutorMessage(true, "Je lis : un plus un égale un trait. Est-ce bien ce que vous vouliez écrire ?")
+        shoot("socratic_answer_picture", open(OpenChapter(fractions, ChapterStatus.STARTED, messages, idea = 2, ideas = 4, picturesLeft = 7, draftPicture = path))) {
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(socraticPictureTag(1))).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test
+    fun attachMenu() =
+        shoot("socratic_attach_menu", open(OpenChapter(fractions, ChapterStatus.STARTED, talk.take(3), idea = 2, ideas = 4, picturesLeft = 7))) {
+            compose.onNodeWithTag(SocraticAttachTag).performClick()
+        }
+
+    @Test
+    fun drawing() =
+        shoot("socratic_drawing", open(OpenChapter(fractions, ChapterStatus.STARTED, talk.take(3), idea = 2, ideas = 4, picturesLeft = 7))) {
+            compose.onNodeWithTag(SocraticAttachTag).performClick()
+            compose.onNodeWithTag(SocraticAttachDrawTag).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Feuille de dessin").performTouchInput {
+                down(androidx.compose.ui.geometry.Offset(80f, 120f))
+                moveTo(androidx.compose.ui.geometry.Offset(260f, 120f))
+                moveTo(androidx.compose.ui.geometry.Offset(260f, 300f))
+                up()
+            }
         }
 
     @Test

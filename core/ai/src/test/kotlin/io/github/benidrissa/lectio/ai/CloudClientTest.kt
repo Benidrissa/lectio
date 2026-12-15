@@ -3,12 +3,14 @@ package io.github.benidrissa.lectio.ai
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.benidrissa.lectio.model.AiEngineKind
+import io.github.benidrissa.lectio.model.CloudFiles
 import io.github.benidrissa.lectio.model.CloudModel
 import io.github.benidrissa.lectio.model.LlmDetail
 import io.github.benidrissa.lectio.model.LlmDocument
 import io.github.benidrissa.lectio.model.LlmEffort
 import io.github.benidrissa.lectio.model.LlmException
 import io.github.benidrissa.lectio.model.LlmFailure
+import io.github.benidrissa.lectio.model.LlmImage
 import io.github.benidrissa.lectio.model.LlmRequest
 import io.github.benidrissa.lectio.model.LlmTurn
 import io.github.benidrissa.lectio.model.LlmUsage
@@ -390,6 +392,62 @@ class CloudClientTest {
         assertFalse("cache_control" in unmarked[1].jsonObject.keys)
     }
 
+    @Test
+    fun `the pictures of a message go before its words, named and never carried, in the message they came with`() {
+        val pages = listOf(LlmDocument("file_pages"))
+        val history =
+            listOf(
+                LlmTurn(fromModel = false, text = "Début de la séance"),
+                LlmTurn(fromModel = true, text = "Combien font trois quarts plus un quart ?"),
+                LlmTurn(fromModel = false, text = "Voici mon calcul", images = listOf(LlmImage("file_feuille"))),
+                LlmTurn(fromModel = true, text = "Je lis quatre quarts. Et ensuite ?"),
+            )
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "[Application : image jointe]", history = history, cacheConversation = true, documents = pages, images = listOf(LlmImage("file_dessin")))) }
+        val messages = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals(5, messages.size)
+        fun kinds(index: Int) = messages[index].jsonObject.getValue("content").jsonArray.map { it.jsonObject.getValue("type").jsonPrimitive.content }
+        // The files of the conversation stay at the head of its first message; a picture stays in the message it came with.
+        assertEquals(listOf("document", "text"), kinds(0))
+        assertEquals("Combien font trois quarts plus un quart ?", messages[1].jsonObject.getValue("content").jsonPrimitive.content)
+        assertEquals(listOf("image", "text"), kinds(2))
+        val sheet = messages[2].jsonObject.getValue("content").jsonArray[0].jsonObject.getValue("source").jsonObject
+        assertEquals("file", sheet.getValue("type").jsonPrimitive.content)
+        assertEquals("file_feuille", sheet.getValue("file_id").jsonPrimitive.content)
+        assertFalse("data" in sheet.keys)
+        assertEquals("Voici mon calcul", messages[2].jsonObject.getValue("content").jsonArray[1].jsonObject.getValue("text").jsonPrimitive.content)
+        // The message being sent: its picture, then its words, which carry the mark for the cache.
+        assertEquals(listOf("image", "text"), kinds(4))
+        val last = messages[4].jsonObject.getValue("content").jsonArray
+        assertEquals("file_dessin", last[0].jsonObject.getValue("source").jsonObject.getValue("file_id").jsonPrimitive.content)
+        assertEquals("ephemeral", last[1].jsonObject.getValue("cache_control").jsonObject.getValue("type").jsonPrimitive.content)
+
+        // A message that is nothing but a picture goes without an empty text, which the service refuses.
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = " ", cacheConversation = true, images = listOf(LlmImage("file_dessin")))) }
+        val alone = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals(listOf("image"), alone[0].jsonObject.getValue("content").jsonArray.map { it.jsonObject.getValue("type").jsonPrimitive.content })
+        server.enqueue(cloudReply())
+        runBlocking { cloud.complete(key, LlmRequest(prompt = "Suite", history = listOf(LlmTurn(false, "", listOf(LlmImage("file_a"))), LlmTurn(true, "Je lis un quart.")))) }
+        val earlier = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject.getValue("messages").jsonArray
+        assertEquals(listOf("image"), earlier[0].jsonObject.getValue("content").jsonArray.map { it.jsonObject.getValue("type").jsonPrimitive.content })
+    }
+
+    @Test
+    fun `a picture is deposited as a picture`() {
+        server.enqueue(fileMetadata("file_img"))
+        val file = File.createTempFile("reponse", ".jpg").apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)) }
+        try {
+            assertEquals("file_img", runBlocking { cloud.deposit(key, file, "reponse.jpg", keepSeconds = 2_592_000, type = CloudFiles.JPEG) })
+        } finally {
+            file.delete()
+        }
+        val body = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
+        assertTrue(body.contains("filename=\"reponse.jpg\""))
+        assertTrue(body.contains("image/jpeg"))
+        assertFalse(body.contains("application/pdf"))
+    }
+
     private fun fileMetadata(id: String): MockResponse =
         MockResponse()
             .setHeader("content-type", "application/json")
@@ -400,7 +458,7 @@ class CloudClientTest {
         server.enqueue(fileMetadata("file_011abc"))
         val file = File.createTempFile("pages", ".pdf").apply { writeBytes("%PDF-1.4 pages".toByteArray()) }
         try {
-            val id = runBlocking { cloud.deposit(key, file, "pages-41-55.pdf", keepSeconds = 2_592_000) }
+            val id = runBlocking { cloud.deposit(key, file, "pages-41-55.pdf", keepSeconds = 2_592_000, type = CloudFiles.PDF) }
             assertEquals("file_011abc", id)
         } finally {
             file.delete()
@@ -424,7 +482,7 @@ class CloudClientTest {
         server.enqueue(error(413, "request_too_large"))
         val file = File.createTempFile("pages", ".pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
         try {
-            runBlocking { cloud.deposit(key, file, "pages-1-2.pdf", keepSeconds = 86_400) }
+            runBlocking { cloud.deposit(key, file, "pages-1-2.pdf", keepSeconds = 86_400, type = CloudFiles.PDF) }
             fail("expected an LlmException")
         } catch (e: LlmException) {
             assertEquals(LlmFailure.OTHER, e.failure)

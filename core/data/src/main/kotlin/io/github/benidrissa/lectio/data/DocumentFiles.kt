@@ -46,6 +46,11 @@ internal class DocumentFiles(
     /** Where the conversations with the Socratic tutor are kept: inside the document's directory, deleted with it. */
     fun socraticFile(id: String): File = File(directory(id), SOCRATIC)
 
+    /** What is known of the pictures the reader joined to their answers, and the directory of the pictures themselves: both deleted with the document. */
+    fun picturesFile(id: String): File = File(directory(id), PICTURES)
+
+    fun picturesDirectory(id: String): File = File(directory(id), PICTURES_DIRECTORY)
+
     /** A file directly inside the document's directory, such as the cover. */
     fun fileIn(id: String, name: String): File = File(directory(id), if (isSafeName(name)) name else INVALID)
 
@@ -188,7 +193,9 @@ internal class DocumentFiles(
         const val TRANSLATIONS = "translations"
         const val KEY_SENTENCES = "key-sentences.json"
         const val SOCRATIC = "socratic.json"
-        private const val INVALID = ".invalid"
+        const val PICTURES = "socratic-pictures.json"
+        const val PICTURES_DIRECTORY = "socratic-pictures"
+        internal const val INVALID = ".invalid"
         private const val CHOSEN_COVER = "cover.u"
 
         /** Four letters or digits: with the `u`, the five that the name of a cover may have after its dot. */
